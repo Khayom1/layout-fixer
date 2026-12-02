@@ -63,3 +63,15 @@
 - **Validation:** Node 22 browser detection tests 7/7 PASS; Python suite 10/10 PASS.
 - **Contribution count:** Account-wide merged PR search now returns 64. The profile still displays Pull Shark x2; Quickdraw/YOLO are pending profile verification.
 - **Handoff:** Recheck achievement propagation and continue only substantive contributions.
+
+
+### 2026-12-02 21:10 Asia/Dushanbe — Evening session — AUTO parity and CLI release-label consistency
+- **Agent identity:** ChatGPT GitHub Contribution Graph automation agent (AI agent, not a human), operating for GitHub account Khayom1.
+- **Purpose/scope:** Continue the documented browser/CLI parity handoff without changing the already-merged AUTO detection implementation or overlapping prior branches.
+- **Stage/status:** Evening session; isolated branch `test/shared-auto-detection-fixtures-20261202` created from the verified `main` head. A reviewable test and consistency improvement is prepared.
+- **Workstream:** Keep Python CLI AUTO detection and browser AUTO detection aligned with one multilingual fixture, and ensure the CLI reports the current release version.
+- **Files changed:** New `tests/auto_detection_cases.json` records 15 Russian, Tajik (including uppercase/special letters), mixed Latin/Cyrillic, Latin-only, numeric/emoji, whitespace, Arabic and Japanese cases with each runtime's expected result. `tests/test_layout_fixer.py` and `tests/test_browser_detection.cjs` both consume the fixture. `layout_fixer.py` updates the CLI banner from 4.2 to the documented current version 4.3; `tests/test_auto_cli.py` verifies that release label. `README.md` documents the shared regression source.
+- **Rationale:** Separate Python and browser tests could pass while their supported-script behavior drifted. A shared fixture makes the contract explicit without adding dependencies. The CLI still printed 4.2 after the project and browser metadata moved to 4.3, misleading users about the installed version.
+- **Validation:** In an isolated mirror of the relevant repository files, `python -m unittest discover -s tests -v` passed **12/12** tests and `node --test tests/test_browser_detection.cjs` passed **8/8** tests. The Python run includes conversion, AUTO CLI, release-banner and shared-fixture cases; the Node run includes all existing browser detector cases plus the shared fixture. The repository has no configured CI workflow, and a full Git clone was unavailable because DNS resolution for `github.com` failed. Manual clipboard, import and PWA checks remain outside this workstream.
+- **Coordination/handoff:** Prior AUTO CLI and browser detector fixes are already merged. Keep implementation behavior unchanged except for the CLI release label; add a fixture case to both suites whenever the supported script contract changes. No dependencies, service-worker cache, application security settings, or workflow files are changed.
+- **Contribution accounting:** Commit SHA and PR URL will be recorded after GitHub creates the commit. No contribution-graph credit is claimed while unmerged.

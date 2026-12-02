@@ -145,7 +145,7 @@ python -m unittest discover -s tests -v
 node --test tests/*.test.cjs
 ```
 
-The Python suite covers Russian/Tajik round trips, preservation of unmapped characters, invalid directions and CLI AUTO behavior. The Node suite (Node 18+) covers browser AUTO detection, including pure Russian/Tajik input and rejection of mixed-script or Latin-only input. The browser detection tests use Node's built-in test runner and need no third-party JavaScript packages.
+The Python suite covers Russian/Tajik round trips, preservation of unmapped characters, invalid directions and CLI AUTO behavior. The Node suite (Node 18+) covers browser AUTO detection, including pure Russian/Tajik input and rejection of mixed-script or Latin-only input. The browser detection tests use Node's built-in test runner and need no third-party JavaScript packages. Both suites consume `tests/auto_detection_cases.json` so Python CLI and browser AUTO detection stay aligned across Russian/Tajik, mixed-script, Latin-only and unsupported inputs.
 
 Manual browser testing is still recommended for clipboard permissions, file import, PWA installation and offline cache behavior.
 
