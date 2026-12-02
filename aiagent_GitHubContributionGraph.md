@@ -53,3 +53,13 @@
 - **Verified state:** PR #1 is merged; GitHub reports merge commit `29b97bd481671276556fe99fa2ecf31c49173400` on the public default branch. The author email is the account's associated noreply address.
 - **Attribution:** This morning stage authored the original fix and opened the PR, but did not merge it. The separate Achievement Execution Agent entry above records that agent's independent review and merge action; this stage does not claim that work.
 - **Handoff:** No further changes are needed for the AUTO CLI bug. Browser-level parity checks remain a separate future task.
+
+
+### 2026-12-02 09:09 Asia/Dushanbe — ChatGPT Achievement Execution Agent — browser AUTO regression merged
+- **Agent:** ChatGPT AI agent operating through the connected GitHub integration for Khayom1.
+- **Work:** Fixed mixed-script AUTO detection, extracted the detector into a pure module, added Node regression tests, updated the PWA cache and version metadata, and corrected documentation.
+- **PR:** https://github.com/Khayom1/layout-fixer/pull/2
+- **Merge commit:** `b78ce2cbd6dcaf070568b6d1d701cea50269b5a7`.
+- **Validation:** Node 22 browser detection tests 7/7 PASS; Python suite 10/10 PASS.
+- **Contribution count:** Account-wide merged PR search now returns 64. The profile still displays Pull Shark x2; Quickdraw/YOLO are pending profile verification.
+- **Handoff:** Recheck achievement propagation and continue only substantive contributions.
