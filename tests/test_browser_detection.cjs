@@ -2,6 +2,8 @@
 
 const assert = require("node:assert/strict");
 const test = require("node:test");
+const fs = require("node:fs");
+const vm = require("node:vm");
 const { detect } = require("../layout_fixer_detection.js");
 
 test("detects Russian Cyrillic when no Latin letters are present", () => {
@@ -44,4 +46,13 @@ test("rejects unsupported scripts and numeric-only input", () => {
         direction: null,
         kind: "unsupported"
     });
+});
+
+test("exposes the detector to browser scripts", () => {
+    const browserWindow = {};
+    const source = fs.readFileSync(require.resolve("../layout_fixer_detection.js"), "utf8");
+    vm.runInNewContext(source, { window: browserWindow });
+    const result = browserWindow.LayoutFixerDetection.detect("ҷон");
+    assert.equal(result.direction, "tgEn");
+    assert.equal(result.kind, "tajik");
 });
