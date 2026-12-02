@@ -8,7 +8,7 @@
 
 **Private, offline-ready keyboard-layout correction for Russian, English and Tajik.**
 
-[![Version](https://img.shields.io/badge/version-4.2-8f86ff?style=for-the-badge)](#version-history)
+[![Version](https://img.shields.io/badge/version-4.3-8f86ff?style=for-the-badge)](#version-history)
 [![Offline](https://img.shields.io/badge/works-offline-20b486?style=for-the-badge)](#offline-and-privacy)
 [![Languages](https://img.shields.io/badge/languages-RU%20%7C%20EN%20%7C%20TJ-4f9bd8?style=for-the-badge)](#interface-languages)
 [![Python](https://img.shields.io/badge/Python-CLI-3776ab?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
@@ -30,7 +30,7 @@ Layout Fixer restores the intended text by mapping **physical keyboard positions
 | Capability | Details |
 |---|---|
 | Four conversion directions | RU → EN, EN → RU, TJ → EN, EN → TJ |
-| AUTO mode | Detects Russian or Tajik Cyrillic; never guesses the target for Latin input |
+| AUTO mode | Detects pure Russian/Tajik Cyrillic; rejects mixed-script and Latin input as ambiguous |
 | Tajik-specific letters | Reversible escape codes for ғ, ӣ, қ, ӯ, ҳ and ҷ |
 | Interface languages | English, Russian and Tajik |
 | Editing | Paste, clear, swap, import TXT, copy and download |
@@ -54,7 +54,7 @@ AUTO is intentionally conservative: it can identify Russian/Tajik Cyrillic input
 - **Browser editor:** two-pane input and result workspace.
 - **Four explicit mappings:** predictable source-to-target conversion.
 - **Tajik support:** dedicated reversible codes for letters not represented by the standard Russian mapping.
-- **AUTO detection:** Cyrillic source detection with no unsupported Latin guessing.
+- **AUTO detection:** pure Cyrillic source detection; mixed Latin/Cyrillic and Latin-only input remain ambiguous.
 - **Three interface languages:** English, Русский, Тоҷикӣ.
 - **Text utilities:** paste, clear, swap, import `.txt`, copy and download.
 - **History:** up to 20 recent conversions, stored locally in the current browser.
@@ -142,23 +142,27 @@ AUTO does not infer a target layout for Latin or mixed-script input. Select a di
 
 ```bash
 python -m unittest discover -s tests -v
+node --test tests/*.test.cjs
 ```
 
-The test suite covers Russian and Tajik round trips, preservation of unmapped characters, invalid directions and AUTO detection behavior.
+The Python suite covers Russian/Tajik round trips, preservation of unmapped characters, invalid directions and CLI AUTO behavior. The Node suite (Node 18+) covers browser AUTO detection, including pure Russian/Tajik input and rejection of mixed-script or Latin-only input. The browser detection tests use Node's built-in test runner and need no third-party JavaScript packages.
 
-Manual browser testing is also recommended for clipboard permissions, file import, PWA installation and offline cache behavior.
+Manual browser testing is still recommended for clipboard permissions, file import, PWA installation and offline cache behavior.
 
 ## Project structure
 
 ```text
 layout-fixer/
 ├── index.html                       # Responsive browser application
-├── app.js                           # Browser conversion engine and UI
+├── app.js                           # Browser conversion UI
+├── layout_fixer_detection.js        # Pure, testable browser AUTO detection
 ├── layout_fixer.py                  # Python CLI conversion engine
 ├── manifest.webmanifest             # PWA metadata
 ├── sw.js                            # Offline app-shell cache
 ├── tests/
-│   └── test_layout_fixer.py         # Python unit tests
+│   ├── test_layout_fixer.py         # Python unit tests
+│   ├── test_auto_cli.py             # Python CLI regression tests
+│   └── test_browser_detection.cjs   # Browser detection tests
 └── assets/
     ├── icon.svg                     # Application icon
     ├── layout-fixer-hero.svg        # Compact animated hero
@@ -171,6 +175,12 @@ layout-fixer/
 The interface is available in **English**, **Russian** and **Tajik**. Choose the language selector in the top-right corner of the app.
 
 ## Version history
+
+### 4.3 — 2 December 2026
+
+- Reject mixed Latin/Cyrillic input in browser AUTO mode, matching the conservative Python CLI behavior.
+- Extract browser AUTO detection into a pure module with Node regression tests.
+- Update the PWA cache and browser version metadata to 4.3.
 
 ### 4.2 — 10 November 2026
 
@@ -192,9 +202,8 @@ The interface is available in **English**, **Russian** and **Tajik**. Choose the
 
 ## Roadmap
 
-- Browser-based automated tests.
+- End-to-end browser interaction tests for clipboard, import, PWA installation and offline cache behavior.
 - Configurable keyboard profiles.
-- Improved mixed-script detection without guessing the target layout.
 
 Roadmap items are planned improvements, not features currently claimed as implemented.
 
@@ -241,6 +250,7 @@ python -m http.server 8000 --bind 127.0.0.1
 
 ```bash
 python -m unittest discover -s tests -v
+node --test tests/*.test.cjs
 ```
 
 ---
@@ -250,7 +260,7 @@ python -m unittest discover -s tests -v
 **Layout Fixer** восстанавливает текст, набранный при неверно выбранной раскладке. Это не переводчик: символы заменяются по позициям клавиш. Обработка выполняется локально в браузере или Python CLI.
 
 - Четыре направления: RU → EN, EN → RU, TJ → EN, EN → TJ.
-- AUTO распознаёт русскую и таджикскую кириллицу, но не угадывает целевую раскладку для латиницы.
+- AUTO распознаёт только кириллицу; смешанный текст с латиницей остаётся неоднозначным.
 - Шесть специальных таджикских букв используют обратимые коды `~g ~i ~q ~u ~h ~j`.
 - Интерфейс на английском, русском и таджикском.
 - Импорт TXT, копирование, вставка, обмен направления, скачивание и локальная история.
@@ -272,4 +282,5 @@ python -m http.server 8000 --bind 127.0.0.1
 
 ```bash
 python -m unittest discover -s tests -v
+node --test tests/*.test.cjs
 ```
