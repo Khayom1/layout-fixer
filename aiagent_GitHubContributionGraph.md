@@ -25,3 +25,14 @@
 - **Work performed:** Added this shared agent identity, operating rules, and append-only handoff format. No application code or project configuration was changed as part of this setup.
 - **Commit:** The creation commit is recorded by GitHub for this file; automation will add its verified commit SHA in a later activity entry when available.
 - **Handoff:** Before starting a task, every agent should inspect this log and current repository state, then append a dated entry after substantive progress or when blocked.
+
+### 2026-12-02 08:54 Asia/Dushanbe — Morning session
+- **Agent:** ChatGPT GitHub Contribution Graph automation agent; operating for Khayom1.
+- **Stage/status:** Morning engineering session; AUTO CLI regression reproduced, fixed, and covered by passing local tests; review requested on an isolated branch.
+- **Workstream:** Preserve the text entered for AUTO detection and convert that same input after the source script is detected.
+- **Files changed:** `layout_fixer.py` now stores `auto_text`, detects its direction, and reuses it rather than prompting for a second string; the CLI banner now matches README version 4.2. Added `tests/test_auto_cli.py` for Russian and Tajik AUTO flows.
+- **Rationale:** The previous CLI asked for text once to detect the layout and then asked again to convert, so the successfully detected input was silently discarded and users had to retype it.
+- **Validation:** Reproduced the failure before the fix (mocked input exhausted with `StopIteration`). `python -m unittest discover -s tests -v` passed all 10 tests after the fix. Browser UI behavior was not changed or tested.
+- **Verified implementation commit:** `ff4e17b8b182b9885a2a8a5262fd80d71dd6dbc9`.
+- **Review/handoff:** https://github.com/Khayom1/layout-fixer/pull/1 is open and unmerged. Browser UI parity and manual browser checks remain future work.
+- **Handoff:** Review the branch; next useful work is browser-level conversion testing and parity checks between Python and browser AUTO detection. The repository has no CI workflow; no dependency changes were made.

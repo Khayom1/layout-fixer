@@ -67,7 +67,7 @@ def detect_direction(text: str) -> str | None:
     return None
 
 def main() -> None:
-    print("\n=== Layout Fixer 4.1 ===")
+    print("\n=== Layout Fixer 4.2 ===")
     print("1. Russian → English")
     print("2. English → Russian")
     print("3. Tajik → English")
@@ -79,16 +79,17 @@ def main() -> None:
         if choice == "0":
             print("Goodbye!")
             return
+        auto_text = None
         if choice == "a":
-            text = input("\nEnter text: ")
-            choice = detect_direction(text)
+            auto_text = input("\nEnter text: ")
+            choice = detect_direction(auto_text)
             if choice is None:
                 print("AUTO cannot infer the target for Latin or mixed text. Choose 2 or 4.\n")
                 continue
         if choice not in DIRECTIONS:
             print("Invalid option. Choose 1, 2, 3, 4, A, or 0.\n")
             continue
-        text = input("\nEnter text: ")
+        text = auto_text if auto_text is not None else input("\nEnter text: ")
         print("\n--- Result ---")
         print(convert(text, choice))
         print("-" * 40 + "\n")
