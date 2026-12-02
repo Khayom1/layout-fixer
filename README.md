@@ -8,7 +8,7 @@
 
 **Private, offline-ready keyboard-layout correction for Russian, English and Tajik.**
 
-[![Version](https://img.shields.io/badge/version-4.2-8f86ff?style=for-the-badge)](#version-history)
+[![Version](https://img.shields.io/badge/version-4.3-8f86ff?style=for-the-badge)](#version-history)
 [![Offline](https://img.shields.io/badge/works-offline-20b486?style=for-the-badge)](#offline-and-privacy)
 [![Languages](https://img.shields.io/badge/languages-RU%20%7C%20EN%20%7C%20TJ-4f9bd8?style=for-the-badge)](#interface-languages)
 [![Python](https://img.shields.io/badge/Python-CLI-3776ab?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
@@ -30,7 +30,7 @@ Layout Fixer restores the intended text by mapping **physical keyboard positions
 | Capability | Details |
 |---|---|
 | Four conversion directions | RU → EN, EN → RU, TJ → EN, EN → TJ |
-| AUTO mode | Detects Russian or Tajik Cyrillic; never guesses the target for Latin input |
+| AUTO mode | Detects pure Russian/Tajik Cyrillic; rejects mixed-script and Latin input as ambiguous |
 | Tajik-specific letters | Reversible escape codes for ғ, ӣ, қ, ӯ, ҳ and ҷ |
 | Interface languages | English, Russian and Tajik |
 | Editing | Paste, clear, swap, import TXT, copy and download |
@@ -153,12 +153,12 @@ Manual browser testing is also recommended for clipboard permissions, file impor
 ```text
 layout-fixer/
 ├── index.html                       # Responsive browser application
-├── app.js                           # Browser conversion engine and UI
+├── app.js                           # Browser conversion UI\n├── layout_fixer_detection.js        # Pure, testable browser AUTO detection
 ├── layout_fixer.py                  # Python CLI conversion engine
 ├── manifest.webmanifest             # PWA metadata
 ├── sw.js                            # Offline app-shell cache
 ├── tests/
-│   └── test_layout_fixer.py         # Python unit tests
+│   ├── test_layout_fixer.py         # Python unit tests\n│   ├── test_auto_cli.py             # Python CLI regression tests\n│   └── test_browser_detection.cjs   # Browser detection tests
 └── assets/
     ├── icon.svg                     # Application icon
     ├── layout-fixer-hero.svg        # Compact animated hero
@@ -172,7 +172,7 @@ The interface is available in **English**, **Russian** and **Tajik**. Choose the
 
 ## Version history
 
-### 4.2 — 10 November 2026
+### 4.3 — 2 December 2026\n\n- Reject mixed Latin/Cyrillic input in browser AUTO mode, matching the conservative Python CLI behavior.\n- Extracted browser AUTO detection into a pure module with Node regression tests.\n- Updated the PWA cache and browser version metadata to 4.3.\n\n### 4.2 — 10 November 2026
 
 - Rebuilt browser conversion logic as a separate `app.js` module.
 - Corrected Tajik reverse conversion with reversible escape codes.
