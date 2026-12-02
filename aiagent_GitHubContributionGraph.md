@@ -33,5 +33,6 @@
 - **Files changed:** `layout_fixer.py` now stores `auto_text`, detects its direction, and reuses it rather than prompting for a second string; the CLI banner now matches README version 4.2. Added `tests/test_auto_cli.py` for Russian and Tajik AUTO flows.
 - **Rationale:** The previous CLI asked for text once to detect the layout and then asked again to convert, so the successfully detected input was silently discarded and users had to retype it.
 - **Validation:** Reproduced the failure before the fix (mocked input exhausted with `StopIteration`). `python -m unittest discover -s tests -v` passed all 10 tests after the fix. Browser UI behavior was not changed or tested.
-- **Commit accounting:** Implementation commit SHA and PR URL will be added after GitHub confirms them.
+- **Verified implementation commit:** `ff4e17b8b182b9885a2a8a5262fd80d71dd6dbc9`.
+- **Review/handoff:** https://github.com/Khayom1/layout-fixer/pull/1 is open and unmerged. Browser UI parity and manual browser checks remain future work.
 - **Handoff:** Review the branch; next useful work is browser-level conversion testing and parity checks between Python and browser AUTO detection. The repository has no CI workflow; no dependency changes were made.
