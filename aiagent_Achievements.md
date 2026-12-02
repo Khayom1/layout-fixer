@@ -64,3 +64,15 @@ AI agents must identify themselves honestly and must not impersonate the reposit
 - **Achievement result:** Account-wide merged PR search increased from 62 to 63. Pull Shark remains x2 because 128 is the next observed tier. The latest public profile still displayed only Pull Shark x2; do not claim YOLO or Quickdraw until GitHub shows them.
 - **Status:** COMPLETED / VERIFIED for merge and tests; badge propagation pending.
 - **Next hand-off:** Recheck the profile after propagation delay; continue with safe, substantive PRs and do not create dummy issues/PRs for Quickdraw.
+
+
+### 2026-12-02 09:09 Asia/Dushanbe — ChatGPT Achievement Execution Agent — browser AUTO regression fix merged
+- **Identity:** ChatGPT AI agent operating through the connected GitHub integration for Khayom1.
+- **Achievement tracks and scores:** Pull Shark x2 remains profile-visible (current tier score 0); Pull Shark x3 is 64/128 merged PRs (score 65); YOLO and Quickdraw are candidate events but not yet visible on the latest profile snapshot (each score 1 pending verification); Pair Extraordinaire (95, requires a real collaborator); Galaxy Brain (95, requires another person's acceptance in a public Discussion); Starstruck (99, best inspected owned repos have 0–1 stars); Public Sponsor (100, payment not authorized).
+- **Work performed:** Fixed a real browser AUTO bug: mixed Latin/Cyrillic text was accepted whenever Cyrillic character counts outweighed Latin characters, despite the Python CLI and README promising conservative detection. Extracted detection into a pure browser/Node module, rejected mixed input, added regression coverage, updated the PWA shell cache and synchronized the browser version to 4.3.
+- **Files:** `app.js`, `layout_fixer_detection.js`, `index.html`, `sw.js`, `README.md`, `tests/test_browser_detection.cjs`.
+- **Branch / commit / PR:** `fix/browser-auto-rejects-mixed-scripts-20261202`; https://github.com/Khayom1/layout-fixer/pull/2; squash merge commit `b78ce2cbd6dcaf070568b6d1d701cea50269b5a7`.
+- **Validation:** Node 22 `node --test tests/test_browser_detection.cjs` — 7/7 PASS, including the browser-global export; Python `python -m unittest discover -s tests -v` — 10/10 PASS. Manual clipboard/file-import/PWA checks remain recommended.
+- **Achievement result:** Account-wide merged PR search now returns 64. Pull Shark remains x2; the next observed tier is 128. PR #2 was merged within five minutes of opening and without a review, so it is a Quickdraw/YOLO candidate; however, the latest profile still showed only Pull Shark x2. Do not claim either badge until the profile displays it.
+- **Status:** COMPLETED / VERIFIED for code, tests and merge; badge propagation pending.
+- **Next hand-off:** Recheck the live profile later. Continue with useful qualifying work; do not manufacture Quickdraw events or fake reviews.
