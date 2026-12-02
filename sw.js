@@ -1,9 +1,10 @@
 "use strict";
-const CACHE_NAME = "layout-fixer-v4-2";
+const CACHE_NAME = "layout-fixer-v4-3";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./app.js",
+  "./layout_fixer_detection.js",
   "./manifest.webmanifest",
   "./assets/icon.svg",
   "./assets/layout-fixer-hero.svg"
