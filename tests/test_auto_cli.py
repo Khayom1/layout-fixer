@@ -16,6 +16,13 @@ class AutoCliTests(unittest.TestCase):
         self.assertEqual(mocked_input.call_count, 3)
         self.assertIn(convert(sample, "1"), output.getvalue())
 
+    def test_cli_banner_matches_current_release(self):
+        output = StringIO()
+        with patch("builtins.input", return_value="0"):
+            with redirect_stdout(output):
+                main()
+        self.assertIn("=== Layout Fixer 4.3 ===", output.getvalue())
+
     def test_auto_reuses_tajik_text(self):
         sample = "салом ҷаҳон"
         output = StringIO()

@@ -1,0 +1,92 @@
+[
+  {
+    "input": "Привет мир! Ёж",
+    "python_direction": "1",
+    "js_direction": "ruEn",
+    "kind": "russian"
+  },
+  {
+    "input": "Привет 123",
+    "python_direction": "1",
+    "js_direction": "ruEn",
+    "kind": "russian"
+  },
+  {
+    "input": "Салом, ҷаҳон!",
+    "python_direction": "3",
+    "js_direction": "tgEn",
+    "kind": "tajik"
+  },
+  {
+    "input": "ҒӮҲҶҚӢ",
+    "python_direction": "3",
+    "js_direction": "tgEn",
+    "kind": "tajik"
+  },
+  {
+    "input": "ғӣқӯҳҷ",
+    "python_direction": "3",
+    "js_direction": "tgEn",
+    "kind": "tajik"
+  },
+  {
+    "input": "салом h",
+    "python_direction": null,
+    "js_direction": null,
+    "kind": "mixed"
+  },
+  {
+    "input": "ҷон a",
+    "python_direction": null,
+    "js_direction": null,
+    "kind": "mixed"
+  },
+  {
+    "input": "привет123hello",
+    "python_direction": null,
+    "js_direction": null,
+    "kind": "mixed"
+  },
+  {
+    "input": "hello world",
+    "python_direction": null,
+    "js_direction": null,
+    "kind": "latin"
+  },
+  {
+    "input": "A",
+    "python_direction": null,
+    "js_direction": null,
+    "kind": "latin"
+  },
+  {
+    "input": "123 🙂",
+    "python_direction": null,
+    "js_direction": null,
+    "kind": "unsupported"
+  },
+  {
+    "input": "",
+    "python_direction": null,
+    "js_direction": null,
+    "kind": "unsupported"
+  },
+  {
+    "input": "\n\t",
+    "python_direction": null,
+    "js_direction": null,
+    "kind": "unsupported"
+  },
+  {
+    "input": "مرحبا",
+    "python_direction": null,
+    "js_direction": null,
+    "kind": "unsupported"
+  },
+  {
+    "input": "日本語",
+    "python_direction": null,
+    "js_direction": null,
+    "kind": "unsupported"
+  }
+]

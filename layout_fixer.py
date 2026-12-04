@@ -67,7 +67,7 @@ def detect_direction(text: str) -> str | None:
     return None
 
 def main() -> None:
-    print("\n=== Layout Fixer 4.2 ===")
+    print("\n=== Layout Fixer 4.3 ===")
     print("1. Russian → English")
     print("2. English → Russian")
     print("3. Tajik → English")

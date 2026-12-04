@@ -48,6 +48,18 @@ test("rejects unsupported scripts and numeric-only input", () => {
     });
 });
 
+test("matches the shared cross-language AUTO detection fixtures", () => {
+    const fixturePath = require("node:path").join(__dirname, "auto_detection_cases.json");
+    const cases = JSON.parse(fs.readFileSync(fixturePath, "utf8"));
+    for (const sample of cases) {
+        assert.deepEqual(
+            detect(sample.input),
+            { direction: sample.js_direction, kind: sample.kind },
+            `input: ${JSON.stringify(sample.input)}`
+        );
+    }
+});
+
 test("exposes the detector to browser scripts", () => {
     const browserWindow = {};
     const source = fs.readFileSync(require.resolve("../layout_fixer_detection.js"), "utf8");
