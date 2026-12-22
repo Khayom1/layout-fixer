@@ -1,0 +1,143 @@
+{
+  "pairs": [
+    {
+      "composed": "ё",
+      "decomposed": "ё",
+      "direction": "ruEn",
+      "output": "`"
+    },
+    {
+      "composed": "Ё",
+      "decomposed": "Ё",
+      "direction": "ruEn",
+      "output": "~"
+    },
+    {
+      "composed": "й",
+      "decomposed": "й",
+      "direction": "ruEn",
+      "output": "q"
+    },
+    {
+      "composed": "Й",
+      "decomposed": "Й",
+      "direction": "ruEn",
+      "output": "Q"
+    },
+    {
+      "composed": "ӣ",
+      "decomposed": "ӣ",
+      "direction": "tgEn",
+      "output": "~i"
+    },
+    {
+      "composed": "Ӣ",
+      "decomposed": "Ӣ",
+      "direction": "tgEn",
+      "output": "~I"
+    },
+    {
+      "composed": "ӯ",
+      "decomposed": "ӯ",
+      "direction": "tgEn",
+      "output": "~u"
+    },
+    {
+      "composed": "Ӯ",
+      "decomposed": "Ӯ",
+      "direction": "tgEn",
+      "output": "~U"
+    },
+    {
+      "composed": "кӯл",
+      "decomposed": "кӯл",
+      "direction": "tgEn",
+      "output": "r~uk"
+    },
+    {
+      "composed": "Ёж",
+      "decomposed": "Ёж",
+      "direction": "ruEn",
+      "output": "~;"
+    }
+  ],
+  "manualControls": [
+    {
+      "direction": "ruEn",
+      "input": "кӮл",
+      "output": "rӮk"
+    },
+    {
+      "direction": "ruEn",
+      "input": "кӮл",
+      "output": "rӮk"
+    },
+    {
+      "direction": "tgEn",
+      "input": "Café ї 🙂",
+      "output": "Café ї 🙂"
+    },
+    {
+      "direction": "tgEn",
+      "input": "ñ عَرَبِيّ 🙂👩🏽‍💻",
+      "output": "ñ عَرَبِيّ 🙂👩🏽‍💻"
+    },
+    {
+      "direction": "tgEn",
+      "input": "у́̄",
+      "output": "é̄"
+    },
+    {
+      "direction": "tgEn",
+      "input": "ӥ",
+      "output": "b̈"
+    },
+    {
+      "direction": "enTj",
+      "input": "Ӣ",
+      "output": "Ӣ"
+    },
+    {
+      "direction": "enRu",
+      "input": "ӯ",
+      "output": "ӯ"
+    },
+    {
+      "direction": "enTj",
+      "input": "~g ~H ~~",
+      "output": "ғ Ҳ ЁЁ"
+    },
+    {
+      "direction": "tgEn",
+      "input": "Ёп",
+      "output": "~g"
+    },
+    {
+      "direction": "enTj",
+      "input": "~I",
+      "output": "Ӣ"
+    }
+  ],
+  "detectionControls": [
+    {
+      "input": "Latin Ӣ",
+      "direction": null
+    },
+    {
+      "input": "Ӥ",
+      "direction": "ruEn"
+    },
+    {
+      "input": "у́̄",
+      "direction": "ruEn"
+    },
+    {
+      "input": "ї",
+      "direction": null
+    },
+    {
+      "input": "🙂",
+      "direction": null
+    }
+  ]
+}
