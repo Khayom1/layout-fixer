@@ -1,0 +1,13 @@
+{
+  "lineEndings": {
+    "LF": ["\n", "\n", "\n", "\n"],
+    "CRLF": ["\r\n", "\r\n", "\r\n", "\r\n"],
+    "mixed": ["\r\n", "\n", "\r\n", "\n"]
+  },
+  "cases": [
+    {"mode": "ruEn", "cli": "1", "auto": "1", "input": ["", "руддщ", "", "цщкдв", ""], "expected": ["", "hello", "", "world", ""]},
+    {"mode": "enRu", "cli": "2", "auto": null, "input": ["", "hello", "", "world", ""], "expected": ["", "руддщ", "", "цщкдв", ""]},
+    {"mode": "tgEn", "cli": "3", "auto": "3", "input": ["", "кӯл", "", "ҷон", ""], "expected": ["", "r~uk", "", "~jjy", ""]},
+    {"mode": "enTj", "cli": "4", "auto": null, "input": ["~g~", "g", "", "r~uk", ""], "expected": ["ғЁ", "п", "", "кӯл", ""]}
+  ]
+}
