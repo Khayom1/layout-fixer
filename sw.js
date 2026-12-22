@@ -35,6 +35,11 @@ self.addEventListener("fetch", event => {
         caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
       }
       return response;
-    }).catch(() => caches.match("./index.html")))
+    }).catch(async error => {
+      if (request.mode !== "navigate") throw error;
+      const shell = await caches.match("./index.html");
+      if (!shell) throw error;
+      return shell;
+    }))
   );
 });
