@@ -6,6 +6,8 @@ no single universally compatible physical-key mapping for those characters.
 """
 from __future__ import annotations
 
+import re
+
 RU_TO_EN = {
     "ё": "\u0060", "й": "q", "ц": "w", "у": "e", "к": "r", "е": "t",
     "н": "y", "г": "u", "ш": "i", "щ": "o", "з": "p", "х": "[", "ъ": "]",
@@ -41,6 +43,16 @@ DIRECTIONS = {
     "4": ("EN → TJ", EN_TO_TJ),
 }
 
+# Recognize only canonical spellings of letters in the keyboard tables.
+# Whole-string normalization would rewrite characters outside those tables.
+_CYRILLIC_CANONICAL_PAIRS = {
+    "е\u0308": "ё", "Е\u0308": "Ё", "и\u0306": "й", "И\u0306": "Й",
+    "и\u0304": "ӣ", "И\u0304": "Ӣ", "у\u0304": "ӯ", "У\u0304": "Ӯ",
+}
+_CYRILLIC_PAIR_PATTERN = re.compile(
+    "(" + "|".join(map(re.escape, _CYRILLIC_CANONICAL_PAIRS)) + ")"
+)
+
 def convert(text: str, direction: str) -> str:
     """Convert text using direction 1–4 or its descriptive key."""
     key = {"ru_en": "1", "en_ru": "2", "tj_en": "3", "en_tj": "4"}.get(direction, direction)
@@ -49,14 +61,24 @@ def convert(text: str, direction: str) -> str:
     mapping = DIRECTIONS[key][1]
     # Longest tokens first makes the Tajik ~ escape sequences reversible.
     if key == "4":
-        import re
         tokens = sorted(mapping, key=len, reverse=True)
         pattern = re.compile("|".join(re.escape(token) for token in tokens))
         return pattern.sub(lambda match: mapping[match.group(0)], text)
+    if key in {"1", "3"}:
+        parts = _CYRILLIC_PAIR_PATTERN.split(text)
+        if len(parts) > 1:
+            return "".join(
+                mapping.get(_CYRILLIC_CANONICAL_PAIRS[part], part) if index % 2
+                else "".join(mapping.get(char, char) for char in part)
+                for index, part in enumerate(parts)
+            )
     return "".join(mapping.get(char, char) for char in text)
 
 def detect_direction(text: str) -> str | None:
     """Detect Cyrillic source scripts; Latin text is ambiguous without a target."""
+    text = _CYRILLIC_PAIR_PATTERN.sub(
+        lambda match: _CYRILLIC_CANONICAL_PAIRS[match.group()], text
+    )
     tajik = any(char in "ғӣқӯҳҷҒӢҚӮҲҶ" for char in text)
     cyrillic = any("а" <= char.lower() <= "я" or char.lower() == "ё" for char in text)
     latin = any(("a" <= char.lower() <= "z") for char in text)
