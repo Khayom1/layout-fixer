@@ -214,3 +214,28 @@ for (const [lang, [ruHint, tjHint, guide]] of Object.entries(autoCopy)) {
         assert.equal(f.guide.textContent, guide);
     });
 }
+
+for (const [language, unit] of [
+    ["en", "Unicode code points"],
+    ["ru", "Кодовые точки Юникода"],
+    ["tg", "Нуқтаҳои рамзии Юникод"],
+]) {
+    test(`editor counters report raw Unicode code points in ${language}`, () => {
+        const f = setup(language);
+        const tail = "🙂e\u0301🇹🇯";
+        f.click("ruEn");
+        f.type("руддщ" + tail);
+        assert.equal(f.get("sourceCount").textContent, unit + ": 10");
+        assert.equal(f.get("resultCount").textContent, unit + ": 0");
+        f.click("convertBtn");
+        assert.equal(f.get("source").value, "руддщ" + tail);
+        assert.equal(f.get("result").value, "hello" + tail);
+        assert.equal(f.get("resultCount").textContent, unit + ": 10");
+        assert.equal(f.history()[0].input, "руддщ" + tail);
+        assert.equal(f.history()[0].output, "hello" + tail);
+        f.click("clearBtn");
+        assert.equal(f.get("sourceCount").textContent, unit + ": 0");
+        assert.equal(f.get("resultCount").textContent, unit + ": 0");
+        assert.equal(f.get("copyBtn").disabled, true);
+    });
+}
