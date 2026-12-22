@@ -6,131 +6,158 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const source = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8");
+const repo = path.join(__dirname, "..");
+const source = fs.readFileSync(path.join(repo, "sw.js"), "utf8");
 const origin = "https://layout.example";
-const shell = { contentType: "text/html" };
-const script = { contentType: "text/javascript" };
 const unavailable = new Error("offline");
+const makeSource = revision => source.replace(/const SHELL_REVISION = "[^"]+";/, 'const SHELL_REVISION = "' + revision + '";');
 
-function loadWorker({ warm = true } = {}) {
+function createStorage() {
+    const entries = new Map();
+    return { entries, api: {
+        async open(name) {
+            if (!entries.has(name)) entries.set(name, new Map());
+            const cache = entries.get(name);
+            return {
+                async match(key) { return cache.get(key.url || key); },
+                async addAll() { throw new Error("Use a worker fixture for install."); },
+            };
+        },
+        async match(request) {
+            for (const value of entries.values()) {
+                const data = value.get(request.url || request);
+                if (data !== undefined) return data;
+            }
+        },
+        async keys() { return [...entries.keys()]; },
+        async delete(key) { return entries.delete(key); },
+    } };
+}
+
+function worker(storage, mount, revision, resource, { checkReload = false } = {}) {
+    const scope = new URL(mount, origin);
     const handlers = {};
-    vm.runInNewContext(source, {
-        URL,
+    let skip = 0, claims = 0, attempts = 0;
+    vm.runInNewContext(makeSource(revision), {
+        URL, Request, Response,
         self: {
-            location: { origin },
+            registration: { scope: scope.href }, location: { origin },
             addEventListener(type, fn) { handlers[type] = fn; },
+            skipWaiting() { skip++; },
+            clients: { claim() { claims++; } },
         },
         caches: {
-            async match(item) {
-                if (warm && item === "./index.html") return shell;
-                if (warm && item?.url === origin + "/app.js") return script;
+            ...storage.api,
+            async open(name) {
+                const cache = await storage.api.open(name);
+                return { ...cache, async addAll(requests) {
+                    const pending = [];
+                    for (const request of requests) {
+                        if (checkReload) assert.equal(request.cache, "reload");
+                        const url = new URL(request.url || request, scope);
+                        pending.push([url.href, resource(url.pathname.slice(mount.length) || "index.html")]);
+                    }
+                    for (const [url, value] of pending) storage.entries.get(name).set(url, value);
+                } };
             },
         },
-        async fetch() { throw unavailable; },
+        async fetch() { attempts++; throw unavailable; },
     });
-    return (url, mode = "cors", method = "GET") => {
-        let response;
-        handlers.fetch({
-            request: { url: new URL(url, origin).href, mode, method },
-            respondWith(value) { response = value; },
-        });
-        return response;
+    const life = name => {
+        let result;
+        handlers[name]({ waitUntil(value) { result = value; } });
+        assert.ok(result);
+        return result;
+    };
+    return {
+        install: () => life("install"), activate: () => life("activate"),
+        request(input, mode = "cors", method = "GET") {
+            let result;
+            handlers.fetch({
+                request: { url: new URL(input, scope).href, mode, method },
+                respondWith(value) { result = value; },
+            });
+            return result;
+        },
+        counts: () => [skip, claims, attempts],
     };
 }
 
-test("warm offline navigation falls back to the cached document", async () => {
-    assert.equal(await loadWorker()("/workspace", "navigate"), shell);
-});
-
-test("warm cached assets still return their own type", async () => {
-    assert.equal(await loadWorker()("/app.js"), script);
-});
-
-test("uncached scripts and images do not fall back to a document", async () => {
-    const request = loadWorker();
-    await assert.rejects(request("/missing.js"), (error) => error === unavailable);
-    await assert.rejects(request("/missing.svg", "no-cors"), (error) => error === unavailable);
-});
-
-test("cold offline navigation preserves the original failure", async () => {
-    await assert.rejects(loadWorker({ warm: false })("/", "navigate"), (error) => error === unavailable);
-});
-
-test("other origins and non-GET requests stay outside the fetch handler", () => {
-    const request = loadWorker();
-    assert.equal(request("https://other.example/asset.js"), undefined);
-    assert.equal(request("/", "cors", "POST"), undefined);
-});
-
 for (const mount of ["/", "/layout-fixer/"]) {
-    test("manifest and its declared icons work offline at " + mount, async () => {
-        const scope = new URL(mount, origin);
-        const entries = new Map();
-        const handlers = {};
-        let networkAttempts = 0;
-        const repo = path.join(__dirname, "..");
-        const manifestLink = fs.readFileSync(path.join(repo, "index.html"), "utf8")
-            .match(/<link\s+rel="manifest"\s+href="([^"]+)"/);
-        assert.ok(manifestLink, "HTML links to a manifest");
-        const manifestUrl = new URL(manifestLink[1], scope);
-
-        vm.runInNewContext(source, {
-            URL,
-            self: {
-                location: { origin },
-                addEventListener(type, handler) { handlers[type] = handler; },
-                skipWaiting() {},
-            },
-            caches: {
-                async open() {
-                    return {
-                        async addAll(paths) {
-                            for (const item of paths) {
-                                const url = new URL(item, scope);
-                                const file = url.pathname.slice(mount.length) || "index.html";
-                                entries.set(url.href, fs.readFileSync(path.join(repo, file)));
-                            }
-                        },
-                    };
-                },
-                async match(request) { return entries.get(request.url); },
-            },
-            async fetch() {
-                networkAttempts++;
-                throw unavailable;
-            },
-        });
-
-        let installed;
-        handlers.install({ waitUntil(value) { installed = value; } });
-        assert.ok(installed, "install waits for precache");
-        await installed;
-
-        function getOffline(url, mode) {
-            let response;
-            handlers.fetch({
-                request: { url: url.href, mode, method: "GET" },
-                respondWith(value) { response = value; },
-            });
-            assert.ok(response, "worker handles " + url.pathname);
-            return response;
-        }
-
-        assert.equal(manifestUrl.origin, scope.origin);
-        assert.ok(manifestUrl.pathname.startsWith(mount));
-        const manifest = JSON.parse((await getOffline(manifestUrl, "cors")).toString("utf8"));
+    test("precached shell, manifest and declared icons work at " + mount, async () => {
+        const w = worker(createStorage(), mount, "fixture", file => fs.readFileSync(path.join(repo, file)), { checkReload: true });
+        await w.install();
+        await w.activate();
+        const html = (await w.request("./?source=test", "navigate")).toString("utf8");
+        const manifestLink = html.match(/<link\s+rel="manifest"\s+href="([^"]+)"/);
+        assert.ok(manifestLink);
+        const manifest = JSON.parse((await w.request(manifestLink[1])).toString("utf8"));
         assert.ok(manifest.icons.length > 0);
         for (const { src, type } of manifest.icons) {
-            const url = new URL(src, manifestUrl);
-            assert.equal(url.origin, scope.origin);
-            assert.ok(url.pathname.startsWith(mount), url.href);
-            const content = await getOffline(url, "no-cors");
-            const relativePath = url.pathname.slice(mount.length);
-            assert.deepEqual(content, fs.readFileSync(path.join(repo, relativePath)));
-            if (type === "image/svg+xml") {
-                assert.match(content.toString("utf8"), /<svg\b[^>]*\bviewBox="[^"]+"/);
-            }
+            const content = await w.request(src, "no-cors");
+            assert.deepEqual(content, fs.readFileSync(path.join(repo, src)));
+            if (type === "image/svg+xml") assert.match(content.toString("utf8"), /<svg\b[^>]*\bviewBox="[^"]+"/);
         }
-        assert.equal(networkAttempts, 0);
+        assert.deepEqual(w.counts(), [0, 0, 0]);
     });
 }
+
+test("installing a new release does not change old pages; activate only cleans its own scope", async () => {
+    const store = createStorage();
+    const legacy = new Map([[origin + "/layout-fixer/app.js", "legacy script"]]);
+    store.entries.set("layout-fixer-v4-3", legacy);
+    const old = worker(store, "/layout-fixer/", "old", file => "old " + file);
+    const next = worker(store, "/layout-fixer/", "next", file => "next " + file);
+    const sibling = worker(store, "/other/", "other", file => "other " + file);
+    await old.install();
+    await old.activate();
+    await sibling.install();
+    await sibling.activate();
+    await next.install();
+    assert.equal(await old.request("./", "navigate"), "old index.html");
+    assert.equal(await old.request("app.js"), "old app.js");
+    assert.equal(await next.request("app.js"), "next app.js");
+    assert.deepEqual(next.counts(), [0, 0, 0]);
+    // The browser activates only after clients of the prior worker are gone.
+    await next.activate();
+    assert.equal(store.entries.size, 3);
+    assert.equal(store.entries.get("layout-fixer-v4-3"), legacy);
+    assert.equal(await next.request("./", "navigate"), "next index.html");
+    assert.equal(await sibling.request("app.js"), "other app.js");
+    assert.deepEqual(next.counts(), [0, 0, 0]);
+});
+
+test("offline fallback is scoped and only for navigation", async () => {
+    const store = createStorage();
+    const w = worker(store, "/layout-fixer/", "next", file => file);
+    await assert.rejects(w.request("unknown", "navigate"), error => error === unavailable);
+    await w.install();
+    assert.equal(await w.request("unknown", "navigate"), "index.html");
+    assert.equal(w.request("missing.js"), undefined);
+    assert.equal(w.request("missing.svg", "no-cors"), undefined);
+    assert.equal(w.request("/layout-fixer-sibling/page", "navigate"), undefined);
+    assert.equal(w.request("https://other.example/asset.js"), undefined);
+    assert.equal(w.request("./", "cors", "POST"), undefined);
+});
+
+test("a missing pinned asset cannot borrow bytes from another release or the network", async () => {
+    const store = createStorage();
+    store.entries.set("layout-fixer-v4-3", new Map([[origin + "/app.js", "legacy script"]]));
+    const missing = worker(store, "/", "missing", file => file);
+    const result = await missing.request("app.js");
+    assert.equal(result.type, "error");
+    assert.deepEqual(missing.counts(), [0, 0, 0]);
+});
+
+test("failed install does not mutate the last good release or force activation", async () => {
+    const store = createStorage();
+    const good = worker(store, "/", "good", file => file);
+    const broken = worker(store, "/", "broken", file => {
+        if (file === "app.js") throw unavailable;
+        return file;
+    });
+    await good.install();
+    await assert.rejects(broken.install(), error => error === unavailable);
+    assert.equal(await good.request("app.js"), "app.js");
+    assert.deepEqual(broken.counts(), [0, 0, 0]);
+});
