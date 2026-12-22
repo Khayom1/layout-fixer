@@ -27,9 +27,10 @@ function setup(lang = "en") {
     });
     const get = id => { if (!nodes.has(id)) nodes.set(id, el()); return nodes.get(id); };
     const pending = [];
+    const guide = Object.assign(el(), { dataset: { i18n: "tip2" } });
     vm.runInNewContext(app, {
         window: { LayoutFixerDetection: detection },
-        document: { documentElement: el(), getElementById: get, createElement: el, querySelectorAll: () => [] },
+        document: { documentElement: el(), getElementById: get, createElement: el, querySelectorAll: selector => selector === "[data-i18n]" ? [guide] : [] },
         navigator: { clipboard: {
             readText() { const next = deferred(); pending.push(next); return next.promise; },
             async writeText(value) { copies.push(value); },
@@ -51,7 +52,7 @@ function setup(lang = "en") {
     const select = (read, size = 20) => choose({ size, text: () => read });
     get("uiLang").onchange({ target: { value: lang } });
     type("руддщ"); click("convertBtn");
-    return { get, click, type, toast, select, choose, pending, copies, downloads, history: () => history };
+    return { get, click, type, toast, guide, select, choose, pending, copies, downloads, history: () => history };
 }
 
 test("an older import cannot replace a newer accepted import or change its picker and toast", async () => {
@@ -181,3 +182,35 @@ test("a stale import rejection leaves the newer native file, picker and feedback
     assert.equal(f.toast(), message);
     assert.equal(f.history()[0].input, "цщкдв");
 });
+
+const autoCopy = {
+    en: ["Using Russian keyboard layout (RU → EN)", "Using Tajik keyboard layout (TJ → EN)",
+         "AUTO uses the Tajik layout when Tajik-specific letters are present. For shared Cyrillic letters it uses the Russian layout. For Latin text, choose the target layout."],
+    ru: ["Выбрана русская раскладка (RU → EN)", "Выбрана таджикская раскладка (TJ → EN)",
+         "АВТО выбирает таджикскую раскладку при наличии особых таджикских букв, а для общих букв кириллицы — русскую. Для латиницы выберите раскладку назначения."],
+    tg: ["Раскладкаи русӣ интихоб шуд (RU → EN)", "Раскладкаи тоҷикӣ интихоб шуд (TJ → EN)",
+         "ХУДКОР бо ҳарфҳои хоси тоҷикӣ раскладкаи тоҷикиро интихоб мекунад, бо ҳарфҳои муштараки кириллӣ бошад, русиро. Барои матни лотинӣ раскладкаи мақсадро интихоб кунед."],
+};
+for (const [lang, [ruHint, tjHint, guide]] of Object.entries(autoCopy)) {
+    test(`AUTO describes the keyboard layout rather than the input language (${lang})`, () => {
+        const f = setup(lang);
+        for (const [source, mode, button, hint] of [
+            ["Салом", "ruEn", "ruEn", ruHint],
+            ["Салом, ҷаҳон!", "tgEn", "tgEn", tjHint],
+        ]) {
+            f.click("auto"); f.type(source); f.click("convertBtn");
+            assert.equal(f.get("detectLabel").textContent, hint);
+            assert.equal(f.history()[0].direction, mode);
+            assert.equal(f.history()[0].input, source);
+            const actual = f.get("result").value;
+            assert.ok(actual);
+            f.click(button); f.click("convertBtn");
+            assert.equal(f.get("result").value, actual);
+            assert.notEqual(f.get("detectLabel").textContent, hint);
+        }
+        f.click("auto"); f.type("salom"); f.click("convertBtn");
+        assert.equal(f.get("result").value, "");
+        assert.match(f.get("detectLabel").textContent, /EN → RU.*EN → TJ/);
+        assert.equal(f.guide.textContent, guide);
+    });
+}
