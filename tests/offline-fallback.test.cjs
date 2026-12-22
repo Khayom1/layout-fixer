@@ -34,7 +34,7 @@ function createStorage() {
     } };
 }
 
-function worker(storage, mount, revision, resource, { checkReload = false } = {}) {
+function worker(storage, mount, revision, resource, { checkReload = false, network } = {}) {
     const scope = new URL(mount, origin);
     const handlers = {};
     let skip = 0, claims = 0, attempts = 0;
@@ -61,7 +61,7 @@ function worker(storage, mount, revision, resource, { checkReload = false } = {}
                 } };
             },
         },
-        async fetch() { attempts++; throw unavailable; },
+        async fetch(request) { attempts++; if(network)return network(request); throw unavailable; },
     });
     const life = name => {
         let result;
@@ -160,4 +160,28 @@ test("failed install does not mutate the last good release or force activation",
     await assert.rejects(broken.install(), error => error === unavailable);
     assert.equal(await good.request("app.js"), "app.js");
     assert.deepEqual(broken.counts(), [0, 0, 0]);
+});
+
+test("a reachable server's 404 or 503 navigation response is not replaced by the offline shell", async () => {
+    const requests = [];
+    const pages = new Map([
+        ["/layout-fixer/missing", new Response("missing on server", { status: 404 })],
+        ["/layout-fixer/maintenance", new Response("server maintenance", { status: 503 })],
+    ]);
+    const w = worker(createStorage(), "/layout-fixer/", "http-errors", file => file, {
+        network(request) {
+            const pathname = new URL(request.url).pathname;
+            requests.push(pathname);
+            if (!pages.has(pathname)) throw unavailable;
+            return pages.get(pathname);
+        },
+    });
+    await w.install();
+    for (const [url, expected] of pages) {
+        const observed = await w.request(url, "navigate");
+        assert.equal(observed, expected);
+        assert.equal(observed.status, expected.status);
+    }
+    assert.equal(await w.request("/layout-fixer/network-unavailable", "navigate"), "index.html");
+    assert.deepEqual(requests, ["/layout-fixer/missing", "/layout-fixer/maintenance", "/layout-fixer/network-unavailable"]);
 });
