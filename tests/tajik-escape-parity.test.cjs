@@ -64,3 +64,12 @@ test("browser preserves legacy Tajik escape precedence and collisions", () => {
     const [keys, russian] = cases.russianControl;
     assert.equal(convert(keys, "enRu"), russian, keys);
 });
+
+test("browser preserves unmapped Cyrillic in all manual modes", () => {
+    const cases = JSON.parse(fs.readFileSync(path.join(__dirname, "unmapped_cyrillic_cases.json"), "utf8"));
+    const directions = { ru_en: "ruEn", en_ru: "enRu", tj_en: "tgEn", en_tj: "enTg" };
+    const convert = loadBrowserEntryPoint();
+    for (const [direction, source, expected] of cases) {
+        assert.equal(convert(source, directions[direction]), expected, direction);
+    }
+});

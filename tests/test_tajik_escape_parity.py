@@ -29,3 +29,11 @@ class TajikEscapeParityTests(unittest.TestCase):
                 self.assertEqual(convert(keys, "4"), escaped)
         keys, russian = cases["russianControl"]
         self.assertEqual(convert(keys, "2"), russian)
+
+    def test_unmapped_cyrillic_is_preserved_in_all_manual_modes(self):
+        cases = json.loads(
+            Path(__file__).with_name("unmapped_cyrillic_cases.json").read_text(encoding="utf-8")
+        )
+        for direction, source, expected in cases:
+            with self.subTest(direction=direction):
+                self.assertEqual(convert(source, direction), expected)
