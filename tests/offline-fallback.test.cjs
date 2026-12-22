@@ -61,3 +61,76 @@ test("other origins and non-GET requests stay outside the fetch handler", () => 
     assert.equal(request("https://other.example/asset.js"), undefined);
     assert.equal(request("/", "cors", "POST"), undefined);
 });
+
+for (const mount of ["/", "/layout-fixer/"]) {
+    test("manifest and its declared icons work offline at " + mount, async () => {
+        const scope = new URL(mount, origin);
+        const entries = new Map();
+        const handlers = {};
+        let networkAttempts = 0;
+        const repo = path.join(__dirname, "..");
+        const manifestLink = fs.readFileSync(path.join(repo, "index.html"), "utf8")
+            .match(/<link\s+rel="manifest"\s+href="([^"]+)"/);
+        assert.ok(manifestLink, "HTML links to a manifest");
+        const manifestUrl = new URL(manifestLink[1], scope);
+
+        vm.runInNewContext(source, {
+            URL,
+            self: {
+                location: { origin },
+                addEventListener(type, handler) { handlers[type] = handler; },
+                skipWaiting() {},
+            },
+            caches: {
+                async open() {
+                    return {
+                        async addAll(paths) {
+                            for (const item of paths) {
+                                const url = new URL(item, scope);
+                                const file = url.pathname.slice(mount.length) || "index.html";
+                                entries.set(url.href, fs.readFileSync(path.join(repo, file)));
+                            }
+                        },
+                    };
+                },
+                async match(request) { return entries.get(request.url); },
+            },
+            async fetch() {
+                networkAttempts++;
+                throw unavailable;
+            },
+        });
+
+        let installed;
+        handlers.install({ waitUntil(value) { installed = value; } });
+        assert.ok(installed, "install waits for precache");
+        await installed;
+
+        function getOffline(url, mode) {
+            let response;
+            handlers.fetch({
+                request: { url: url.href, mode, method: "GET" },
+                respondWith(value) { response = value; },
+            });
+            assert.ok(response, "worker handles " + url.pathname);
+            return response;
+        }
+
+        assert.equal(manifestUrl.origin, scope.origin);
+        assert.ok(manifestUrl.pathname.startsWith(mount));
+        const manifest = JSON.parse((await getOffline(manifestUrl, "cors")).toString("utf8"));
+        assert.ok(manifest.icons.length > 0);
+        for (const { src, type } of manifest.icons) {
+            const url = new URL(src, manifestUrl);
+            assert.equal(url.origin, scope.origin);
+            assert.ok(url.pathname.startsWith(mount), url.href);
+            const content = await getOffline(url, "no-cors");
+            const relativePath = url.pathname.slice(mount.length);
+            assert.deepEqual(content, fs.readFileSync(path.join(repo, relativePath)));
+            if (type === "image/svg+xml") {
+                assert.match(content.toString("utf8"), /<svg\b[^>]*\bviewBox="[^"]+"/);
+            }
+        }
+        assert.equal(networkAttempts, 0);
+    });
+}
