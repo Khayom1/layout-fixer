@@ -78,7 +78,9 @@ Russian letters follow standard Windows keyboard key positions. Characters not i
 | ҳ | `~h` | Ҳ | `~H` |
 | ҷ | `~j` | Ҷ | `~J` |
 
-These escape sequences are Layout Fixer's reversible convention. They are not a claim that all physical Tajik keyboards use the same key positions.
+These codes are Layout Fixer's convention, not physical key positions shared by all Tajik keyboards.
+
+**EN → TJ reads recognized two-character codes first.** For example, `~g` becomes `ғ`; a bare `~` becomes `Ё`. If there is no matching code, the characters are mapped separately: `~x` becomes `Ёч`. Both `Ёп` and `ғ` become `~g` in TJ → EN, so switching directions does not always restore the original text. Check the result before replacing your original. This rule does not apply to EN → RU.
 
 ## Run the web app
 
@@ -142,10 +144,10 @@ AUTO does not infer a target layout for Latin or mixed-script input. Select a di
 
 ```bash
 python -m unittest discover -s tests -v
-node --test tests/*.test.cjs
+node --test tests/*.cjs
 ```
 
-The Python suite covers Russian/Tajik round trips, preservation of unmapped characters, invalid directions and CLI AUTO behavior. The Node suite (Node 18+) covers browser AUTO detection, including pure Russian/Tajik input and rejection of mixed-script or Latin-only input. The browser detection tests use Node's built-in test runner and need no third-party JavaScript packages.
+The Python suite covers Russian/Tajik round trips, preservation of unmapped characters, invalid directions and CLI AUTO behavior. The Node suite (Node 18+) covers browser AUTO detection, including pure Russian/Tajik input and rejection of mixed-script or Latin-only input. The Node tests also exercise the editor's conversion handlers against the shared Tajik fixtures in a simulated DOM. Both suites cover Tajik escape precedence and collisions without third-party packages.
 
 Manual browser testing is still recommended for clipboard permissions, file import, PWA installation and offline cache behavior.
 
@@ -229,7 +231,7 @@ No license file is currently included. The repository is therefore not yet expli
 
 - Чор самт: RU → EN, EN → RU, TJ → EN, EN → TJ.
 - AUTO матни кириллиро муайян мекунад, аммо барои матни лотинӣ самтро тахмин намекунад.
-- Шаш ҳарфи махсуси тоҷикӣ бо рамзҳои баргардондашавандаи `~g ~i ~q ~u ~h ~j` дастгирӣ мешаванд.
+- Шаш ҳарфи махсуси тоҷикӣ рамзҳои `~g ~i ~q ~u ~h ~j` доранд. Дар EN → TJ рамз аввал хонда мешавад: `~g` ба `ғ`, `~` ба `Ё` табдил меёбад. Азбаски ҳам `Ёп` ва ҳам `ғ` ба `~g` табдил меёбанд, иваз кардани самт на ҳамеша матни аслиро бармегардонад.
 - Интерфейс бо тоҷикӣ, русӣ ва англисӣ.
 - Нусхабардорӣ, гузоштан, иваз кардани самт, воридоти TXT, боргирӣ ва таърихи маҳаллӣ.
 - Пас аз бор шудани файлҳо дар браузерҳои мувофиқ бе интернет кор мекунад.
@@ -250,7 +252,7 @@ python -m http.server 8000 --bind 127.0.0.1
 
 ```bash
 python -m unittest discover -s tests -v
-node --test tests/*.test.cjs
+node --test tests/*.cjs
 ```
 
 ---
@@ -261,7 +263,7 @@ node --test tests/*.test.cjs
 
 - Четыре направления: RU → EN, EN → RU, TJ → EN, EN → TJ.
 - AUTO распознаёт только кириллицу; смешанный текст с латиницей остаётся неоднозначным.
-- Шесть специальных таджикских букв используют обратимые коды `~g ~i ~q ~u ~h ~j`.
+- Для шести специальных таджикских букв используются коды `~g ~i ~q ~u ~h ~j`. В режиме EN → TJ двухсимвольный код имеет приоритет: `~g` превращается в `ғ`, а `~` в `Ё`. Поскольку и `Ёп`, и `ғ` преобразуются в `~g`, смена направления не всегда восстанавливает исходный текст.
 - Интерфейс на английском, русском и таджикском.
 - Импорт TXT, копирование, вставка, обмен направления, скачивание и локальная история.
 - Офлайн-режим после загрузки приложения в поддерживаемом браузере.
@@ -282,5 +284,5 @@ python -m http.server 8000 --bind 127.0.0.1
 
 ```bash
 python -m unittest discover -s tests -v
-node --test tests/*.test.cjs
+node --test tests/*.cjs
 ```

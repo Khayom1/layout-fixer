@@ -49,3 +49,18 @@ test("browser conversion matches shared Tajik escape pairs in both directions", 
         assert.equal(convert(keys, "enTg"), tajik, keys);
     }
 });
+
+test("browser preserves legacy Tajik escape precedence and collisions", () => {
+    const cases = JSON.parse(fs.readFileSync(path.join(__dirname, "tajik_escape_precedence.json"), "utf8"));
+    const convert = loadBrowserEntryPoint();
+    for (const [keys, tajik] of cases.decode) {
+        assert.equal(convert(keys, "enTg"), tajik, keys);
+    }
+    for (const [ordinary, escaped, keys] of cases.collisions) {
+        assert.equal(convert(ordinary, "tgEn"), keys, ordinary);
+        assert.equal(convert(escaped, "tgEn"), keys, escaped);
+        assert.equal(convert(keys, "enTg"), escaped, keys);
+    }
+    const [keys, russian] = cases.russianControl;
+    assert.equal(convert(keys, "enRu"), russian, keys);
+});
