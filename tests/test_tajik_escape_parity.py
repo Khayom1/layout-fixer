@@ -5,10 +5,10 @@ from pathlib import Path
 from layout_fixer import convert
 
 
-class TajikLowercaseParityTests(unittest.TestCase):
-    def test_shared_lowercase_pairs_in_both_directions(self):
+class TajikEscapeParityTests(unittest.TestCase):
+    def test_shared_escape_pairs_in_both_directions(self):
         pairs = json.loads(
-            Path(__file__).with_name("tajik_lowercase_pairs.json").read_text(encoding="utf-8")
+            Path(__file__).with_name("tajik_escape_pairs.json").read_text(encoding="utf-8")
         )
         for tajik, keys in pairs:
             with self.subTest(tajik=tajik):

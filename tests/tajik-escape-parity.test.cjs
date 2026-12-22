@@ -6,7 +6,7 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const pairs = JSON.parse(fs.readFileSync(path.join(__dirname, "tajik_lowercase_pairs.json"), "utf8"));
+const pairs = JSON.parse(fs.readFileSync(path.join(__dirname, "tajik_escape_pairs.json"), "utf8"));
 
 function loadBrowserEntryPoint() {
     const elements = new Map();
@@ -42,7 +42,7 @@ function loadBrowserEntryPoint() {
     };
 }
 
-test("browser conversion matches shared Tajik lowercase pairs in both directions", () => {
+test("browser conversion matches shared Tajik escape pairs in both directions", () => {
     const convert = loadBrowserEntryPoint();
     for (const [tajik, keys] of pairs) {
         assert.equal(convert(tajik, "tgEn"), keys, tajik);
