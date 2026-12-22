@@ -82,6 +82,8 @@ These codes are Layout Fixer's convention, not physical key positions shared by 
 
 **EN → TJ reads recognized two-character codes first.** For example, `~g` becomes `ғ`; a bare `~` becomes `Ё`. If there is no matching code, the characters are mapped separately: `~x` becomes `Ёч`. Both `Ёп` and `ғ` become `~g` in TJ → EN, so switching directions does not always restore the original text. Check the result before replacing your original. This rule does not apply to EN → RU.
 
+The shared Tajik fixtures exercise escape precedence and collisions in Python and in the editor’s event handlers under Node. `tests/canonical_cyrillic_cases.json` covers the Python CLI’s selected composed and decomposed Cyrillic spellings, including AUTO detection and preserved unrelated marks. It is available for browser parity tests; it does not imply that the browser already implements the same canonical matching.
+
 ## Run the web app
 
 ### Android — Termux
@@ -147,7 +149,7 @@ python -m unittest discover -s tests -v
 node --test tests/*.cjs
 ```
 
-The Python suite covers Russian/Tajik round trips, preservation of unmapped characters, invalid directions and CLI AUTO behavior. The Node suite (Node 18+) covers browser AUTO detection, including pure Russian/Tajik input and rejection of mixed-script or Latin-only input. The Node tests also exercise the editor's conversion handlers against the shared Tajik fixtures in a simulated DOM. Both suites cover Tajik escape precedence and collisions without third-party packages.
+The Python suite covers Russian/Tajik round trips, preservation of unmapped characters, invalid directions and CLI AUTO behavior. The Node suite (Node 18+) covers browser AUTO detection, including pure Russian/Tajik input and rejection of mixed-script or Latin-only input. The browser detection tests use Node's built-in test runner and need no third-party JavaScript packages.
 
 Manual browser testing is still recommended for clipboard permissions, file import, PWA installation and offline cache behavior.
 
