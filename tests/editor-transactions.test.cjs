@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
+const { File } = require("node:buffer");
 const detection = require("../layout_fixer_detection.js");
 const app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
 
@@ -41,15 +42,16 @@ function setup(lang = "en") {
     const click = id => get(id).onclick();
     const type = value => { get("source").value = value; get("source").oninput(); };
     const toast = () => get("toast").textContent;
-    const select = (read, size = 20) => {
+    const choose = file => {
         const picker = get("fileInput");
-        picker.files = [{ size, text: () => read }];
+        picker.files = [file];
         picker.value = "fixture.txt";
         return picker.onchange({ target: picker });
     };
+    const select = (read, size = 20) => choose({ size, text: () => read });
     get("uiLang").onchange({ target: { value: lang } });
     type("руддщ"); click("convertBtn");
-    return { get, click, type, toast, select, pending, copies, downloads, history: () => history };
+    return { get, click, type, toast, select, choose, pending, copies, downloads, history: () => history };
 }
 
 test("an older import cannot replace a newer accepted import or change its picker and toast", async () => {
@@ -136,3 +138,46 @@ for (const [lang, message] of [
         assert.equal(f.get("result").value, "");
     });
 }
+
+test("the same native UTF-8 file can be selected after a failed read", async () => {
+    const f = setup("tg"), failure = deferred();
+    const payload = "Салом, кӯл 🙂";
+    const file = new File([payload], "fixture.txt", { type: "text/plain" });
+    assert.equal(file.size, Buffer.byteLength(payload, "utf8"));
+    let reads = 0;
+    const readNative = file.text.bind(file);
+    Object.defineProperty(file, "text", { value() {
+        reads++;
+        return reads === 1 ? failure.promise : readNative();
+    } });
+
+    const first = f.choose(file);
+    assert.equal(f.get("fileInput").value, "", "picker resets before the pending read settles");
+    failure.reject(new Error("fixture"));
+    await first;
+    assert.equal(f.toast(), "Файл хонда нашуд. Онро аз нав интихоб кунед.");
+    assert.equal(f.get("result").value, "hello");
+    assert.equal(f.history().length, 1);
+
+    await f.choose(file);
+    assert.equal(reads, 2);
+    assert.equal(f.get("source").value, payload);
+    assert.equal(f.get("result").value, "");
+    assert.equal(f.history().length, 1);
+});
+
+test("a stale import rejection leaves the newer native file, picker and feedback untouched", async () => {
+    const f = setup(), stale = deferred();
+    const oldRead = f.select(stale.promise);
+    await f.choose(new File(["цщкдв"], "newer.txt", { type: "text/plain" }));
+    f.click("convertBtn");
+    const message = f.toast();
+    f.get("fileInput").value = "third-selection.txt";
+    stale.reject(new Error("fixture stale read"));
+    await oldRead;
+    assert.equal(f.get("source").value, "цщкдв");
+    assert.equal(f.get("result").value, "world");
+    assert.equal(f.get("fileInput").value, "third-selection.txt");
+    assert.equal(f.toast(), message);
+    assert.equal(f.history()[0].input, "цщкдв");
+});
