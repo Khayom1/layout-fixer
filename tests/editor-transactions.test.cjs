@@ -17,7 +17,7 @@ function deferred() {
 
 function setup(lang = "en") {
     const nodes = new Map(), copies = [], downloads = [];
-    let history = [];
+    let history = [], historyRaw = null;
     const root = { lang: "en" }, theme = new Set();
     root.classList = { add: value => theme.add(value), toggle(value) { if (theme.delete(value)) return false; theme.add(value); return true; } };
     const markup = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
@@ -46,7 +46,7 @@ function setup(lang = "en") {
             readText() { const next = deferred(); pending.push(next); return next.promise; },
             async writeText(value) { copies.push(value); },
         } },
-        localStorage: { getItem: () => null, setItem(key, data) { if (key !== "layout-fixer-theme") history = JSON.parse(data); } },
+        localStorage: { getItem: key => key === "layout-fixer-history-v41" ? historyRaw : null, setItem(key, data) { if (key === "layout-fixer-history-v41") { historyRaw = data; history = JSON.parse(data); } } },
         URL: { createObjectURL(blob) { downloads.push(blob); return "blob:fixture"; }, revokeObjectURL() {} },
         Blob,
         setTimeout: () => 0, clearTimeout() {},

@@ -110,3 +110,70 @@ test("invalid history remains untouched while text conversion still works", () =
     assert.equal(storage.value(), "{broken");
     assert.equal(storage.writes(), 0);
 });
+
+test("a stale add cannot overwrite a conversion from another tab", () => {
+    const storage = fakeStorage(null), a = setup(storage), b = setup(storage);
+    a.convert("руддщ");
+    const saved = storage.value(), writes = storage.writes();
+    b.convert("цщкдв");
+    assert.equal(storage.writes(), writes);
+    assert.equal(storage.value(), saved);
+    assert.equal(b.get("source").value, "цщкдв");
+    assert.equal(b.get("result").value, "world");
+    assert.deepEqual(b.labels(), ["цщкдв"]);
+    assert.ok(b.hints().some(message => message.includes("reload")));
+    assert.ok(b.hints().some(message => message.includes("until it closes")));
+    b.remove(0);
+    assert.equal(storage.writes(), writes);
+    assert.ok(b.hints().some(message => message.includes("reload")));
+    assert.deepEqual(setup(storage).labels(), ["руддщ"]);
+});
+
+test("a stale add does not restore a row deleted by another tab", () => {
+    const storage = fakeStorage(), a = setup(storage), b = setup(storage, "ru");
+    a.remove(0);
+    b.convert("цщкдв");
+    assert.equal(storage.writes(), 1);
+    assert.deepEqual(JSON.parse(storage.value()), []);
+    assert.ok(b.hints().some(message => message.includes("обновите")));
+    assert.equal(b.get("result").value, "world");
+});
+
+test("stale deletion retains the displayed row and never erases the other tab's addition", () => {
+    const storage = fakeStorage(), a = setup(storage), b = setup(storage, "tg");
+    a.convert("цщкдв");
+    b.remove(0);
+    assert.equal(storage.writes(), 1);
+    assert.deepEqual(b.labels(), ["руддщ"]);
+    assert.match(b.toast(), /нав кунед/);
+    assert.ok(b.hints().some(message => message.includes("ҷадвали дигар")));
+    assert.deepEqual(setup(storage).labels(), ["цщкдв", "руддщ"]);
+});
+
+test("storage read failure after startup is not reported as another tab's change", () => {
+    const storage = fakeStorage(), f = setup(storage);
+    storage.denyRead = true;
+    f.convert("цщкдв");
+    assert.equal(storage.writes(), 0);
+    assert.equal(f.get("result").value, "world");
+    assert.ok(f.hints().some(message => message.includes("until it closes")));
+    assert.ok(!f.hints().some(message => message.includes("reload")));
+});
+
+test("duplicate rows retain individual identity after sequential local writes", () => {
+    const storage = fakeStorage(), f = setup(storage);
+    f.convert(seed.input);
+    assert.deepEqual(f.labels(), [seed.input, seed.input]);
+    f.remove(1);
+    assert.equal(f.toast(), "History item removed");
+    assert.deepEqual(JSON.parse(storage.value()), [seed]);
+});
+
+test("an externally changed unreadable snapshot is never overwritten", () => {
+    const storage = fakeStorage(), f = setup(storage);
+    storage.setItem(key, "{broken externally");
+    f.convert("цщкдв");
+    assert.equal(storage.writes(), 1);
+    assert.equal(storage.value(), "{broken externally");
+    assert.equal(f.get("result").value, "world");
+});
