@@ -37,3 +37,11 @@ class TajikEscapeParityTests(unittest.TestCase):
         for direction, source, expected in cases:
             with self.subTest(direction=direction):
                 self.assertEqual(convert(source, direction), expected)
+
+    def test_greek_and_arabic_round_trip_boundaries(self):
+        cases = json.loads(
+            Path(__file__).with_name("unmapped_script_cases.json").read_text(encoding="utf-8")
+        )
+        for row in cases:
+            with self.subTest(direction=row["cli"], source=row["input"]):
+                self.assertEqual(convert(row["input"], row["cli"]), row["expected"])

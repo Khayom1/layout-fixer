@@ -1,0 +1,10 @@
+[
+  {"mode":"ruEn","cli":"ru_en","input":"фαبб🙂عё","expected":"aαب,🙂ع`"},
+  {"mode":"enRu","cli":"en_ru","input":"aαب,🙂ع`","expected":"фαبб🙂عё"},
+  {"mode":"tgEn","cli":"tj_en","input":"ғΓعҷ","expected":"~gΓع~j"},
+  {"mode":"enTj","cli":"en_tj","input":"~gΓع~j","expected":"ғΓعҷ"},
+  {"mode":"enTj","cli":"en_tj","input":"~α~g~غ~j","expected":"ЁαғЁغҷ"},
+  {"mode":"tgEn","cli":"tj_en","input":"фάبَҷ","expected":"aάبَ~j"},
+  {"mode":"enTj","cli":"en_tj","input":"aάبَ~j","expected":"фάبَҷ"},
+  {"mode":"ruEn","cli":"ru_en","input":"ЖΣب٢ю","expected":":Σب٢."}
+]
