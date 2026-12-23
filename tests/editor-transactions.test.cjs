@@ -17,7 +17,7 @@ function deferred() {
 
 function setup(lang = "en", helper = detection) {
     const nodes = new Map(), copies = [], downloads = [];
-    let history = [], historyRaw = null;
+    let history = [], historyRaw = null, historyWrites = 0;
     const root = { lang: "en" }, theme = new Set();
     root.classList = { add: value => theme.add(value), toggle(value) { if (theme.delete(value)) return false; theme.add(value); return true; } };
     const markup = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
@@ -46,9 +46,9 @@ function setup(lang = "en", helper = detection) {
             readText() { const next = deferred(); pending.push(next); return next.promise; },
             async writeText(value) { copies.push(value); },
         } },
-        localStorage: { getItem: key => key === "layout-fixer-history-v41" ? historyRaw : null, setItem(key, data) { if (key === "layout-fixer-history-v41") { historyRaw = data; history = JSON.parse(data); } } },
+        localStorage: { getItem: key => key === "layout-fixer-history-v41" ? historyRaw : null, setItem(key, data) { if (key === "layout-fixer-history-v41") { historyWrites++; historyRaw = data; history = JSON.parse(data); } } },
         URL: { createObjectURL(blob) { downloads.push(blob); return "blob:fixture"; }, revokeObjectURL() {} },
-        Blob,
+        Blob, TextDecoder,
         setTimeout: () => 0, clearTimeout() {},
     });
     const click = id => get(id).onclick();
@@ -60,10 +60,10 @@ function setup(lang = "en", helper = detection) {
         picker.value = "fixture.txt";
         return picker.onchange({ target: picker });
     };
-    const select = (read, size = 20) => choose({ size, text: () => read });
+    const select = (read, size = 20) => choose({ size, arrayBuffer: () => Promise.resolve(read).then(value => new TextEncoder().encode(value).buffer) });
     get("uiLang").onchange({ target: { value: lang } });
     type("руддщ"); click("convertBtn");
-    return { get, click, type, toast, guide, select, choose, pending, copies, downloads, root, theme, markup, history: () => history };
+    return { get, click, type, toast, guide, select, choose, pending, copies, downloads, root, theme, markup, history: () => history, historyWrites: () => historyWrites };
 }
 
 test("an older import cannot replace a newer accepted import or change its picker and toast", async () => {
@@ -157,8 +157,8 @@ test("the same native UTF-8 file can be selected after a failed read", async () 
     const file = new File([payload], "fixture.txt", { type: "text/plain" });
     assert.equal(file.size, Buffer.byteLength(payload, "utf8"));
     let reads = 0;
-    const readNative = file.text.bind(file);
-    Object.defineProperty(file, "text", { value() {
+    const readNative = file.arrayBuffer.bind(file);
+    Object.defineProperty(file, "arrayBuffer", { value() {
         reads++;
         return reads === 1 ? failure.promise : readNative();
     } });
@@ -425,3 +425,82 @@ test("history restore, clear and failed AUTO render honest localized result stat
     assert.equal(f.get("detectLabel").textContent,"Введите английский текст для преобразования.");
     assert.equal(f.history(),history);
 });
+
+const malformed = Uint8Array.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]);
+function editorState(f) {
+    return {
+        source: f.get("source").value, result: f.get("result").value,
+        status: f.get("resultStatus").textContent, outputLang: f.get("outputLang").textContent,
+        copyDisabled: f.get("copyBtn").disabled, downloadDisabled: f.get("downloadBtn").disabled,
+        history: JSON.stringify(f.history()), writes: f.historyWrites(),
+    };
+}
+
+for (const [lang, message] of [
+    ["en", "This file is not valid UTF-8. Save it as UTF-8 and try again."],
+    ["ru", "Файл не в кодировке UTF-8. Сохраните его в UTF-8 и повторите попытку."],
+    ["tg", "Рамзгузории файл UTF-8 нест. Онро бо UTF-8 захира карда, аз нав кӯшиш кунед."],
+]) {
+    test(lang + " invalid UTF-8 preserves editor, output and saved history", async () => {
+        const f = setup(lang), before = editorState(f);
+        await f.choose(new File([malformed], "legacy.txt"));
+        assert.deepEqual(editorState(f), before);
+        assert.equal(f.toast(), message);
+        assert.equal(f.get("fileInput").value, "");
+        await f.choose(new File(["Салом, кӯл \uFFFD"], "valid.txt"));
+        assert.equal(f.get("source").value, "Салом, кӯл \uFFFD");
+        assert.equal(f.get("result").value, "");
+        assert.equal(f.historyWrites(), before.writes);
+    });
+}
+
+for (const bom of ["", "\uFEFF"]) {
+    test("valid Tajik UTF-8 " + (bom ? "with BOM" : "without BOM") + " imports without conversion", async () => {
+        const f = setup(), payload = "Салом, ғӣқӯҳҷ 🙂 \uFFFD";
+        await f.choose(new File([bom + payload], "valid.txt"));
+        assert.equal(f.get("source").value, payload);
+        assert.equal(f.get("result").value, "");
+        assert.equal(f.toast(), "File imported");
+        assert.equal(f.historyWrites(), 1);
+    });
+}
+
+test("strict import respects exact 2 MiB limit before reading", async () => {
+    const f = setup(), payload = "a".repeat(2097152);
+    const accepted = new File([payload], "limit.txt");
+    await f.choose(accepted);
+    assert.equal(f.get("source").value, payload);
+    assert.equal(f.toast(), "File imported");
+    f.type("руддщ"); f.click("convertBtn");
+    const before = editorState(f);
+    let reads = 0;
+    await f.choose({ size: 2097153, text() { reads++; throw new Error("must not read"); },
+        arrayBuffer() { reads++; throw new Error("must not read"); } });
+    assert.equal(reads, 0);
+    assert.deepEqual(editorState(f), before);
+    assert.equal(f.toast(), "Text file is too large (maximum 2 MB)");
+    assert.equal(f.get("fileInput").value, "");
+});
+
+for (const action of ["edit", "clear"]) {
+    for (const outcome of ["invalid", "valid", "readFailure"]) {
+        test("stale " + outcome + " byte import does not affect later " + action, async () => {
+            const f = setup(), delayed = deferred();
+            const read = f.choose({
+                size: malformed.length,
+                text: () => delayed.promise.then(bytes => new TextDecoder().decode(bytes)),
+                arrayBuffer: () => delayed.promise,
+            });
+            if (action === "edit") f.type("new draft");
+            else f.click("clearBtn");
+            const before = editorState(f), feedback = f.toast();
+            f.get("fileInput").value = "later-picker";
+            if (outcome === "readFailure") delayed.reject(new Error("fixture"));
+            else delayed.resolve(outcome === "invalid" ? malformed.buffer : new TextEncoder().encode("ғ").buffer);
+            await read;
+            assert.deepEqual(editorState(f), before);
+            assert.equal(f.toast(), feedback);
+            assert.equal(f.get("fileInput").value, "later-picker");
+        });
+    }
+}
