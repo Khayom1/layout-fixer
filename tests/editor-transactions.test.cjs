@@ -358,3 +358,70 @@ test("composed input still converts if an older cached detection helper is prese
     f.click("tgEn");f.type("кӯл");f.click("convertBtn");
     assert.equal(f.get("result").value,"r~uk");
 });
+
+test("next direction never relabels or rewrites the still-copyable result", async () => {
+    const f = setup();
+    f.click("enTg"); f.type("~i"); f.click("convertBtn");
+    const history = f.history();
+    assert.equal(f.get("result").value, "ӣ");
+    assert.equal(f.get("outputLang").textContent, "Tajik");
+    f.click("enRu");
+    assert.equal(f.get("result").value, "ӣ");
+    assert.equal(f.get("outputLang").textContent, "Tajik");
+    assert.equal(f.get("enRu").attributes.get("aria-pressed"),"true");
+    assert.equal(f.get("modeInfo").textContent,"Mode: English → Russian");
+    assert.equal(f.get("copyBtn").disabled,false);
+    await f.click("copyBtn");
+    assert.deepEqual(f.copies,["ӣ"]);
+    assert.equal(f.history(),history);
+    f.click("swapBtn");
+    assert.equal(f.get("source").value,"ӣ");
+    assert.equal(f.get("tgEn").attributes.get("aria-pressed"),"true");
+    assert.equal(f.get("copyBtn").disabled,true);
+});
+
+test("interface-only locale changes translate the last AUTO result and hint without conversion",()=>{
+    const f=setup();
+    f.click("auto"); f.type("ӣ"); f.click("convertBtn");
+    const history=f.history();
+    assert.equal(f.get("result").value,"~i");
+    for(const [lang, output, status, hint, mode] of [
+        ["tg","Англисӣ","Табдил ёфт",autoCopy.tg[1],"Реҷа: Тоҷикӣ → Англисӣ"],
+        ["ru","Английский","Преобразовано",autoCopy.ru[1],"Режим: Таджикский → Английский"],
+        ["en","English","Converted",autoCopy.en[1],"Mode: Tajik → English"],
+    ]){
+        f.get("uiLang").onchange({target:{value:lang}});
+        assert.equal(f.get("outputLang").textContent,output);
+        assert.equal(f.get("resultStatus").textContent,status);
+        assert.equal(f.get("detectLabel").textContent,hint);
+        assert.equal(f.get("modeInfo").textContent,mode);
+        assert.equal(f.get("result").value,"~i");
+        assert.equal(f.get("source").value,"ӣ");
+        assert.equal(f.get("copyBtn").disabled,false);
+        assert.equal(f.history(),history);
+        assert.equal(f.get("auto").attributes.get("aria-pressed"),"true");
+    }
+});
+
+test("history restore, clear and failed AUTO render honest localized result state",()=>{
+    const f=setup();
+    f.click("enTg"); f.type("~i"); f.click("convertBtn");
+    const history=f.history();
+    f.click("clearBtn");
+    f.get("uiLang").onchange({target:{value:"tg"}});
+    assert.equal(f.get("resultStatus").textContent,"Омода");
+    f.get("history").children[0].children[1].onclick();
+    assert.equal(f.get("result").value,"ӣ");
+    assert.equal(f.get("resultStatus").textContent,"Табдил ёфт");
+    assert.equal(f.get("outputLang").textContent,"Тоҷикӣ");
+    assert.equal(f.history(),history);
+    f.click("auto"); f.type("salom"); f.click("convertBtn");
+    assert.equal(f.get("result").value,"");
+    assert.equal(f.get("copyBtn").disabled,true);
+    f.get("uiLang").onchange({target:{value:"ru"}});
+    assert.equal(f.get("resultStatus").textContent,"Не преобразовано");
+    assert.match(f.get("detectLabel").textContent,/Латиница: выберите EN → RU или EN → TJ/);
+    f.click("enRu");
+    assert.equal(f.get("detectLabel").textContent,"Введите английский текст для преобразования.");
+    assert.equal(f.history(),history);
+});
