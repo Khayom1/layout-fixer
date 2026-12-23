@@ -18,6 +18,9 @@ function deferred() {
 function setup(lang = "en") {
     const nodes = new Map(), copies = [], downloads = [];
     let history = [];
+    const root = { lang: "en" }, theme = new Set();
+    root.classList = { add: value => theme.add(value), toggle(value) { if (theme.delete(value)) return false; theme.add(value); return true; } };
+    const markup = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
     const el = () => ({
         value: "", textContent: "", children: [], attributes: new Map(),
         classList: { add() {}, remove() {}, toggle() {} },
@@ -26,16 +29,24 @@ function setup(lang = "en") {
         setAttribute(name, value) { this.attributes.set(name, value); }, focus() {}, click() {}, select() {},
     });
     const get = id => { if (!nodes.has(id)) nodes.set(id, el()); return nodes.get(id); };
+    for (const id of ["uiLang", "themeBtn", "helpBtn", "clearInputBtn", "directionGroup"]) {
+        const tag = markup.match(new RegExp(`<[^>]+id="${id}"[^>]*>`))?.[0];
+        const name = tag?.match(/aria-label="([^"]+)"/)?.[1];
+        if (name) get(id).setAttribute("aria-label", name);
+        const title = tag?.match(/title="([^"]+)"/)?.[1];
+        if (title) get(id).title = title;
+    }
+    const convertLabel = Object.assign(get("convertBtn"), { dataset: { i18n: "convert" } });
     const pending = [];
     const guide = Object.assign(el(), { dataset: { i18n: "tip2" } });
     vm.runInNewContext(app, {
         window: { LayoutFixerDetection: detection },
-        document: { documentElement: el(), getElementById: get, createElement: el, querySelectorAll: selector => selector === "[data-i18n]" ? [guide] : [] },
+        document: { documentElement: root, getElementById: get, createElement: el, querySelectorAll: selector => selector === "[data-i18n]" ? [guide, convertLabel] : [] },
         navigator: { clipboard: {
             readText() { const next = deferred(); pending.push(next); return next.promise; },
             async writeText(value) { copies.push(value); },
         } },
-        localStorage: { getItem: () => null, setItem(key, data) { history = JSON.parse(data); } },
+        localStorage: { getItem: () => null, setItem(key, data) { if (key !== "layout-fixer-theme") history = JSON.parse(data); } },
         URL: { createObjectURL(blob) { downloads.push(blob); return "blob:fixture"; }, revokeObjectURL() {} },
         Blob,
         setTimeout: () => 0, clearTimeout() {},
@@ -52,7 +63,7 @@ function setup(lang = "en") {
     const select = (read, size = 20) => choose({ size, text: () => read });
     get("uiLang").onchange({ target: { value: lang } });
     type("руддщ"); click("convertBtn");
-    return { get, click, type, toast, guide, select, choose, pending, copies, downloads, history: () => history };
+    return { get, click, type, toast, guide, select, choose, pending, copies, downloads, root, theme, markup, history: () => history };
 }
 
 test("an older import cannot replace a newer accepted import or change its picker and toast", async () => {
@@ -277,4 +288,36 @@ test("Tajik Swap on unconverted text preserves it and explains that a result is 
     assert.equal(f.get("result").value, "");
     assert.equal(f.history().length, rows);
     assert.equal(f.toast(), "Барои иваз кардан натиҷа нест");
+});
+
+
+test("changing the interface language updates accessible names without resetting the draft, theme, or direction", () => {
+    const f = setup("en");
+    const raw = "  ҷон e\u0301 🙂  ";
+    f.click("themeBtn");
+    f.click("enTg");
+    f.type(raw);
+    const oldHistory = f.history().slice();
+    for (const [language, convert, labels] of [
+        ["tg", "↗ Ислоҳи матн", ["Забони интерфейс", "Иваз кардани мавзӯъ", "Кумак", "Пок кардани матни воридшуда", "Самти табдил"]],
+        ["ru", "↗ Исправить текст", ["Язык интерфейса", "Переключить тему", "Справка", "Очистить ввод", "Направление преобразования"]],
+        ["en", "↗ Convert text", ["Interface language", "Toggle theme", "Help", "Clear input", "Conversion direction"]],
+    ]) {
+        f.get("uiLang").onchange({ target: { value: language } });
+        assert.equal(f.root.lang, language);
+        assert.equal(f.get("convertBtn").textContent, convert);
+        assert.equal(f.get("source").value, raw);
+        assert.equal(f.get("result").value, "");
+        assert.equal(f.get("copyBtn").disabled, true);
+        assert.equal(f.get("enTg").attributes.get("aria-pressed"), "true");
+        assert.equal(f.get("auto").attributes.get("aria-pressed"), "false");
+        assert.ok(f.theme.has("light"));
+        assert.deepEqual(f.history(), oldHistory);
+        const ids = ["uiLang", "themeBtn", "helpBtn", "clearInputBtn", "directionGroup"];
+        for (const [i, id] of ids.entries()) {
+            assert.equal(f.get(id).attributes.get("aria-label"), labels[i], id);
+            if (i > 0 && i < 4) assert.equal(f.get(id).title, labels[i], id);
+        }
+        if (language === "en") assert.match(f.markup, /id="directionGroup"[^>]*aria-label="Conversion direction"/);
+    }
 });
