@@ -19,11 +19,11 @@ function setup(lang = "en") {
     const nodes = new Map(), copies = [], downloads = [];
     let history = [];
     const el = () => ({
-        value: "", textContent: "", children: [],
+        value: "", textContent: "", children: [], attributes: new Map(),
         classList: { add() {}, remove() {}, toggle() {} },
         append(...items) { this.children.push(...items); },
         replaceChildren() { this.children = []; },
-        setAttribute() {}, focus() {}, click() {}, select() {},
+        setAttribute(name, value) { this.attributes.set(name, value); }, focus() {}, click() {}, select() {},
     });
     const get = id => { if (!nodes.has(id)) nodes.set(id, el()); return nodes.get(id); };
     const pending = [];
@@ -239,3 +239,42 @@ for (const [language, unit] of [
         assert.equal(f.get("copyBtn").disabled, true);
     });
 }
+
+test("Tajik Swap follows the last converted direction, not the later mode selection or delayed import", async () => {
+    const f = setup("tg");
+    f.click("auto"); f.type("ҷон"); f.click("convertBtn");
+    assert.equal(f.get("result").value, "~jjy");
+    const rows = f.history().length;
+    f.click("ruEn"); // Change selection without replacing the last conversion.
+    const delayed = deferred();
+    const read = f.select(delayed.promise);
+    f.click("swapBtn");
+    assert.equal(f.get("source").value, "~jjy");
+    assert.equal(f.get("result").value, "");
+    assert.equal(f.get("enTg").attributes.get("aria-pressed"), "true");
+    assert.equal(f.get("ruEn").attributes.get("aria-pressed"), "false");
+    assert.equal(f.get("detectLabel").textContent, "Барои табдил матни англисиро ворид кунед.");
+    assert.equal(f.get("copyBtn").disabled, true);
+    assert.equal(f.get("downloadBtn").disabled, true);
+    await f.click("copyBtn"); f.click("downloadBtn");
+    assert.deepEqual(f.copies, []);
+    assert.deepEqual(f.downloads, []);
+    delayed.resolve("unrelated previous file");
+    await read;
+    assert.equal(f.get("source").value, "~jjy");
+    assert.equal(f.history().length, rows);
+    f.click("convertBtn");
+    assert.equal(f.get("result").value, "ҷон");
+    assert.equal(f.history()[0].direction, "enTj");
+});
+
+test("Tajik Swap on unconverted text preserves it and explains that a result is needed", () => {
+    const f = setup("tg");
+    f.type("матни нави ман");
+    const rows = f.history().length;
+    f.click("swapBtn");
+    assert.equal(f.get("source").value, "матни нави ман");
+    assert.equal(f.get("result").value, "");
+    assert.equal(f.history().length, rows);
+    assert.equal(f.toast(), "Барои иваз кардан натиҷа нест");
+});
