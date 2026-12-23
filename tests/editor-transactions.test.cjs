@@ -15,7 +15,7 @@ function deferred() {
     return { promise, resolve, reject };
 }
 
-function setup(lang = "en") {
+function setup(lang = "en", helper = detection) {
     const nodes = new Map(), copies = [], downloads = [];
     let history = [], historyRaw = null;
     const root = { lang: "en" }, theme = new Set();
@@ -40,7 +40,7 @@ function setup(lang = "en") {
     const pending = [];
     const guide = Object.assign(el(), { dataset: { i18n: "tip2" } });
     vm.runInNewContext(app, {
-        window: { LayoutFixerDetection: detection },
+        window: { LayoutFixerDetection: helper },
         document: { documentElement: root, getElementById: get, createElement: el, querySelectorAll: selector => selector === "[data-i18n]" ? [guide, convertLabel] : [] },
         navigator: { clipboard: {
             readText() { const next = deferred(); pending.push(next); return next.promise; },
@@ -320,4 +320,41 @@ test("changing the interface language updates accessible names without resetting
         }
         if (language === "en") assert.match(f.markup, /id="directionGroup"[^>]*aria-label="Conversion direction"/);
     }
+});
+
+// Shared contract with the Python engine in PR #4. Keep this fixture byte-identical.
+const canonical = require("./canonical_cyrillic_cases.json");
+const modeButton = {ruEn:"ruEn",enRu:"enRu",tgEn:"tgEn",enTj:"enTg"};
+for (const mode of ["manual","auto"]) {
+    for (const {composed,decomposed,direction,output} of canonical.pairs) {
+        test(mode + " maps both spellings of " + composed + " but preserves raw history", () => {
+            const f=setup();
+            f.click(mode==="auto" ? "auto" : modeButton[direction]);
+            for (const input of [composed,decomposed]) {
+                f.type(input);f.click("convertBtn");
+                assert.equal(f.get("result").value,output);
+                assert.equal(f.get("source").value,input);
+                assert.deepEqual(f.history()[0],{input,output,direction});
+            }
+        });
+    }
+}
+for (const {input,direction,output} of canonical.manualControls) {
+    test("canonical converter retains direction-specific mapping boundaries: "+JSON.stringify(input),()=>{
+        const f=setup();
+        f.click(modeButton[direction]);f.type(input);f.click("convertBtn");
+        assert.equal(f.get("result").value, output);
+        assert.equal(f.history()[0].input,input);
+    });
+}
+test("AUTO direction still rejects unsupported and mixed inputs",()=>{
+    for (const {input,direction} of canonical.detectionControls) {
+        assert.equal(detection.detect(input).direction,direction);
+    }
+});
+
+test("composed input still converts if an older cached detection helper is present", () => {
+    const f=setup("en",{detect:detection.detect});
+    f.click("tgEn");f.type("кӯл");f.click("convertBtn");
+    assert.equal(f.get("result").value,"r~uk");
 });
