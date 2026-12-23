@@ -96,25 +96,29 @@ def main() -> None:
     print("4. English → Tajik")
     print("A. AUTO (Russian/Tajik Cyrillic)")
     print("0. Exit\n")
-    while True:
-        choice = input("Choose (1 / 2 / 3 / 4 / A / 0): ").strip().lower()
-        if choice == "0":
-            print("Goodbye!")
-            return
-        auto_text = None
-        if choice == "a":
-            auto_text = input("\nEnter text: ")
-            choice = detect_direction(auto_text)
-            if choice is None:
-                print("AUTO cannot infer the target for Latin or mixed text. Choose 2 or 4.\n")
+    try:
+        while True:
+            choice = input("Choose (1 / 2 / 3 / 4 / A / 0): ").strip().lower()
+            if choice == "0":
+                print("Goodbye!")
+                return
+            auto_text = None
+            if choice == "a":
+                auto_text = input("\nEnter text: ")
+                choice = detect_direction(auto_text)
+                if choice is None:
+                    print("AUTO cannot infer the target for Latin or mixed text. Choose 2 or 4.\n")
+                    continue
+            if choice not in DIRECTIONS:
+                print("Invalid option. Choose 1, 2, 3, 4, A, or 0.\n")
                 continue
-        if choice not in DIRECTIONS:
-            print("Invalid option. Choose 1, 2, 3, 4, A, or 0.\n")
-            continue
-        text = auto_text if auto_text is not None else input("\nEnter text: ")
-        print("\n--- Result ---")
-        print(convert(text, choice))
-        print("-" * 40 + "\n")
+            text = auto_text if auto_text is not None else input("\nEnter text: ")
+            print("\n--- Result ---")
+            print(convert(text, choice))
+            print("-" * 40 + "\n")
+    except EOFError:
+        print("\nInput closed. Goodbye!")
+
 
 if __name__ == "__main__":
     main()
