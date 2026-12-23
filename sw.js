@@ -1,6 +1,6 @@
 "use strict";
 // Bump this whenever the deployed shell files change.
-const SHELL_REVISION = "5";
+const SHELL_REVISION = "6";
 const SCOPE = new URL(self.registration.scope);
 const SCOPE_CACHE_PREFIX = "layout-fixer-shell:" + encodeURIComponent(SCOPE.href) + ":";
 const CACHE_NAME = SCOPE_CACHE_PREFIX + SHELL_REVISION;
@@ -15,6 +15,23 @@ const APP_SHELL = [
 ].map(path => new URL(path, SCOPE).href);
 const SHELL_DOCUMENT = new URL("./index.html", SCOPE).href;
 const SHELL_URLS = new Set(APP_SHELL);
+
+function nestedOfflinePage() {
+  const editor = SHELL_DOCUMENT.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  const content = `<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layout Fixer — Offline</title><main>
+<h1>Layout Fixer</h1>
+<p>This page is unavailable offline.</p>
+<p lang="tg">Ин саҳифа бе интернет дастрас нест.</p>
+<p lang="ru">Эта страница недоступна без интернета.</p>
+<p><a href="${editor}">Open Layout Fixer</a></p>
+</main></html>`;
+  return new Response(content, {
+    status: 503,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache =>
@@ -51,6 +68,7 @@ self.addEventListener("fetch", event => {
     const cache = await caches.open(CACHE_NAME);
     const shell = await cache.match(SHELL_DOCUMENT);
     if (!shell) throw error;
-    return shell;
+    // Relative editor assets only resolve correctly in the scope directory.
+    return new URL(".", url).pathname === SCOPE.pathname ? shell : nestedOfflinePage();
   }));
 });

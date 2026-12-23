@@ -165,8 +165,8 @@ test("failed install does not mutate the last good release or force activation",
 test("a reachable server's 404 or 503 navigation response is not replaced by the offline shell", async () => {
     const requests = [];
     const pages = new Map([
-        ["/layout-fixer/missing", new Response("missing on server", { status: 404 })],
-        ["/layout-fixer/maintenance", new Response("server maintenance", { status: 503 })],
+        ["/layout-fixer/a/missing", new Response("missing on server", { status: 404 })],
+        ["/layout-fixer/a/maintenance", new Response("server maintenance", { status: 503 })],
     ]);
     const w = worker(createStorage(), "/layout-fixer/", "http-errors", file => file, {
         network(request) {
@@ -183,5 +183,35 @@ test("a reachable server's 404 or 503 navigation response is not replaced by the
         assert.equal(observed.status, expected.status);
     }
     assert.equal(await w.request("/layout-fixer/network-unavailable", "navigate"), "index.html");
-    assert.deepEqual(requests, ["/layout-fixer/missing", "/layout-fixer/maintenance", "/layout-fixer/network-unavailable"]);
+    assert.deepEqual(requests, ["/layout-fixer/a/missing", "/layout-fixer/a/maintenance", "/layout-fixer/network-unavailable"]);
 });
+
+for (const mount of ["/", "/layout-fixer/"]) {
+    test("rejected nested navigation links to the pinned editor at " + mount, async () => {
+        const w = worker(createStorage(), mount, "nested", file => fs.readFileSync(path.join(repo, file)));
+        const scope = new URL(mount, origin);
+        await assert.rejects(w.request("a/b", "navigate"), error => error === unavailable);
+        await w.install();
+        for (const route of ["a/b", "a/"]) {
+            const response = await w.request(route, "navigate");
+            assert.equal(response.status, 503);
+            assert.match(response.headers.get("content-type"), /^text\/html/);
+            const page = await response.text();
+            assert.doesNotMatch(page, /<script\b|<textarea\b/);
+            const link = page.match(/<a href="([^"]+)"/);
+            assert.ok(link);
+            const destination = new URL(link[1], new URL(route, scope));
+            assert.equal(destination.href, new URL("index.html", scope).href);
+            const editor = (await w.request(destination.href, "navigate")).toString("utf8");
+            const scripts = [...editor.matchAll(/<script src="([^"]+)"/g)].map(match => match[1]);
+            assert.deepEqual(scripts, ["layout_fixer_detection.js", "app.js"]);
+            for (const src of scripts) {
+                const loaded = await w.request(new URL(src, destination).href);
+                assert.deepEqual(loaded, fs.readFileSync(path.join(repo, src)));
+            }
+        }
+        for (const route of ["./", "unknown"]) {
+            assert.deepEqual(await w.request(route, "navigate"), fs.readFileSync(path.join(repo, "index.html")));
+        }
+    });
+}
