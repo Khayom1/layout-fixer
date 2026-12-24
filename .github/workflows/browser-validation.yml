@@ -38,6 +38,7 @@ jobs:
     timeout-minutes: 12
     steps:
       - name: Check out candidate
+        id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -56,16 +57,18 @@ jobs:
             python3 scripts/browser_acceptance.py
           fi
       - name: Isolated composition of pinned editor and engine drafts
-        if: ${{ github.event_name == 'pull_request' && github.head_ref == 'jarvis/l3-offline-navigation-fallback' }}
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && github.event_name == 'pull_request' && github.head_ref == 'jarvis/l3-offline-navigation-fallback' }}
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "Browser validation fixture"
           git config user.email "fixture@example.invalid"
-          for commit in cc532f096c6093cf2aef5c6134d0c6f3f4ed3aef 981eb6b081909d4e1dbb791ca083e1d114446438; do
+          for commit in 575435bdb93b5b17c0f00715f61242df853e0d54 64e7a10bbeec3d94ba759736f13555982d818ca7; do
             git cat-file -e "$commit^{commit}" || git fetch --no-tags origin "$commit"
             git merge --no-ff --no-edit "$commit"
             git log -1 --format='%H %P %T'
           done
           printf 'Composition tree: %s\n' "$(git rev-parse HEAD^{tree})"
+          python3 -m unittest discover -s tests -v
+          node --test tests/*.cjs
           python3 scripts/browser_acceptance.py --expect-review

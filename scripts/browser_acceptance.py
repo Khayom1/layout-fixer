@@ -61,7 +61,7 @@ class Driver:
                     return False
             wait_for(ready, "ChromeDriver startup")
             payload = self.request("POST", "/session", {"capabilities": {"alwaysMatch": {
-                "browserName": "chrome", "goog:chromeOptions": {"binary": chrome,
+                "browserName": "chrome", "goog:loggingPrefs": {"performance": "ALL", "browser": "ALL"}, "goog:chromeOptions": {"binary": chrome,
                 "args": ["--headless=new", "--window-size=1280,800", "--no-first-run",
                          "--disable-background-networking", "--disable-sync",
                          f"--user-data-dir={work / 'profile'}"],
@@ -150,6 +150,11 @@ def browser_checks(driver, origin, work, expect_review):
     verify(wait_for(lambda: driver.js(ready), "controlled page"), "real browser controlled by installed service worker")
     verify(driver.js("return navigator.serviceWorker.controller.scriptURL") == origin + "/app/sw.js",
            "worker confined to fixture origin and scope")
+    cached=driver.call("POST","/execute/async",{"script":"""
+        const done=arguments[arguments.length-1];
+        caches.match(arguments[0]).then(async r=>done({present:!!r,body:r?(await r.text()).includes('id="source"'):false}),()=>done({present:false}));
+    ""","args":[origin+"/app/index.html"]})
+    verify(cached.get("present") and cached.get("body"),"active cache contains the exact editor shell")
     input_text(driver, "руддщ")
     driver.click("#ruEn")
     driver.click("#convertBtn")
@@ -186,8 +191,36 @@ def browser_checks(driver, origin, work, expect_review):
     verify(driver.js("return document.getElementById('source').value==='prefix руддщ suffix'"), "invalid File bytes preserve editor")
 
 
+def navigation_diagnostic(driver, url):
+    print("Offline navigation DOM:", driver.js("""
+        const n=performance.getEntriesByType('navigation')[0];
+        return {url:location.href, title:document.title, ready:document.readyState,
+          text:(document.body?.innerText||'').slice(0,500),status:n?.responseStatus??null,
+          controller:navigator.serviceWorker?.controller?.scriptURL??null}
+    """), flush=True)
+    try:
+        events=[json.loads(entry["message"])["message"] for entry in driver.call("POST","/log",{"type":"performance"})]
+        requests={e["params"]["requestId"] for e in events
+                  if e["method"]=="Network.requestWillBeSent" and e["params"]["request"]["url"]==url}
+        for event in events:
+            p=event.get("params",{})
+            if event["method"]=="Network.responseReceived" and p.get("requestId") in requests:
+                response=p["response"]
+                print("Offline document response:", {k:response.get(k) for k in ("url","status","fromServiceWorker","mimeType")},flush=True)
+            if event["method"]=="Network.loadingFailed" and p.get("requestId") in requests:
+                print("Offline document error:",p.get("errorText"),flush=True)
+    except (RuntimeError,KeyError,ValueError) as error:
+        print("Browser network diagnostic unavailable:",type(error).__name__,flush=True)
+
+
 def offline_checks(driver, origin, expect_review):
-    driver.goto(origin + "/app/missing/deeper")
+    target=origin + "/app/missing/deeper"
+    driver.goto(target)
+    try:
+        wait_for(lambda:driver.js("return !!document.body && document.body.innerText.includes('This page is unavailable offline.')"), "rendered nested offline notice",seconds=6)
+    except AssertionError:
+        navigation_diagnostic(driver,target)
+        raise
     verify(driver.js("return document.body.innerText.includes('This page is unavailable offline.')"),
            "nested offline navigation shows a fallback notice")
     verify(driver.js("return document.querySelector('a').href")==origin+"/app/index.html",
@@ -230,6 +263,13 @@ def run(root, expect_review):
             driver=Driver(work)
             browser_checks(driver,origin,work,expect_review)
             server.shutdown();server.server_close();thread.join(timeout=5);stopped=True
+            try:
+                connection=socket.create_connection(("127.0.0.1",server.server_port),timeout=1)
+            except OSError:
+                print("PASS: disposable HTTP origin is unreachable",flush=True)
+            else:
+                connection.close()
+                raise AssertionError("Fixture origin unexpectedly still accepts connections")
             offline_checks(driver,origin,expect_review)
         finally:
             if not stopped:
