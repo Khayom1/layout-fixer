@@ -122,9 +122,19 @@ def check_viewports(driver):
         for width in (320,360):
             driver.call("POST","/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride",
                 "params":{"width":width,"height":800,"deviceScaleFactor":1,"mobile":False}})
-            dims=driver.js("return {viewport:innerWidth,scroll:document.documentElement.scrollWidth}")
+            dims=driver.js("""const width=innerWidth;
+              const list=[...document.querySelectorAll('body *')].filter(e=>e.getClientRects().length)
+                .map(e=>{const r=e.getBoundingClientRect();return {name:e.id||e.className?.baseVal||e.className||e.tagName,
+                  left:Math.round(r.left),right:Math.round(r.right),width:Math.round(r.width)}})
+                .filter(r=>r.left < -1 || r.right > width+1).slice(0,15);
+              return {viewport:width,scroll:document.documentElement.scrollWidth,overflowing:list}""")
             verify(dims["viewport"]==width and dims["scroll"]<=width,
                    f"{lang} {width}px viewport has no horizontal overflow: {dims}")
+            header=driver.js("""return ['#uiLang','#themeBtn','#helpBtn'].map(s=>{
+              const e=document.querySelector(s),r=e.getBoundingClientRect();
+              return {id:e.id,left:r.left,right:r.right,width:r.width,height:r.height};})""")
+            verify(all(r["width"]>0 and r["height"]>0 and r["left"]>=-1 and r["right"]<=width+1 for r in header),
+                   f"{lang} {width}px all header controls visible: {header}")
             rect=driver.js("""const button=document.querySelector('#convertBtn');
               button.scrollIntoView({block:'center',inline:'nearest'});
               const r=button.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,
