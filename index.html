@@ -32,6 +32,7 @@ textarea{width:100%;min-height:230px;resize:vertical;border:0;background:transpa
 .pane textarea:focus-visible{outline-offset:-3px}
 .pane-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid var(--line);color:var(--muted);font-size:11px}
 .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:15px}.btn.primary{background:var(--accent);border-color:var(--accent);color:white;font-weight:700;padding:10px 17px}.btn:hover,.iconbtn:hover{filter:brightness(1.12)}.btn:disabled{opacity:.45;cursor:not-allowed}.spacer{flex:1}.small{font-size:12px;padding:7px 10px}
+.review-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.review-controls[hidden],.review-panel[hidden]{display:none}.review-panel{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}.review-panel h3:focus-visible,.review-pair pre:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.review-panel h3{margin:0 0 6px;font-size:14px}.review-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}.review-pair>div{min-width:0}.review-pair span{font-size:12px;color:var(--muted)}.review-pair pre{margin:5px 0 0;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:8px;font:inherit;unicode-bidi:plaintext}.review-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.review-direction{color:var(--muted);font-size:12px;margin:0 0 8px}
 .info-row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:12px}.bottom-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:14px;margin-top:17px}
 .section-title{font-size:14px;font-weight:700;margin:0 0 12px}.history-list{display:grid;gap:8px;max-height:220px;overflow:auto}
 .history-settings{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}.history-settings label{font-size:12px;color:var(--muted)}.history-settings select{max-width:100%;min-width:0}.history-privacy{color:var(--muted);font-size:12px;margin:0 0 10px;line-height:1.5}.history-item{display:flex;align-items:center;gap:8px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-width:0}
@@ -63,6 +64,16 @@ footer{text-align:center;color:var(--muted);font-size:11px;margin-top:25px;line-
  <div class="actions">
   <button class="btn primary" id="convertBtn" data-i18n="convert">↗ Convert text</button><button class="btn" id="swapBtn" data-i18n="swap">⇄ Swap</button><button class="btn" id="pasteBtn" data-i18n="paste">Paste</button><span class="spacer"></span><button class="btn small" id="importBtn" data-i18n="import">Import .txt</button><button class="btn small" id="downloadBtn" data-i18n="download">Download</button><button class="btn small" id="clearBtn" data-i18n="clear">Clear</button><input id="fileInput" type="file" accept=".txt,text/plain" hidden>
  </div>
+ <div class="review-controls" id="reviewControls" hidden>
+  <button class="btn small" type="button" id="previewSelectionBtn" data-i18n="reviewSelection">Preview selection</button>
+  <button class="btn small" type="button" id="previewLastWordBtn" data-i18n="reviewLastWord">Preview last word</button>
+  <button class="btn small" type="button" id="undoReviewBtn" data-i18n="reviewUndo" disabled>Undo correction</button>
+ </div>
+ <section class="review-panel" id="reviewPanel" aria-labelledby="reviewTitle" hidden>
+  <h3 id="reviewTitle" tabindex="-1" data-i18n="reviewTitle">Review correction</h3><p class="review-direction" id="reviewDirection"></p>
+  <div class="review-pair"><div><span id="reviewBeforeLabel" data-i18n="reviewBefore">Before</span><pre id="reviewBefore" role="region" aria-labelledby="reviewBeforeLabel" tabindex="0"></pre></div><div><span id="reviewAfterLabel" data-i18n="reviewAfter">After</span><pre id="reviewAfter" role="region" aria-labelledby="reviewAfterLabel" tabindex="0"></pre></div></div>
+  <div class="review-actions"><button class="btn primary" type="button" id="applyReviewBtn" data-i18n="reviewApply" disabled>Apply correction</button><button class="btn" type="button" id="cancelReviewBtn" data-i18n="reviewCancel">Cancel</button></div>
+ </section>
  <div class="info-row"><span id="modeInfo">Mode: Russian → English</span><span data-i18n="privacy">Private by design · Processing stays on this device</span></div>
 </main>
 <div class="bottom-grid">

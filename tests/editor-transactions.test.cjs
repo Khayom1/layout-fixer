@@ -15,20 +15,21 @@ function deferred() {
     return { promise, resolve, reject };
 }
 
-function setup(lang = "en", helper = detection) {
+function setup(lang = "en", helper = detection, noReview = false) {
     const nodes = new Map(), copies = [], downloads = [];
     let history = [], historyRaw = null, historyWrites = 0;
     const root = { lang: "en" }, theme = new Set();
     root.classList = { add: value => theme.add(value), toggle(value) { if (theme.delete(value)) return false; theme.add(value); return true; } };
     const markup = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
     const el = () => ({
-        value: "", textContent: "", children: [], attributes: new Map(),
+        value: "", textContent: "", children: [], attributes: new Map(), selectionStart: 0, selectionEnd: 0, selectionDirection: "none",
+        setSelectionRange(start,end,direction="none") { this.selectionStart=start; this.selectionEnd=end; this.selectionDirection=direction; },
         classList: { add() {}, remove() {}, toggle() {} },
         append(...items) { this.children.push(...items); },
         replaceChildren() { this.children = []; },
         setAttribute(name, value) { this.attributes.set(name, value); }, focus() {}, click() {}, select() {},
     });
-    const get = id => { if (!nodes.has(id)) nodes.set(id, el()); return nodes.get(id); };
+    const get = id => { if(noReview && (id.startsWith("review") || id.startsWith("preview") || ["undoReviewBtn","applyReviewBtn","cancelReviewBtn"].includes(id)))return null; if (!nodes.has(id)) nodes.set(id, el()); return nodes.get(id); };
     for (const id of ["uiLang", "themeBtn", "helpBtn", "clearInputBtn", "directionGroup"]) {
         const tag = markup.match(new RegExp(`<[^>]+id="${id}"[^>]*>`))?.[0];
         const name = tag?.match(/aria-label="([^"]+)"/)?.[1];
@@ -504,3 +505,116 @@ for (const action of ["edit", "clear"]) {
         });
     }
 }
+
+function selectRange(f, start, end=start, direction="none") {
+    f.get("source").setSelectionRange(start,end,direction);
+}
+test("selection preview changes nothing until explicit apply, then exact undo restores previous editor", () => {
+    const f=setup();
+    f.type("prefix руддщ suffix"); f.click("ruEn"); f.click("convertBtn");
+    selectRange(f,7,12,"backward");
+    const previous=[f.get("source").value,f.get("result").value,f.historyWrites(),f.history().length];
+    f.click("previewSelectionBtn");
+    assert.equal(f.get("reviewPanel").hidden,false);
+    assert.equal(f.get("reviewBefore").textContent,"руддщ");
+    assert.equal(f.get("reviewAfter").textContent,"hello");
+    assert.deepEqual([f.get("source").value,f.get("result").value,f.historyWrites(),f.history().length],previous);
+    f.click("applyReviewBtn");
+    assert.equal(f.get("source").value,"prefix hello suffix");
+    assert.equal(f.get("result").value,"");
+    assert.equal(f.get("copyBtn").disabled,true);
+    assert.equal(f.get("reviewPanel").hidden,true);
+    assert.equal(f.get("reviewBefore").textContent,"");
+    assert.equal(f.get("undoReviewBtn").disabled,false);
+    f.click("undoReviewBtn");
+    assert.deepEqual([f.get("source").value,f.get("result").value,f.historyWrites(),f.history().length],previous);
+    assert.deepEqual([f.get("source").selectionStart,f.get("source").selectionEnd,f.get("source").selectionDirection],[7,12,"backward"]);
+    assert.equal(f.get("undoReviewBtn").disabled,true);
+});
+test("last complete word before caret uses selected mode and preserves surrounding whitespace", () => {
+    const f=setup(); f.type("keep руддщ  tail"); f.click("ruEn"); selectRange(f,12);
+    f.click("previewLastWordBtn");
+    assert.equal(f.get("reviewBefore").textContent,"руддщ");
+    assert.equal(f.get("reviewAfter").textContent,"hello");
+    f.click("applyReviewBtn");
+    assert.equal(f.get("source").value,"keep hello  tail");
+    f.click("undoReviewBtn");
+    assert.equal(f.get("source").value,"keep руддщ  tail");
+    assert.equal(f.get("source").selectionStart,12);
+    selectRange(f,7); f.click("previewLastWordBtn");
+    assert.equal(f.get("reviewPanel").hidden,true,"caret inside word must not guess");
+});
+for(const action of ["edit","mode","selection","compose","cancel","clear"]) {
+    test("stale or cancelled selection preview cannot apply after "+action,()=>{
+        const f=setup(); f.type("руддщ world"); f.click("ruEn"); selectRange(f,0,5);
+        f.click("previewSelectionBtn");
+        assert.equal(f.get("reviewPanel").hidden,false);
+        if(action==="edit") f.type("new draft");
+        if(action==="mode") f.click("enRu");
+        if(action==="selection") selectRange(f,6,11);
+        if(action==="compose") f.get("source").oncompositionstart();
+        if(action==="cancel") f.click("cancelReviewBtn");
+        if(action==="clear") f.click("clearBtn");
+        const before=f.get("source").value,writes=f.historyWrites();
+        f.click("applyReviewBtn");
+        assert.equal(f.get("source").value,before);
+        assert.equal(f.historyWrites(),writes);
+        assert.equal(f.get("reviewPanel").hidden,true);
+    });
+}
+test("partial grapheme and ambiguous AUTO selection do not produce a replacement",()=>{
+    const f=setup(); f.type("и\u0304 🙂 руддщ"); f.click("tgEn"); selectRange(f,0,1);
+    f.click("previewSelectionBtn"); assert.equal(f.get("reviewPanel").hidden,true);
+    selectRange(f,3,4); f.click("previewSelectionBtn"); assert.equal(f.get("reviewPanel").hidden,true);
+    f.type("abc руддщ"); f.click("auto"); selectRange(f,0,9);
+    f.click("previewSelectionBtn"); assert.equal(f.get("reviewPanel").hidden,true);
+    assert.equal(f.get("source").value,"abc руддщ");
+});
+test("IME composition blocks keyboard and explicit preview; later edit invalidates undo",()=>{
+    const f=setup(); f.type("руддщ"); f.click("ruEn"); selectRange(f,0,5);
+    f.get("source").oncompositionstart();
+    let prevented=false;
+    f.get("source").onkeydown({ctrlKey:true,key:"Enter",isComposing:true,preventDefault(){prevented=true;}});
+    assert.equal(prevented,false);
+    f.click("previewSelectionBtn"); assert.equal(f.get("reviewPanel").hidden,true);
+    f.get("source").oncompositionend();
+    f.click("previewSelectionBtn"); f.click("applyReviewBtn");
+    f.type("new draft"); f.click("undoReviewBtn");
+    assert.equal(f.get("source").value,"new draft");
+});
+test("new selection review supersedes an outstanding paste without storing selected text",async()=>{
+    const f=setup(); f.type("руддщ"); f.click("ruEn"); selectRange(f,0,5);
+    const p=f.click("pasteBtn");
+    f.click("previewSelectionBtn"); f.pending[0].resolve("stale"); await p;
+    assert.equal(f.get("source").value,"руддщ");
+    assert.equal(f.get("reviewAfter").textContent,"hello");
+});
+
+test("old cached markup without review controls still supports whole-text conversion",()=>{
+    const f=setup("en",detection,true);
+    f.type("руддщ"); f.click("convertBtn");
+    assert.equal(f.get("result").value,"hello");
+});
+test("Tajik length-changing conversion and undo preserve untouched text and selected offsets",()=>{
+    const f=setup("tg"); f.type("A қҷҳ Z"); f.click("tgEn"); selectRange(f,2,5);
+    f.click("previewSelectionBtn");
+    assert.equal(f.get("reviewAfter").textContent,"~q~j~h");
+    assert.equal(f.get("reviewDirection").textContent,"Тоҷикӣ → Англисӣ");
+    f.get("uiLang").onchange({target:{value:"ru"}});
+    assert.equal(f.get("reviewDirection").textContent,"Таджикский → Английский");
+    f.click("applyReviewBtn");
+    assert.equal(f.get("source").value,"A ~q~j~h Z");
+    assert.deepEqual([f.get("source").selectionStart,f.get("source").selectionEnd],[2,8]);
+    f.click("undoReviewBtn");
+    assert.equal(f.get("source").value,"A қҷҳ Z");
+    assert.deepEqual([f.get("source").selectionStart,f.get("source").selectionEnd],[2,5]);
+});
+test("range preview reads text, not markup, and refuses oversized ranges",()=>{
+    const f=setup(); f.type("руддщ <script>"); f.click("ruEn"); selectRange(f,0,14);
+    f.click("previewSelectionBtn");
+    assert.equal(f.get("reviewBefore").textContent,"руддщ <script>");
+    assert.equal(f.get("reviewBefore").children.length,0);
+    f.type("р".repeat(16385)); selectRange(f,0,16385); f.click("previewSelectionBtn");
+    assert.equal(f.get("reviewPanel").hidden,true);
+    assert.match(f.toast(),/16,384/);
+});
