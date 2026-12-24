@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/browser-validation.yml"
       - "scripts/browser_acceptance.py"
+      - "scripts/browser_upgrade_acceptance.py"
       - "index.html"
       - "app.js"
       - "layout_fixer_detection.js"
@@ -17,6 +18,7 @@ on:
     paths:
       - ".github/workflows/browser-validation.yml"
       - "scripts/browser_acceptance.py"
+      - "scripts/browser_upgrade_acceptance.py"
       - "index.html"
       - "app.js"
       - "layout_fixer_detection.js"
@@ -63,7 +65,7 @@ jobs:
           set -euo pipefail
           git config user.name "Browser validation fixture"
           git config user.email "fixture@example.invalid"
-          for commit in b701566da3c5ab02d4af5d85ba405f0d5a6bb64f 0c46738296ced3a4dad6d03002c4ad327824daa1; do
+          for commit in b701566da3c5ab02d4af5d85ba405f0d5a6bb64f 273c0f6a3eebdf97fb4af1ac58c2641e30b3dbc9; do
             git cat-file -e "$commit^{commit}" || git fetch --no-tags origin "$commit"
             git merge --no-ff --no-edit "$commit"
             git log -1 --format='%H %P %T'
@@ -73,4 +75,8 @@ jobs:
           python3 -m unittest discover -s tests -v || result=1
           node --test tests/*.cjs || result=1
           python3 scripts/browser_acceptance.py --expect-review || result=1
+          previous="$(mktemp -d)"
+          trap 'rm -rf "$previous"' EXIT
+          git archive 5c5ccb994f63d1a4c4d6b575c799d832e52f092b index.html app.js layout_fixer_detection.js manifest.webmanifest sw.js assets/icon.svg assets/layout-fixer-hero.svg | tar -x -C "$previous" || result=1
+          python3 scripts/browser_upgrade_acceptance.py --previous-root "$previous" || result=1
           exit "$result"
