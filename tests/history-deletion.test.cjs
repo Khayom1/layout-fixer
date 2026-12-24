@@ -15,6 +15,7 @@ function fakeStorage(value = JSON.stringify([seed])) {
     return {
         denyRead: false, denyWrite: false,
         getItem(k) {
+            if (k === "layout-fixer-history-mode-v1") return "persistent";
             if (k !== key) return null;
             if (this.denyRead) throw new Error("fixture read denied");
             return value;

@@ -46,7 +46,7 @@ function setup(lang = "en", helper = detection) {
             readText() { const next = deferred(); pending.push(next); return next.promise; },
             async writeText(value) { copies.push(value); },
         } },
-        localStorage: { getItem: key => key === "layout-fixer-history-v41" ? historyRaw : null, setItem(key, data) { if (key === "layout-fixer-history-v41") { historyWrites++; historyRaw = data; history = JSON.parse(data); } } },
+        localStorage: { getItem: key => key === "layout-fixer-history-v41" ? historyRaw : key === "layout-fixer-history-mode-v1" ? "persistent" : null, setItem(key, data) { if (key === "layout-fixer-history-v41") { historyWrites++; historyRaw = data; history = JSON.parse(data); } } },
         URL: { createObjectURL(blob) { downloads.push(blob); return "blob:fixture"; }, revokeObjectURL() {} },
         Blob, TextDecoder,
         setTimeout: () => 0, clearTimeout() {},
