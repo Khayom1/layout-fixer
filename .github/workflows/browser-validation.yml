@@ -63,7 +63,7 @@ jobs:
           set -euo pipefail
           git config user.name "Browser validation fixture"
           git config user.email "fixture@example.invalid"
-          for commit in 575435bdb93b5b17c0f00715f61242df853e0d54 64e7a10bbeec3d94ba759736f13555982d818ca7; do
+          for commit in b701566da3c5ab02d4af5d85ba405f0d5a6bb64f 0c46738296ced3a4dad6d03002c4ad327824daa1; do
             git cat-file -e "$commit^{commit}" || git fetch --no-tags origin "$commit"
             git merge --no-ff --no-edit "$commit"
             git log -1 --format='%H %P %T'
