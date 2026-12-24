@@ -114,6 +114,35 @@ Select `us`, `ru` or `tg` for each layout. The original Caps Lock state defaults
 
 The bundled profile table describes 47 main printable ANSI key positions and four modifier states (base, Shift, Caps Lock, Caps Lock + Shift). It excludes numpad, extra ISO keys, AltGr, dead keys and mobile keyboard variants. References: [Microsoft Tajik keyboard (00000428)](https://learn.microsoft.com/en-us/globalization/keyboards/kbdtajik), [Unicode CLDR Tajik](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/tg.html), [Russian](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/ru.html), and [US English](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/en.html). The shared profile table and JavaScript library are tested locally for parity; browser controls and native Windows input testing remain planned.
 
+#### Custom physical profiles
+
+Extend the CLI with up to 16 locally defined profiles without replacing the bundled US, Russian or Tajik layouts. Start from the bundled key order and state rows:
+
+```bash
+python3 - <<'PYTHON'
+import json
+from pathlib import Path
+
+bundled = json.loads(Path("keyboard_profiles.json").read_text(encoding="utf-8"))
+custom = {
+    "version": 1,
+    "keys": bundled["keys"],
+    "profiles": [{"id": "my-layout", "states": dict(bundled["profiles"]["us"]["states"])}],
+}
+# Example: change the glyph on the unshifted Backquote key.
+custom["profiles"][0]["states"]["base"] = "★" + custom["profiles"][0]["states"]["base"][1:]
+Path("my-profiles.json").write_text(
+    json.dumps(custom, ensure_ascii=False, indent=2), encoding="utf-8"
+)
+PYTHON
+printf '%s' '`' | python3 layout_profiles.py --profiles my-profiles.json --source us --target my-layout --caps off
+# ★
+```
+
+Import files are limited to 64 KiB of UTF-8 JSON. Version 1 requires the exact ordered 47 key IDs and all four named state rows. Each row contains 47 Unicode letter, number, punctuation or symbol code points; combining marks, controls, whitespace and surrogate code points are rejected. Use a unique lowercase ASCII ID (letters, digits and hyphens, starting with a letter, maximum 32 characters). Repeated glyphs are allowed: where possible outputs disagree, the converter preserves the original glyph and reports ambiguity. Invalid data fails before writing converted output. Newly assigned Unicode characters may differ between runtime Unicode databases; use established characters for portable profiles.
+
+The JavaScript library exposes `parseCustomProfiles(jsonText)` and `createProfileConverter(bundledData, customData)` for future explicit editor integration. Imports are snapshots in memory, not executable code, keyboard hooks, uploaded data or automatic settings changes. No custom-profile browser UI or native keyboard installation is provided yet.
+
 ## Run the web app
 
 ### Android — Termux
