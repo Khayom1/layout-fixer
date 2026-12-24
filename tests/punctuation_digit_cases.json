@@ -1,0 +1,8 @@
+[
+  {"mode":"ruEn","cli":"1","input":"фх0123456789ъбю — !?","expected":"a[0123456789],. — !?"},
+  {"mode":"enRu","cli":"2","input":"a[0123456789],. — !?","expected":"фх0123456789ъбю — !?"},
+  {"mode":"tgEn","cli":"3","input":"ҷх34ъбю;ф ١٢","expected":"~j[34],.;a ١٢"},
+  {"mode":"enTj","cli":"4","input":"~j[34],.;a ١٢","expected":"ҷх34ъбюжф ١٢"},
+  {"mode":"ruEn","cli":"1","input":"а9.ф0,д6","expected":"f9.a0,l6"},
+  {"mode":"enTj","cli":"4","input":"~0j ~j9","expected":"Ё0о ҷ9"}
+]

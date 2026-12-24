@@ -1,0 +1,213 @@
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+
+from layout_file import convert_bytes, publish_new_file, PLAIN_LIMIT, CODED_LIMIT, CleanupFailure
+from layout_fixer import encode_lossless_tajik
+
+SCRIPT = Path(__file__).resolve().parents[1] / "layout_file.py"
+
+
+class FileCliTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.src = self.root / "source.txt"
+        self.out = self.root / "encoded.txt"
+
+    def run_cli(self, mode, source=None, output=None):
+        return subprocess.run([sys.executable, str(SCRIPT), mode,
+                               str(source or self.src), str(output or self.out)],
+                              capture_output=True, timeout=15)
+
+    def assert_no_temp(self):
+        self.assertEqual(list(self.root.glob(".layout-fixer-*")), [])
+
+    def test_exact_roundtrip_bom_mixed_newlines_nul(self):
+        data = "\ufeffЁп\r\nғӣқӯҳҷ\r🎉~!\n\x00e\u0301".encode()
+        self.src.write_bytes(data)
+        self.assertEqual(self.run_cli("encode").returncode, 0)
+        self.assertEqual(self.out.read_bytes(), encode_lossless_tajik(data.decode()).encode())
+        restored = self.root / "restored.txt"
+        self.assertEqual(self.run_cli("decode", self.out, restored).returncode, 0)
+        self.assertEqual(restored.read_bytes(), data)
+        self.assert_no_temp()
+
+    def test_empty_roundtrip(self):
+        self.src.write_bytes(b"")
+        self.assertEqual(self.run_cli("encode").returncode, 0)
+        self.assertEqual(self.out.read_bytes(), b"LF-TJ1:")
+        restored = self.root / "empty"
+        self.assertEqual(self.run_cli("decode", self.out, restored).returncode, 0)
+        self.assertEqual(restored.read_bytes(), b"")
+
+    def test_invalid_encoding_and_format_never_create_output(self):
+        for mode, data in [("encode", b"\xff"), ("decode", b"LF-TJ1:\xed\xa0\x80"),
+                           ("decode", b"wrong"), ("decode", b"LF-TJ1:~!")]:
+            self.src.write_bytes(data)
+            with self.subTest(mode=mode, data=data):
+                result = self.run_cli(mode)
+                self.assertEqual(result.returncode, 1)
+                self.assertFalse(self.out.exists())
+                self.assert_no_temp()
+
+    def test_existing_output_and_same_file_unchanged(self):
+        self.src.write_bytes(b"original")
+        self.out.write_bytes(b"existing")
+        for dest in [self.out, self.src]:
+            result = self.run_cli("encode", output=dest)
+            self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.src.read_bytes(), b"original")
+        self.assertEqual(self.out.read_bytes(), b"existing")
+        self.assert_no_temp()
+
+    @unittest.skipUnless(hasattr(os, "symlink"), "symlink unavailable")
+    def test_dangling_symlink_never_followed_for_output(self):
+        self.src.write_bytes(b"original")
+        target = self.root / "absent"
+        try:
+            self.out.symlink_to(target)
+        except OSError as exc:
+            # Windows may require Developer Mode or the symlink privilege.
+            # Do not mask an unsupported filesystem or unrelated errors.
+            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege unavailable (1314)")
+            raise
+        self.assertEqual(self.run_cli("encode").returncode, 1)
+        self.assertTrue(self.out.is_symlink())
+        self.assertFalse(target.exists())
+        self.assert_no_temp()
+
+    def test_byte_limits_and_maximum_expansion(self):
+        self.src.write_bytes(b"~" * PLAIN_LIMIT)
+        self.assertEqual(self.run_cli("encode").returncode, 0)
+        self.assertEqual(self.out.stat().st_size, CODED_LIMIT)
+        restored = self.root / "restored"
+        self.assertEqual(self.run_cli("decode", self.out, restored).returncode, 0)
+        self.assertEqual(restored.read_bytes(), self.src.read_bytes())
+        oversized = self.root / "oversized"
+        self.src.write_bytes(b"a" * (PLAIN_LIMIT + 1))
+        self.assertEqual(self.run_cli("encode", output=oversized).returncode, 1)
+        self.out.write_bytes(b"LF-TJ1:" + b"a" * (PLAIN_LIMIT + 1))
+        self.assertEqual(self.run_cli("decode", self.out, oversized).returncode, 1)
+        self.out.write_bytes(b"LF-TJ1:" + b"~" * CODED_LIMIT)
+        self.assertEqual(self.run_cli("decode", self.out, oversized).returncode, 1)
+        self.assertFalse(oversized.exists())
+        self.assert_no_temp()
+
+    def test_atomic_publish_race_only_one_winner(self):
+        payloads = [b"A" * 50000, b"B" * 50000]
+        def attempt(data):
+            try:
+                publish_new_file(self.out, data)
+                return True
+            except FileExistsError:
+                return False
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(attempt, payloads))
+        self.assertEqual(sum(results), 1)
+        self.assertEqual(self.out.read_bytes(), payloads[results.index(True)])
+        self.assert_no_temp()
+
+    def test_publication_failure_cleans_temporary(self):
+        with patch("layout_file.os.link", side_effect=OSError("synthetic failure")):
+            with self.assertRaises(OSError):
+                publish_new_file(self.out, b"private")
+        self.assertFalse(self.out.exists())
+        self.assert_no_temp()
+
+    def test_cleanup_failure_after_publish_is_reported_distinctly(self):
+        try:
+            with patch("layout_file.os.unlink", side_effect=OSError("synthetic failure")):
+                with self.assertRaises(CleanupFailure) as problem:
+                    publish_new_file(self.out, b"committed")
+            self.assertTrue(problem.exception.published)
+            self.assertEqual(self.out.read_bytes(), b"committed")
+            self.assertEqual(len(list(self.root.glob(".layout-fixer-*"))), 1)
+        finally:
+            for sibling in self.root.glob(".layout-fixer-*"):
+                sibling.unlink()
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO unavailable")
+    def test_fifo_rejected_without_waiting_for_writer(self):
+        os.mkfifo(self.src)
+        result = self.run_cli("encode")
+        self.assertEqual(result.returncode, 1)
+        self.assertFalse(self.out.exists())
+        self.assert_no_temp()
+
+    def test_unicode_paths_and_binary_eof(self):
+        folder = self.root / "Ҳуҷҷат с пробелами 🎉"
+        folder.mkdir()
+        source = folder / "матни аслӣ.txt"
+        coded = folder / "рамз.txt"
+        restored = folder / "барқарор.txt"
+        data = b"\xef\xbb\xbf\x1a\r\n\x00" + "ҒӮ Ёп 🎉".encode("utf-8")
+        source.write_bytes(data)
+        self.assertEqual(self.run_cli("encode", source, coded).returncode, 0)
+        self.assertEqual(self.run_cli("decode", coded, restored).returncode, 0)
+        self.assertEqual(restored.read_bytes(), data)
+        self.assertEqual(source.read_bytes(), data)
+        self.assertEqual(list(folder.glob(".layout-fixer-*")), [])
+
+    def test_existing_hardlink_directory_and_missing_parent(self):
+        self.src.write_bytes(b"original")
+        alias = self.root / "alias"
+        os.link(self.src, alias)
+        directory = self.root / "directory"
+        directory.mkdir()
+        marker = directory / "marker"
+        marker.write_bytes(b"untouched")
+        missing = self.root / "missing-parent" / "output"
+        for target in (alias, directory, missing):
+            with self.subTest(target=target):
+                self.assertEqual(self.run_cli("encode", output=target).returncode, 1)
+                self.assertEqual(self.src.read_bytes(), b"original")
+        self.assertTrue(os.path.samefile(self.src, alias))
+        self.assertEqual(marker.read_bytes(), b"untouched")
+        self.assertFalse(missing.parent.exists())
+        self.assert_no_temp()
+
+    def test_two_cli_processes_only_one_complete_result(self):
+        inputs = [self.root / "first.txt", self.root / "second.txt"]
+        payloads = ["ҒӮ" * 100000, "Ёп" * 100000]
+        for source, data in zip(inputs, payloads):
+            source.write_bytes(data.encode("utf-8"))
+        for round_number in range(4):
+            destination = self.root / f"race-{round_number}.txt"
+            jobs = []
+            try:
+                for source in inputs:
+                    jobs.append(subprocess.Popen(
+                        [sys.executable, str(SCRIPT), "encode", str(source), str(destination)],
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE
+                    ))
+                for job in jobs:
+                    job.communicate(timeout=30)
+                results = [job.returncode for job in jobs]
+                self.assertEqual(sorted(results), [0, 1])
+                expected = encode_lossless_tajik(payloads[results.index(0)]).encode("utf-8")
+                self.assertEqual(destination.read_bytes(), expected)
+            finally:
+                for job in jobs:
+                    if job.poll() is None:
+                        job.kill()
+                        job.communicate()
+        self.assert_no_temp()
+
+    def test_parameter_validation_and_utf8_expansion(self):
+        with self.assertRaises(ValueError):
+            convert_bytes("auto", b"")
+        self.assertEqual(convert_bytes("decode", b"LF-TJ1:" + b"~!a"), b"a")
+        with self.assertRaises(ValueError):
+            convert_bytes("decode", b"LF-TJ1:" + b"g" * (PLAIN_LIMIT // 2 + 1))
+
+
+if __name__ == "__main__":
+    unittest.main()

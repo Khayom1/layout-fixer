@@ -1,0 +1,620 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+const { File } = require("node:buffer");
+const detection = require("../layout_fixer_detection.js");
+const app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+
+function deferred() {
+    let resolve, reject;
+    const promise = new Promise((a, b) => { resolve = a; reject = b; });
+    return { promise, resolve, reject };
+}
+
+function setup(lang = "en", helper = detection, noReview = false) {
+    const nodes = new Map(), copies = [], downloads = [];
+    let history = [], historyRaw = null, historyWrites = 0;
+    const root = { lang: "en" }, theme = new Set();
+    root.classList = { add: value => theme.add(value), toggle(value) { if (theme.delete(value)) return false; theme.add(value); return true; } };
+    const markup = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+    const el = () => ({
+        value: "", textContent: "", children: [], attributes: new Map(), selectionStart: 0, selectionEnd: 0, selectionDirection: "none",
+        setSelectionRange(start,end,direction="none") { this.selectionStart=start; this.selectionEnd=end; this.selectionDirection=direction; },
+        classList: { add() {}, remove() {}, toggle() {} },
+        append(...items) { this.children.push(...items); },
+        replaceChildren() { this.children = []; },
+        setAttribute(name, value) { this.attributes.set(name, value); }, focus() {}, click() {}, select() {},
+    });
+    const get = id => { if(noReview && (id.startsWith("review") || id.startsWith("preview") || ["undoReviewBtn","applyReviewBtn","cancelReviewBtn"].includes(id)))return null; if (!nodes.has(id)) nodes.set(id, el()); return nodes.get(id); };
+    for (const id of ["uiLang", "themeBtn", "helpBtn", "clearInputBtn", "directionGroup"]) {
+        const tag = markup.match(new RegExp(`<[^>]+id="${id}"[^>]*>`))?.[0];
+        const name = tag?.match(/aria-label="([^"]+)"/)?.[1];
+        if (name) get(id).setAttribute("aria-label", name);
+        const title = tag?.match(/title="([^"]+)"/)?.[1];
+        if (title) get(id).title = title;
+    }
+    const convertLabel = Object.assign(get("convertBtn"), { dataset: { i18n: "convert" } });
+    const pending = [];
+    const guide = Object.assign(el(), { dataset: { i18n: "tip2" } });
+    vm.runInNewContext(app, {
+        window: { LayoutFixerDetection: helper },
+        document: { documentElement: root, getElementById: get, createElement: el, querySelectorAll: selector => selector === "[data-i18n]" ? [guide, convertLabel] : [] },
+        navigator: { clipboard: {
+            readText() { const next = deferred(); pending.push(next); return next.promise; },
+            async writeText(value) { copies.push(value); },
+        } },
+        localStorage: { getItem: key => key === "layout-fixer-history-v41" ? historyRaw : key === "layout-fixer-history-mode-v1" ? "persistent" : null, setItem(key, data) { if (key === "layout-fixer-history-v41") { historyWrites++; historyRaw = data; history = JSON.parse(data); } } },
+        URL: { createObjectURL(blob) { downloads.push(blob); return "blob:fixture"; }, revokeObjectURL() {} },
+        Blob, TextDecoder,
+        setTimeout: () => 0, clearTimeout() {},
+    });
+    const click = id => get(id).onclick();
+    const type = value => { get("source").value = value; get("source").oninput(); };
+    const toast = () => get("toast").textContent;
+    const choose = file => {
+        const picker = get("fileInput");
+        picker.files = [file];
+        picker.value = "fixture.txt";
+        return picker.onchange({ target: picker });
+    };
+    const select = (read, size = 20) => choose({ size, arrayBuffer: () => Promise.resolve(read).then(value => new TextEncoder().encode(value).buffer) });
+    get("uiLang").onchange({ target: { value: lang } });
+    type("руддщ"); click("convertBtn");
+    return { get, click, type, toast, guide, select, choose, pending, copies, downloads, root, theme, markup, history: () => history, historyWrites: () => historyWrites };
+}
+
+test("an older import cannot replace a newer accepted import or change its picker and toast", async () => {
+    const f = setup(), first = deferred(), second = deferred();
+    const a = f.select(first.promise), b = f.select(second.promise);
+    second.resolve("newer"); await b;
+    const toast = f.toast();
+    f.get("fileInput").value = "later-picker";
+    first.resolve("older"); await a;
+    assert.equal(f.get("source").value, "newer");
+    assert.equal(f.get("fileInput").value, "later-picker");
+    assert.equal(f.toast(), toast);
+    assert.equal(f.get("result").value, "");
+    assert.equal(f.history().length, 1);
+});
+
+for (const action of ["type", "clear", "convert", "swap", "history"]) {
+    test("pending paste cannot win over later " + action, async () => {
+        const f = setup(), paste = f.click("pasteBtn");
+        if (action === "type") f.type("руддщ"); // Identical input is still a new action.
+        if (action === "clear") f.click("clearBtn");
+        if (action === "convert") f.click("convertBtn");
+        if (action === "swap") f.click("swapBtn");
+        if (action === "history") f.get("history").children[0].children[1].onclick();
+        const before = [f.get("source").value, f.get("result").value, f.toast(), f.history().length];
+        f.pending[0].resolve("stale text"); await paste;
+        assert.deepEqual([f.get("source").value, f.get("result").value, f.toast(), f.history().length], before);
+    });
+}
+
+test("newer import wins over delayed paste failure and old output cannot be copied or downloaded", async () => {
+    const f = setup(), pasting = f.click("pasteBtn");
+    await f.select(Promise.resolve("цщкдв"));
+    const feedback = f.toast();
+    f.pending[0].reject(new Error("fixture")); await pasting;
+    assert.equal(f.get("source").value, "цщкдв");
+    assert.equal(f.toast(), feedback);
+    assert.equal(f.get("result").value, "");
+    assert.equal(f.get("copyBtn").disabled, true);
+    assert.equal(f.get("downloadBtn").disabled, true);
+    await f.click("copyBtn"); f.click("downloadBtn");
+    assert.deepEqual(f.copies, []);
+    assert.deepEqual(f.downloads, []);
+    f.get("source").onkeydown({ ctrlKey: true, key: "Enter", preventDefault() {} });
+    await f.click("copyBtn"); f.click("downloadBtn");
+    assert.deepEqual(f.copies, ["world"]);
+    assert.equal(await f.downloads[0].text(), "world");
+    assert.equal(f.history()[0].input, "цщкдв");
+});
+
+test("whitespace invalidates the previous output and leaves prior history intact", () => {
+    const f = setup();
+    f.type(" \t");
+    f.click("convertBtn");
+    assert.equal(f.get("result").value, "");
+    assert.equal(f.history().length, 1);
+});
+
+test("newest paste replaces source, invalidates result and keeps history", async () => {
+    const f = setup(), a = f.click("pasteBtn"), b = f.click("pasteBtn");
+    f.pending[1].resolve("new"); await b;
+    f.pending[0].resolve("old"); await a;
+    assert.equal(f.get("source").value, "new");
+    assert.equal(f.get("result").value, "");
+    assert.equal(f.history().length, 1);
+});
+
+for (const [lang, message] of [
+    ["en", "Could not read the file. Choose it again."],
+    ["ru", "Не удалось прочитать файл. Выберите его снова."],
+    ["tg", "Файл хонда нашуд. Онро аз нав интихоб кунед."],
+]) {
+    test(lang + " failed read preserves the current result and permits selecting again", async () => {
+        const f = setup(lang), failed = deferred();
+        const read = f.select(failed.promise);
+        failed.reject(new Error("fixture")); await read;
+        assert.equal(f.toast(), message);
+        assert.equal(f.get("fileInput").value, "");
+        assert.equal(f.get("source").value, "руддщ");
+        assert.equal(f.get("result").value, "hello");
+        assert.equal(f.history().length, 1);
+        await f.select(Promise.resolve("цщкдв"));
+        assert.equal(f.get("source").value, "цщкдв");
+        assert.equal(f.get("result").value, "");
+    });
+}
+
+test("the same native UTF-8 file can be selected after a failed read", async () => {
+    const f = setup("tg"), failure = deferred();
+    const payload = "Салом, кӯл 🙂";
+    const file = new File([payload], "fixture.txt", { type: "text/plain" });
+    assert.equal(file.size, Buffer.byteLength(payload, "utf8"));
+    let reads = 0;
+    const readNative = file.arrayBuffer.bind(file);
+    Object.defineProperty(file, "arrayBuffer", { value() {
+        reads++;
+        return reads === 1 ? failure.promise : readNative();
+    } });
+
+    const first = f.choose(file);
+    assert.equal(f.get("fileInput").value, "", "picker resets before the pending read settles");
+    failure.reject(new Error("fixture"));
+    await first;
+    assert.equal(f.toast(), "Файл хонда нашуд. Онро аз нав интихоб кунед.");
+    assert.equal(f.get("result").value, "hello");
+    assert.equal(f.history().length, 1);
+
+    await f.choose(file);
+    assert.equal(reads, 2);
+    assert.equal(f.get("source").value, payload);
+    assert.equal(f.get("result").value, "");
+    assert.equal(f.history().length, 1);
+});
+
+test("a stale import rejection leaves the newer native file, picker and feedback untouched", async () => {
+    const f = setup(), stale = deferred();
+    const oldRead = f.select(stale.promise);
+    await f.choose(new File(["цщкдв"], "newer.txt", { type: "text/plain" }));
+    f.click("convertBtn");
+    const message = f.toast();
+    f.get("fileInput").value = "third-selection.txt";
+    stale.reject(new Error("fixture stale read"));
+    await oldRead;
+    assert.equal(f.get("source").value, "цщкдв");
+    assert.equal(f.get("result").value, "world");
+    assert.equal(f.get("fileInput").value, "third-selection.txt");
+    assert.equal(f.toast(), message);
+    assert.equal(f.history()[0].input, "цщкдв");
+});
+
+const autoCopy = {
+    en: ["Using Russian keyboard layout (RU → EN)", "Using Tajik keyboard layout (TJ → EN)",
+         "AUTO uses the Tajik layout when Tajik-specific letters are present. For shared Cyrillic letters it uses the Russian layout. For Latin text, choose the target layout."],
+    ru: ["Выбрана русская раскладка (RU → EN)", "Выбрана таджикская раскладка (TJ → EN)",
+         "АВТО выбирает таджикскую раскладку при наличии особых таджикских букв, а для общих букв кириллицы — русскую. Для латиницы выберите раскладку назначения."],
+    tg: ["Раскладкаи русӣ интихоб шуд (RU → EN)", "Раскладкаи тоҷикӣ интихоб шуд (TJ → EN)",
+         "ХУДКОР бо ҳарфҳои хоси тоҷикӣ раскладкаи тоҷикиро интихоб мекунад, бо ҳарфҳои муштараки кириллӣ бошад, русиро. Барои матни лотинӣ раскладкаи мақсадро интихоб кунед."],
+};
+for (const [lang, [ruHint, tjHint, guide]] of Object.entries(autoCopy)) {
+    test(`AUTO describes the keyboard layout rather than the input language (${lang})`, () => {
+        const f = setup(lang);
+        for (const [source, mode, button, hint] of [
+            ["Салом", "ruEn", "ruEn", ruHint],
+            ["Салом, ҷаҳон!", "tgEn", "tgEn", tjHint],
+        ]) {
+            f.click("auto"); f.type(source); f.click("convertBtn");
+            assert.equal(f.get("detectLabel").textContent, hint);
+            assert.equal(f.history()[0].direction, mode);
+            assert.equal(f.history()[0].input, source);
+            const actual = f.get("result").value;
+            assert.ok(actual);
+            f.click(button); f.click("convertBtn");
+            assert.equal(f.get("result").value, actual);
+            assert.notEqual(f.get("detectLabel").textContent, hint);
+        }
+        f.click("auto"); f.type("salom"); f.click("convertBtn");
+        assert.equal(f.get("result").value, "");
+        assert.match(f.get("detectLabel").textContent, /EN → RU.*EN → TJ/);
+        assert.equal(f.guide.textContent, guide);
+    });
+}
+
+for (const [language, unit] of [
+    ["en", "Unicode code points"],
+    ["ru", "Кодовые точки Юникода"],
+    ["tg", "Нуқтаҳои рамзии Юникод"],
+]) {
+    test(`editor counters report raw Unicode code points in ${language}`, () => {
+        const f = setup(language);
+        const tail = "🙂e\u0301🇹🇯";
+        f.click("ruEn");
+        f.type("руддщ" + tail);
+        assert.equal(f.get("sourceCount").textContent, unit + ": 10");
+        assert.equal(f.get("resultCount").textContent, unit + ": 0");
+        f.click("convertBtn");
+        assert.equal(f.get("source").value, "руддщ" + tail);
+        assert.equal(f.get("result").value, "hello" + tail);
+        assert.equal(f.get("resultCount").textContent, unit + ": 10");
+        assert.equal(f.history()[0].input, "руддщ" + tail);
+        assert.equal(f.history()[0].output, "hello" + tail);
+        f.click("clearBtn");
+        assert.equal(f.get("sourceCount").textContent, unit + ": 0");
+        assert.equal(f.get("resultCount").textContent, unit + ": 0");
+        assert.equal(f.get("copyBtn").disabled, true);
+    });
+}
+
+test("Tajik Swap follows the last converted direction, not the later mode selection or delayed import", async () => {
+    const f = setup("tg");
+    f.click("auto"); f.type("ҷон"); f.click("convertBtn");
+    assert.equal(f.get("result").value, "~jjy");
+    const rows = f.history().length;
+    f.click("ruEn"); // Change selection without replacing the last conversion.
+    const delayed = deferred();
+    const read = f.select(delayed.promise);
+    f.click("swapBtn");
+    assert.equal(f.get("source").value, "~jjy");
+    assert.equal(f.get("result").value, "");
+    assert.equal(f.get("enTg").attributes.get("aria-pressed"), "true");
+    assert.equal(f.get("ruEn").attributes.get("aria-pressed"), "false");
+    assert.equal(f.get("detectLabel").textContent, "Барои табдил матни англисиро ворид кунед.");
+    assert.equal(f.get("copyBtn").disabled, true);
+    assert.equal(f.get("downloadBtn").disabled, true);
+    await f.click("copyBtn"); f.click("downloadBtn");
+    assert.deepEqual(f.copies, []);
+    assert.deepEqual(f.downloads, []);
+    delayed.resolve("unrelated previous file");
+    await read;
+    assert.equal(f.get("source").value, "~jjy");
+    assert.equal(f.history().length, rows);
+    f.click("convertBtn");
+    assert.equal(f.get("result").value, "ҷон");
+    assert.equal(f.history()[0].direction, "enTj");
+});
+
+test("Tajik Swap on unconverted text preserves it and explains that a result is needed", () => {
+    const f = setup("tg");
+    f.type("матни нави ман");
+    const rows = f.history().length;
+    f.click("swapBtn");
+    assert.equal(f.get("source").value, "матни нави ман");
+    assert.equal(f.get("result").value, "");
+    assert.equal(f.history().length, rows);
+    assert.equal(f.toast(), "Барои иваз кардан натиҷа нест");
+});
+
+
+test("changing the interface language updates accessible names without resetting the draft, theme, or direction", () => {
+    const f = setup("en");
+    const raw = "  ҷон e\u0301 🙂  ";
+    f.click("themeBtn");
+    f.click("enTg");
+    f.type(raw);
+    const oldHistory = f.history().slice();
+    for (const [language, convert, labels] of [
+        ["tg", "↗ Ислоҳи матн", ["Забони интерфейс", "Иваз кардани мавзӯъ", "Кумак", "Пок кардани матни воридшуда", "Самти табдил"]],
+        ["ru", "↗ Исправить текст", ["Язык интерфейса", "Переключить тему", "Справка", "Очистить ввод", "Направление преобразования"]],
+        ["en", "↗ Convert text", ["Interface language", "Toggle theme", "Help", "Clear input", "Conversion direction"]],
+    ]) {
+        f.get("uiLang").onchange({ target: { value: language } });
+        assert.equal(f.root.lang, language);
+        assert.equal(f.get("convertBtn").textContent, convert);
+        assert.equal(f.get("source").value, raw);
+        assert.equal(f.get("result").value, "");
+        assert.equal(f.get("copyBtn").disabled, true);
+        assert.equal(f.get("enTg").attributes.get("aria-pressed"), "true");
+        assert.equal(f.get("auto").attributes.get("aria-pressed"), "false");
+        assert.ok(f.theme.has("light"));
+        assert.deepEqual(f.history(), oldHistory);
+        const ids = ["uiLang", "themeBtn", "helpBtn", "clearInputBtn", "directionGroup"];
+        for (const [i, id] of ids.entries()) {
+            assert.equal(f.get(id).attributes.get("aria-label"), labels[i], id);
+            if (i > 0 && i < 4) assert.equal(f.get(id).title, labels[i], id);
+        }
+        if (language === "en") assert.match(f.markup, /id="directionGroup"[^>]*aria-label="Conversion direction"/);
+    }
+});
+
+// Shared contract with the Python engine in PR #4. Keep this fixture byte-identical.
+const canonical = require("./canonical_cyrillic_cases.json");
+const modeButton = {ruEn:"ruEn",enRu:"enRu",tgEn:"tgEn",enTj:"enTg"};
+for (const mode of ["manual","auto"]) {
+    for (const {composed,decomposed,direction,output} of canonical.pairs) {
+        test(mode + " maps both spellings of " + composed + " but preserves raw history", () => {
+            const f=setup();
+            f.click(mode==="auto" ? "auto" : modeButton[direction]);
+            for (const input of [composed,decomposed]) {
+                f.type(input);f.click("convertBtn");
+                assert.equal(f.get("result").value,output);
+                assert.equal(f.get("source").value,input);
+                assert.deepEqual(f.history()[0],{input,output,direction});
+            }
+        });
+    }
+}
+for (const {input,direction,output} of canonical.manualControls) {
+    test("canonical converter retains direction-specific mapping boundaries: "+JSON.stringify(input),()=>{
+        const f=setup();
+        f.click(modeButton[direction]);f.type(input);f.click("convertBtn");
+        assert.equal(f.get("result").value, output);
+        assert.equal(f.history()[0].input,input);
+    });
+}
+test("AUTO direction still rejects unsupported and mixed inputs",()=>{
+    for (const {input,direction} of canonical.detectionControls) {
+        assert.equal(detection.detect(input).direction,direction);
+    }
+});
+
+test("composed input still converts if an older cached detection helper is present", () => {
+    const f=setup("en",{detect:detection.detect});
+    f.click("tgEn");f.type("кӯл");f.click("convertBtn");
+    assert.equal(f.get("result").value,"r~uk");
+});
+
+test("next direction never relabels or rewrites the still-copyable result", async () => {
+    const f = setup();
+    f.click("enTg"); f.type("~i"); f.click("convertBtn");
+    const history = f.history();
+    assert.equal(f.get("result").value, "ӣ");
+    assert.equal(f.get("outputLang").textContent, "Tajik");
+    f.click("enRu");
+    assert.equal(f.get("result").value, "ӣ");
+    assert.equal(f.get("outputLang").textContent, "Tajik");
+    assert.equal(f.get("enRu").attributes.get("aria-pressed"),"true");
+    assert.equal(f.get("modeInfo").textContent,"Mode: English → Russian");
+    assert.equal(f.get("copyBtn").disabled,false);
+    await f.click("copyBtn");
+    assert.deepEqual(f.copies,["ӣ"]);
+    assert.equal(f.history(),history);
+    f.click("swapBtn");
+    assert.equal(f.get("source").value,"ӣ");
+    assert.equal(f.get("tgEn").attributes.get("aria-pressed"),"true");
+    assert.equal(f.get("copyBtn").disabled,true);
+});
+
+test("interface-only locale changes translate the last AUTO result and hint without conversion",()=>{
+    const f=setup();
+    f.click("auto"); f.type("ӣ"); f.click("convertBtn");
+    const history=f.history();
+    assert.equal(f.get("result").value,"~i");
+    for(const [lang, output, status, hint, mode] of [
+        ["tg","Англисӣ","Табдил ёфт",autoCopy.tg[1],"Реҷа: Тоҷикӣ → Англисӣ"],
+        ["ru","Английский","Преобразовано",autoCopy.ru[1],"Режим: Таджикский → Английский"],
+        ["en","English","Converted",autoCopy.en[1],"Mode: Tajik → English"],
+    ]){
+        f.get("uiLang").onchange({target:{value:lang}});
+        assert.equal(f.get("outputLang").textContent,output);
+        assert.equal(f.get("resultStatus").textContent,status);
+        assert.equal(f.get("detectLabel").textContent,hint);
+        assert.equal(f.get("modeInfo").textContent,mode);
+        assert.equal(f.get("result").value,"~i");
+        assert.equal(f.get("source").value,"ӣ");
+        assert.equal(f.get("copyBtn").disabled,false);
+        assert.equal(f.history(),history);
+        assert.equal(f.get("auto").attributes.get("aria-pressed"),"true");
+    }
+});
+
+test("history restore, clear and failed AUTO render honest localized result state",()=>{
+    const f=setup();
+    f.click("enTg"); f.type("~i"); f.click("convertBtn");
+    const history=f.history();
+    f.click("clearBtn");
+    f.get("uiLang").onchange({target:{value:"tg"}});
+    assert.equal(f.get("resultStatus").textContent,"Омода");
+    f.get("history").children[0].children[1].onclick();
+    assert.equal(f.get("result").value,"ӣ");
+    assert.equal(f.get("resultStatus").textContent,"Табдил ёфт");
+    assert.equal(f.get("outputLang").textContent,"Тоҷикӣ");
+    assert.equal(f.history(),history);
+    f.click("auto"); f.type("salom"); f.click("convertBtn");
+    assert.equal(f.get("result").value,"");
+    assert.equal(f.get("copyBtn").disabled,true);
+    f.get("uiLang").onchange({target:{value:"ru"}});
+    assert.equal(f.get("resultStatus").textContent,"Не преобразовано");
+    assert.match(f.get("detectLabel").textContent,/Латиница: выберите EN → RU или EN → TJ/);
+    f.click("enRu");
+    assert.equal(f.get("detectLabel").textContent,"Введите английский текст для преобразования.");
+    assert.equal(f.history(),history);
+});
+
+const malformed = Uint8Array.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]);
+function editorState(f) {
+    return {
+        source: f.get("source").value, result: f.get("result").value,
+        status: f.get("resultStatus").textContent, outputLang: f.get("outputLang").textContent,
+        copyDisabled: f.get("copyBtn").disabled, downloadDisabled: f.get("downloadBtn").disabled,
+        history: JSON.stringify(f.history()), writes: f.historyWrites(),
+    };
+}
+
+for (const [lang, message] of [
+    ["en", "This file is not valid UTF-8. Save it as UTF-8 and try again."],
+    ["ru", "Файл не в кодировке UTF-8. Сохраните его в UTF-8 и повторите попытку."],
+    ["tg", "Рамзгузории файл UTF-8 нест. Онро бо UTF-8 захира карда, аз нав кӯшиш кунед."],
+]) {
+    test(lang + " invalid UTF-8 preserves editor, output and saved history", async () => {
+        const f = setup(lang), before = editorState(f);
+        await f.choose(new File([malformed], "legacy.txt"));
+        assert.deepEqual(editorState(f), before);
+        assert.equal(f.toast(), message);
+        assert.equal(f.get("fileInput").value, "");
+        await f.choose(new File(["Салом, кӯл \uFFFD"], "valid.txt"));
+        assert.equal(f.get("source").value, "Салом, кӯл \uFFFD");
+        assert.equal(f.get("result").value, "");
+        assert.equal(f.historyWrites(), before.writes);
+    });
+}
+
+for (const bom of ["", "\uFEFF"]) {
+    test("valid Tajik UTF-8 " + (bom ? "with BOM" : "without BOM") + " imports without conversion", async () => {
+        const f = setup(), payload = "Салом, ғӣқӯҳҷ 🙂 \uFFFD";
+        await f.choose(new File([bom + payload], "valid.txt"));
+        assert.equal(f.get("source").value, payload);
+        assert.equal(f.get("result").value, "");
+        assert.equal(f.toast(), "File imported");
+        assert.equal(f.historyWrites(), 1);
+    });
+}
+
+test("strict import respects exact 2 MiB limit before reading", async () => {
+    const f = setup(), payload = "a".repeat(2097152);
+    const accepted = new File([payload], "limit.txt");
+    await f.choose(accepted);
+    assert.equal(f.get("source").value, payload);
+    assert.equal(f.toast(), "File imported");
+    f.type("руддщ"); f.click("convertBtn");
+    const before = editorState(f);
+    let reads = 0;
+    await f.choose({ size: 2097153, text() { reads++; throw new Error("must not read"); },
+        arrayBuffer() { reads++; throw new Error("must not read"); } });
+    assert.equal(reads, 0);
+    assert.deepEqual(editorState(f), before);
+    assert.equal(f.toast(), "Text file is too large (maximum 2 MB)");
+    assert.equal(f.get("fileInput").value, "");
+});
+
+for (const action of ["edit", "clear"]) {
+    for (const outcome of ["invalid", "valid", "readFailure"]) {
+        test("stale " + outcome + " byte import does not affect later " + action, async () => {
+            const f = setup(), delayed = deferred();
+            const read = f.choose({
+                size: malformed.length,
+                text: () => delayed.promise.then(bytes => new TextDecoder().decode(bytes)),
+                arrayBuffer: () => delayed.promise,
+            });
+            if (action === "edit") f.type("new draft");
+            else f.click("clearBtn");
+            const before = editorState(f), feedback = f.toast();
+            f.get("fileInput").value = "later-picker";
+            if (outcome === "readFailure") delayed.reject(new Error("fixture"));
+            else delayed.resolve(outcome === "invalid" ? malformed.buffer : new TextEncoder().encode("ғ").buffer);
+            await read;
+            assert.deepEqual(editorState(f), before);
+            assert.equal(f.toast(), feedback);
+            assert.equal(f.get("fileInput").value, "later-picker");
+        });
+    }
+}
+
+function selectRange(f, start, end=start, direction="none") {
+    f.get("source").setSelectionRange(start,end,direction);
+}
+test("selection preview changes nothing until explicit apply, then exact undo restores previous editor", () => {
+    const f=setup();
+    f.type("prefix руддщ suffix"); f.click("ruEn"); f.click("convertBtn");
+    selectRange(f,7,12,"backward");
+    const previous=[f.get("source").value,f.get("result").value,f.historyWrites(),f.history().length];
+    f.click("previewSelectionBtn");
+    assert.equal(f.get("reviewPanel").hidden,false);
+    assert.equal(f.get("reviewBefore").textContent,"руддщ");
+    assert.equal(f.get("reviewAfter").textContent,"hello");
+    assert.deepEqual([f.get("source").value,f.get("result").value,f.historyWrites(),f.history().length],previous);
+    f.click("applyReviewBtn");
+    assert.equal(f.get("source").value,"prefix hello suffix");
+    assert.equal(f.get("result").value,"");
+    assert.equal(f.get("copyBtn").disabled,true);
+    assert.equal(f.get("reviewPanel").hidden,true);
+    assert.equal(f.get("reviewBefore").textContent,"");
+    assert.equal(f.get("undoReviewBtn").disabled,false);
+    f.click("undoReviewBtn");
+    assert.deepEqual([f.get("source").value,f.get("result").value,f.historyWrites(),f.history().length],previous);
+    assert.deepEqual([f.get("source").selectionStart,f.get("source").selectionEnd,f.get("source").selectionDirection],[7,12,"backward"]);
+    assert.equal(f.get("undoReviewBtn").disabled,true);
+});
+test("last complete word before caret uses selected mode and preserves surrounding whitespace", () => {
+    const f=setup(); f.type("keep руддщ  tail"); f.click("ruEn"); selectRange(f,12);
+    f.click("previewLastWordBtn");
+    assert.equal(f.get("reviewBefore").textContent,"руддщ");
+    assert.equal(f.get("reviewAfter").textContent,"hello");
+    f.click("applyReviewBtn");
+    assert.equal(f.get("source").value,"keep hello  tail");
+    f.click("undoReviewBtn");
+    assert.equal(f.get("source").value,"keep руддщ  tail");
+    assert.equal(f.get("source").selectionStart,12);
+    selectRange(f,7); f.click("previewLastWordBtn");
+    assert.equal(f.get("reviewPanel").hidden,true,"caret inside word must not guess");
+});
+for(const action of ["edit","mode","selection","compose","cancel","clear"]) {
+    test("stale or cancelled selection preview cannot apply after "+action,()=>{
+        const f=setup(); f.type("руддщ world"); f.click("ruEn"); selectRange(f,0,5);
+        f.click("previewSelectionBtn");
+        assert.equal(f.get("reviewPanel").hidden,false);
+        if(action==="edit") f.type("new draft");
+        if(action==="mode") f.click("enRu");
+        if(action==="selection") selectRange(f,6,11);
+        if(action==="compose") f.get("source").oncompositionstart();
+        if(action==="cancel") f.click("cancelReviewBtn");
+        if(action==="clear") f.click("clearBtn");
+        const before=f.get("source").value,writes=f.historyWrites();
+        f.click("applyReviewBtn");
+        assert.equal(f.get("source").value,before);
+        assert.equal(f.historyWrites(),writes);
+        assert.equal(f.get("reviewPanel").hidden,true);
+    });
+}
+test("partial grapheme and ambiguous AUTO selection do not produce a replacement",()=>{
+    const f=setup(); f.type("и\u0304 🙂 руддщ"); f.click("tgEn"); selectRange(f,0,1);
+    f.click("previewSelectionBtn"); assert.equal(f.get("reviewPanel").hidden,true);
+    selectRange(f,3,4); f.click("previewSelectionBtn"); assert.equal(f.get("reviewPanel").hidden,true);
+    f.type("abc руддщ"); f.click("auto"); selectRange(f,0,9);
+    f.click("previewSelectionBtn"); assert.equal(f.get("reviewPanel").hidden,true);
+    assert.equal(f.get("source").value,"abc руддщ");
+});
+test("IME composition blocks keyboard and explicit preview; later edit invalidates undo",()=>{
+    const f=setup(); f.type("руддщ"); f.click("ruEn"); selectRange(f,0,5);
+    f.get("source").oncompositionstart();
+    let prevented=false;
+    f.get("source").onkeydown({ctrlKey:true,key:"Enter",isComposing:true,preventDefault(){prevented=true;}});
+    assert.equal(prevented,false);
+    f.click("previewSelectionBtn"); assert.equal(f.get("reviewPanel").hidden,true);
+    f.get("source").oncompositionend();
+    f.click("previewSelectionBtn"); f.click("applyReviewBtn");
+    f.type("new draft"); f.click("undoReviewBtn");
+    assert.equal(f.get("source").value,"new draft");
+});
+test("new selection review supersedes an outstanding paste without storing selected text",async()=>{
+    const f=setup(); f.type("руддщ"); f.click("ruEn"); selectRange(f,0,5);
+    const p=f.click("pasteBtn");
+    f.click("previewSelectionBtn"); f.pending[0].resolve("stale"); await p;
+    assert.equal(f.get("source").value,"руддщ");
+    assert.equal(f.get("reviewAfter").textContent,"hello");
+});
+
+test("old cached markup without review controls still supports whole-text conversion",()=>{
+    const f=setup("en",detection,true);
+    f.type("руддщ"); f.click("convertBtn");
+    assert.equal(f.get("result").value,"hello");
+});
+test("Tajik length-changing conversion and undo preserve untouched text and selected offsets",()=>{
+    const f=setup("tg"); f.type("A қҷҳ Z"); f.click("tgEn"); selectRange(f,2,5);
+    f.click("previewSelectionBtn");
+    assert.equal(f.get("reviewAfter").textContent,"~q~j~h");
+    assert.equal(f.get("reviewDirection").textContent,"Тоҷикӣ → Англисӣ");
+    f.get("uiLang").onchange({target:{value:"ru"}});
+    assert.equal(f.get("reviewDirection").textContent,"Таджикский → Английский");
+    f.click("applyReviewBtn");
+    assert.equal(f.get("source").value,"A ~q~j~h Z");
+    assert.deepEqual([f.get("source").selectionStart,f.get("source").selectionEnd],[2,8]);
+    f.click("undoReviewBtn");
+    assert.equal(f.get("source").value,"A қҷҳ Z");
+    assert.deepEqual([f.get("source").selectionStart,f.get("source").selectionEnd],[2,5]);
+});
+test("range preview reads text, not markup, and refuses oversized ranges",()=>{
+    const f=setup(); f.type("руддщ <script>"); f.click("ruEn"); selectRange(f,0,14);
+    f.click("previewSelectionBtn");
+    assert.equal(f.get("reviewBefore").textContent,"руддщ <script>");
+    assert.equal(f.get("reviewBefore").children.length,0);
+    f.type("р".repeat(16385)); selectRange(f,0,16385); f.click("previewSelectionBtn");
+    assert.equal(f.get("reviewPanel").hidden,true);
+    assert.match(f.toast(),/16,384/);
+});

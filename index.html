@@ -28,16 +28,22 @@ h1{font-size:20px;line-height:1.2;margin:0;letter-spacing:-.4px}.sub{color:var(-
 .editor-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.pane{min-width:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg)}
 .pane-head{display:flex;justify-content:space-between;align-items:center;padding:11px 13px;border-bottom:1px solid var(--line);font-size:13px;font-weight:650}.pane-tools,.result-tools{display:flex;align-items:center;gap:10px}.pane-tools>span{color:var(--muted);font-weight:400;font-size:12px}.clear-input,.copy-inline{border:1px solid var(--line);background:var(--panel2);color:var(--muted);border-radius:8px;min-width:30px;height:28px;padding:2px 9px;font-size:14px}.clear-input{font-size:20px;line-height:1}.copy-inline{color:var(--accent);font-size:12px;font-weight:650}.copy-inline:disabled{opacity:.35;cursor:not-allowed}.clear-input:hover,.copy-inline:hover{filter:brightness(1.2)}
 textarea{width:100%;min-height:230px;resize:vertical;border:0;background:transparent;color:var(--text);padding:15px;outline:none;line-height:1.65;font-size:15px}textarea::placeholder{color:var(--muted)}
-.pane-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid var(--line);color:var(--muted);font-size:11px}
+/* Keep the editor focus ring inside the clipped pane. */
+.pane textarea:focus-visible{outline-offset:-3px}
+.pane-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid var(--line);color:var(--muted);font-size:11px}
 .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:15px}.btn.primary{background:var(--accent);border-color:var(--accent);color:white;font-weight:700;padding:10px 17px}.btn:hover,.iconbtn:hover{filter:brightness(1.12)}.btn:disabled{opacity:.45;cursor:not-allowed}.spacer{flex:1}.small{font-size:12px;padding:7px 10px}
+.review-controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.review-controls[hidden],.review-panel[hidden]{display:none}.review-panel{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}.review-panel h3:focus-visible,.review-pair pre:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.review-panel h3{margin:0 0 6px;font-size:14px}.review-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}.review-pair>div{min-width:0}.review-pair span{font-size:12px;color:var(--muted)}.review-pair pre{margin:5px 0 0;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:8px;font:inherit;unicode-bidi:plaintext}.review-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.review-direction{color:var(--muted);font-size:12px;margin:0 0 8px}
 .info-row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:12px}.bottom-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:14px;margin-top:17px}
 .section-title{font-size:14px;font-weight:700;margin:0 0 12px}.history-list{display:grid;gap:8px;max-height:220px;overflow:auto}
-.history-item{display:flex;align-items:center;gap:8px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-width:0}
+.history-settings{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}.history-settings label{font-size:12px;color:var(--muted)}.history-settings select{max-width:100%;min-width:0}.history-privacy{color:var(--muted);font-size:12px;margin:0 0 10px;line-height:1.5}.history-item{display:flex;align-items:center;gap:8px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-width:0}
 .history-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px}.history-item button{border:0;background:transparent;color:var(--accent);padding:4px}
 .empty{color:var(--muted);font-size:13px;padding:10px 0}.tips{color:var(--muted);font-size:12px;margin:0;padding-left:18px}.tips li{margin:6px 0}
 footer{text-align:center;color:var(--muted);font-size:11px;margin-top:25px;line-height:1.8}.footer-brand{font-size:14px;color:var(--text);font-weight:700}.footer-meta{display:flex;justify-content:center;gap:7px;flex-wrap:wrap}.footer-meta a{color:var(--accent);text-decoration:none}.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,20px);opacity:0;pointer-events:none;background:var(--text);color:var(--bg);padding:10px 15px;border-radius:12px;box-shadow:var(--shadow);transition:.2s;z-index:10}.toast.show{opacity:1;transform:translate(-50%,0)}
 @media(max-width:720px){.wrap{width:min(100% - 20px,600px);padding-top:15px}.editor-grid,.bottom-grid{grid-template-columns:1fr}.pane textarea{min-height:165px}.hero{margin:17px 0 20px}.card{padding:12px}.toolbar{align-items:flex-start}.segment{width:100%;justify-content:space-between}.segment button{flex:1;padding:8px 5px;font-size:11px}.detect{padding:2px 3px}}
+/* Let narrow portrait and zoomed layouts reflow without clipping controls. */
+@media(max-width:480px){header{flex-wrap:wrap;align-items:flex-start;margin-bottom:18px}.brand{min-width:0;max-width:100%;flex:1 1 100%}.brand>div:last-child{min-width:0;overflow-wrap:anywhere}.logo{flex:0 0 44px}.header-actions{flex:1 1 100%;min-width:0;max-width:100%;flex-wrap:wrap}.header-actions select{min-width:0;max-width:100%}.editor-grid,.bottom-grid{grid-template-columns:minmax(0,1fr)}.card{min-width:0}.pane-head,.pane-tools,.result-tools{flex-wrap:wrap}.pane-head>*{min-width:0;overflow-wrap:anywhere}}
 @media(min-width:721px){.pane textarea{min-height:270px}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.lossless-file-panel{margin-top:16px;min-width:0}.lossless-file-panel summary{cursor:pointer;padding:4px;overflow-wrap:anywhere}.lossless-panel-body{display:grid;gap:10px;min-width:0}.lossless-panel-body p{font-size:13px;line-height:1.5;margin:0;color:var(--muted);overflow-wrap:anywhere}.lossless-panel-body select,.lossless-panel-body input{min-width:0;max-width:100%;width:100%;box-sizing:border-box}.lossless-actions{display:flex;flex-wrap:wrap;gap:8px}.lossless-actions .btn{white-space:normal;max-width:100%;min-width:0;overflow-wrap:anywhere}.physical-panel{margin-top:16px;min-width:0}.physical-panel[hidden]{display:none}.physical-panel p{color:var(--muted);overflow-wrap:anywhere}.physical-panel summary{cursor:pointer;font-weight:700;overflow-wrap:anywhere}.physical-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px}.physical-panel label{display:block;color:var(--text);margin-top:10px;overflow-wrap:anywhere}.physical-panel input[type=file]{width:100%;max-width:100%;margin:5px 0;color:var(--text)}.physical-panel select{display:block;width:100%;min-width:0;max-width:100%}.physical-panel textarea{min-height:105px;border:1px solid var(--line);border-radius:12px;background:var(--bg);margin-top:5px}.physical-panel textarea:focus-visible,.physical-panel summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.physical-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.physical-actions button{max-width:100%;white-space:normal}.physical-actions button[aria-disabled=true]{opacity:.55;cursor:not-allowed}.physical-custom{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
 </style>
 </head>
 <body>
@@ -49,27 +55,89 @@ footer{text-align:center;color:var(--muted);font-size:11px;margin-top:25px;line-
 <section class="hero"><h2 data-i18n="hero">Fix your text. Instantly.</h2><p data-i18n="tagline">Convert mistyped text between Russian, English and Tajik keyboard layouts.</p></section>
 <main class="card">
  <div class="toolbar">
-  <div class="segment" role="group" aria-label="Conversion direction">
-   <button id="ruEn" type="button">RU → EN</button><button id="enRu" type="button">EN → RU</button><button id="tgEn" type="button">TJ → EN</button><button id="enTg" type="button">EN → TJ</button><button id="auto" class="active" type="button" data-i18n="auto">AUTO</button>
+  <div class="segment" id="directionGroup" role="group" aria-label="Conversion direction">
+   <button id="ruEn" aria-pressed="false" type="button">RU → EN</button><button id="enRu" aria-pressed="false" type="button">EN → RU</button><button id="tgEn" aria-pressed="false" type="button">TJ → EN</button><button id="enTg" aria-pressed="false" type="button">EN → TJ</button><button id="auto" aria-pressed="true" class="active" type="button" data-i18n="auto">AUTO</button>
   </div>
   <div class="detect"><span class="dot"></span><span id="detectLabel" data-i18n="detectReady">Automatic detection ready</span></div>
  </div>
  <div class="editor-grid">
-  <section class="pane"><div class="pane-head"><span data-i18n="input">INPUT</span><div class="pane-tools"><span id="inputLang">Auto</span><button class="clear-input" id="clearInputBtn" type="button" aria-label="Clear input" title="Clear input">×</button></div></div><textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Type or paste your text here…"></textarea><div class="pane-foot"><span id="sourceCount">0 characters</span><span data-i18n="shortcut">Ctrl / ⌘ + Enter to convert</span></div></section>
-  <section class="pane"><div class="pane-head"><span data-i18n="result">RESULT</span><span id="outputLang">English</span></div><textarea id="result" spellcheck="false" readonly placeholder="Your corrected text will appear here…"></textarea><div class="pane-foot"><span id="resultCount">0 characters</span><div class="result-tools"><span id="resultStatus">Ready</span><button class="copy-inline" id="copyBtn" type="button" disabled data-i18n="copy">Copy</button></div></div></section>
+  <section class="pane"><div class="pane-head"><label for="source" data-i18n="input">INPUT</label><div class="pane-tools"><span id="inputLang">Auto</span><button class="clear-input" id="clearInputBtn" type="button" aria-label="Clear input" title="Clear input">×</button></div></div><textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Type or paste your text here…"></textarea><div class="pane-foot"><span id="sourceCount">Unicode code points: 0</span><span data-i18n="shortcut">Ctrl / ⌘ + Enter to convert</span></div></section>
+  <section class="pane"><div class="pane-head"><label for="result" data-i18n="result">RESULT</label><span id="outputLang">English</span></div><textarea id="result" spellcheck="false" readonly placeholder="Your corrected text will appear here…"></textarea><div class="pane-foot"><span id="resultCount">Unicode code points: 0</span><div class="result-tools"><span id="resultStatus">Ready</span><button class="copy-inline" id="copyBtn" type="button" disabled data-i18n="copy">Copy</button></div></div></section>
  </div>
  <div class="actions">
   <button class="btn primary" id="convertBtn" data-i18n="convert">↗ Convert text</button><button class="btn" id="swapBtn" data-i18n="swap">⇄ Swap</button><button class="btn" id="pasteBtn" data-i18n="paste">Paste</button><span class="spacer"></span><button class="btn small" id="importBtn" data-i18n="import">Import .txt</button><button class="btn small" id="downloadBtn" data-i18n="download">Download</button><button class="btn small" id="clearBtn" data-i18n="clear">Clear</button><input id="fileInput" type="file" accept=".txt,text/plain" hidden>
  </div>
+ <div class="review-controls" id="reviewControls" hidden>
+  <button class="btn small" type="button" id="previewSelectionBtn" data-i18n="reviewSelection">Preview selection</button>
+  <button class="btn small" type="button" id="previewLastWordBtn" data-i18n="reviewLastWord">Preview last word</button>
+  <button class="btn small" type="button" id="undoReviewBtn" data-i18n="reviewUndo" disabled>Undo correction</button>
+ </div>
+ <section class="review-panel" id="reviewPanel" aria-labelledby="reviewTitle" hidden>
+  <h3 id="reviewTitle" tabindex="-1" data-i18n="reviewTitle">Review correction</h3><p class="review-direction" id="reviewDirection"></p>
+  <div class="review-pair"><div><span id="reviewBeforeLabel" data-i18n="reviewBefore">Before</span><pre id="reviewBefore" role="region" aria-labelledby="reviewBeforeLabel" tabindex="0"></pre></div><div><span id="reviewAfterLabel" data-i18n="reviewAfter">After</span><pre id="reviewAfter" role="region" aria-labelledby="reviewAfterLabel" tabindex="0"></pre></div></div>
+  <div class="review-actions"><button class="btn primary" type="button" id="applyReviewBtn" data-i18n="reviewApply" disabled>Apply correction</button><button class="btn" type="button" id="cancelReviewBtn" data-i18n="reviewCancel">Cancel</button></div>
+ </section>
  <div class="info-row"><span id="modeInfo">Mode: Russian → English</span><span data-i18n="privacy">Private by design · Processing stays on this device</span></div>
 </main>
+<div class="physical-actions"><button id="openPhysicalPanel" class="btn" type="button" hidden>Open physical keyboard preview</button><span id="physicalLoadStatus" role="status" aria-live="polite"></span></div>
+<details id="physicalPanel" class="card physical-panel" hidden>
+ <summary id="physicalHeading">Physical keyboard preview</summary>
+ <p id="physicalHelp">Windows key positions, separate from legacy conversion. Preview only; no history or automatic replacement.</p>
+ <div class="physical-grid">
+  <label><span id="physicalFromLabel">Source layout</span><select id="physicalFrom"></select></label>
+  <label><span id="physicalToLabel">Target layout</span><select id="physicalTo"></select></label>
+  <label><span id="physicalCapsLabel">Original Caps Lock</span><select id="physicalCaps"></select></label>
+ </div>
+ <label for="physicalInput" id="physicalInputLabel">Text to preview</label>
+ <textarea id="physicalInput" maxlength="65536" spellcheck="false" aria-describedby="physicalHelp"></textarea>
+ <div class="physical-actions"><button type="button" class="btn primary" id="physicalPreview">Preview</button><button type="button" class="btn" id="physicalClear">Clear panel</button></div>
+ <label for="physicalOutput" id="physicalOutputLabel">Preview (read only)</label>
+ <textarea id="physicalOutput" readonly spellcheck="false" aria-describedby="physicalStatus"></textarea>
+ <p id="physicalStatus" role="status" aria-live="polite" aria-atomic="true"></p>
+ <div class="physical-actions"><button type="button" class="btn" id="physicalCopy" aria-describedby="physicalStatus physicalCopyStatus" aria-disabled="true">Copy preview</button></div>
+ <p id="physicalCopyStatus" role="status" aria-live="polite" aria-atomic="true"></p>
+ <details class="physical-custom">
+  <summary id="physicalCustomHeading">Import custom layouts</summary>
+  <p id="physicalImportHelp">Paste a version 1 profile JSON (up to 64 KiB). Stored only in this panel until removed or page exit. Uses Unicode 15 glyph categories.</p>
+  <label for="physicalProfileFile" id="physicalProfileFileLabel">Choose a local JSON file</label>
+  <input type="file" id="physicalProfileFile" accept=".json,application/json" aria-describedby="physicalImportHelp">
+  <label for="physicalJson" id="physicalJsonLabel">Profile JSON</label>
+  <textarea id="physicalJson" maxlength="65536" spellcheck="false" aria-describedby="physicalImportHelp"></textarea>
+  <div class="physical-actions"><button type="button" class="btn" id="physicalImport">Validate and import</button><button type="button" class="btn" id="physicalRemove">Remove custom layouts</button></div>
+  <p id="physicalImportStatus" role="status" aria-live="polite" aria-atomic="true"></p>
+ </details>
+</details>
+
+<details id="losslessPanel" class="card lossless-file-panel" hidden>
+ <summary class="section-title" id="losslessFileTitle">Lossless Tajik files</summary>
+ <div class="lossless-panel-body">
+ <p id="losslessFileHelp">Separate UTF-8 file utility. Exact file bytes are preserved; no editor changes or saved history.</p>
+ <label for="losslessMode" id="losslessModeLabel">Operation</label>
+ <select id="losslessMode" aria-describedby="losslessFileHelp">
+  <option value="encode" id="losslessEncode">Encode UTF-8 → LF-TJ1</option>
+  <option value="decode" id="losslessDecode">Decode LF-TJ1 → UTF-8</option>
+ </select>
+ <label for="losslessFile" id="losslessFileLabel">Choose file</label>
+ <input id="losslessFile" type="file" aria-describedby="losslessFileHelp losslessLimit">
+ <p id="losslessLimit">Input limit: 2 MiB.</p>
+ <div class="lossless-actions">
+  <button id="losslessStart" class="btn primary" type="button" disabled>Convert file</button>
+  <button id="losslessClear" class="btn" type="button" disabled>Cancel / clear</button>
+  <button id="losslessDownload" class="btn" type="button" disabled>Download result</button>
+ </div>
+ <p id="losslessStatus" role="status" aria-live="polite" aria-atomic="true">Choose a file.</p>
+ </div>
+</details>
+
 <div class="bottom-grid">
- <section class="card"><h3 class="section-title" data-i18n="history">Recent conversions</h3><div id="history" class="history-list"><div class="empty" data-i18n="historyEmpty">Your recent conversions will appear here.</div></div></section>
- <section class="card"><h3 class="section-title" data-i18n="guide">Quick guide</h3><ul class="tips"><li data-i18n="tip1">Choose a direction or use AUTO detection.</li><li data-i18n="tip2">Paste/type text, then press Convert.</li><li data-i18n="tip3">Swap exchanges input and result.</li><li data-i18n="tip4">History is stored locally in this browser.</li><li data-i18n="tip5">Works offline after this file is saved.</li></ul></section>
+ <section class="card"><h3 class="section-title" data-i18n="history">Recent conversions</h3><div class="history-settings"><label for="historyMode" data-i18n="historyModeLabel">History privacy</label><select id="historyMode" aria-label="History privacy" aria-describedby="historyPrivacyNotice"><option value="off" data-i18n="historyOff">Off — no new entries</option><option value="session" data-i18n="historyTab" selected>This tab only</option><option value="persistent" data-i18n="historyDevice">Save on this device</option></select><button class="btn small" id="clearHistoryBtn" type="button" data-i18n="clearAllHistory">Clear all history</button></div><p id="historyPrivacyNotice" class="history-privacy" role="status" aria-live="polite"></p><div id="history" class="history-list"><div class="empty" data-i18n="historyEmpty">Your recent conversions will appear here.</div></div></section>
+ <section class="card"><h3 class="section-title" data-i18n="guide">Quick guide</h3><ul class="tips"><li data-i18n="tip1">Choose a direction or use AUTO detection.</li><li data-i18n="tip2">Paste/type text, then press Convert.</li><li data-i18n="tip3">Swap exchanges input and result.</li><li data-i18n="tip4">Choose whether to save new history, keep it in this tab, or turn it off.</li><li data-i18n="tip5">The web app can work offline in a supported browser after its offline cache is prepared successfully. Saving only this HTML file is not enough.</li></ul></section>
 </div>
 <footer class="site-footer"><div class="footer-brand">Layout Fixer <strong>4.3</strong></div><div data-i18n="footer">Created by Khayom · Offline keyboard layout correction</div><div class="footer-meta"><span data-i18n="versionInfo">Version 4.3 · Updated December 2026</span><span>·</span><a href="README.md" target="_blank" rel="noopener">README.md</a></div></footer>
 </div><div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="layout_fixer_detection.js" defer></script>
 <script src="app.js" defer></script>
+<script src="physical-loader.3d0af01a809b070e.js" defer></script>
+<script src="lossless-panel.879304d4153fccde.js" defer></script>
 <script>if ("serviceWorker" in navigator && location.protocol !== "file:") { window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {})); }</script>
 </body></html>

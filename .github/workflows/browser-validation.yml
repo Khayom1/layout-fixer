@@ -1,82 +1,56 @@
-name: Layout Fixer browser validation
-
+name: Layout Fixer composed browser validation
 on:
   pull_request:
     branches: [main]
     paths:
-      - ".github/workflows/browser-validation.yml"
-      - "scripts/browser_acceptance.py"
-      - "scripts/browser_upgrade_acceptance.py"
-      - "index.html"
-      - "app.js"
-      - "layout_fixer_detection.js"
-      - "sw.js"
-      - "manifest.webmanifest"
-      - "assets/**"
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/browser-validation.yml"
-      - "scripts/browser_acceptance.py"
-      - "scripts/browser_upgrade_acceptance.py"
-      - "index.html"
-      - "app.js"
-      - "layout_fixer_detection.js"
-      - "sw.js"
-      - "manifest.webmanifest"
-      - "assets/**"
-
+      - '.github/workflows/browser-validation.yml'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'index.html'
+      - 'app.js'
+      - 'layout_fixer*.js'
+      - 'sw.js'
+      - 'manifest.webmanifest'
+      - 'assets/**'
+      - 'physical-*.js'
+      - 'lossless-*.js'
 permissions:
   contents: read
-
-concurrency:
-  group: layout-fixer-browser-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   chromium:
-    if: ${{ github.event.repository.private == false && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ github.event.repository.private == false && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
-      - name: Check out candidate
-        id: checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out coherent candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Record exact candidate and installed browser
+      - name: Record exact checkout and browser versions
         run: |
           git log -1 --format='%H %P %T'
           python3 --version
           google-chrome --version
           if command -v chromedriver >/dev/null; then chromedriver --version; else "${CHROMEWEBDRIVER:?}/chromedriver" --version; fi
-      - name: Real browser and offline origin acceptance
+      - name: Local engines and exact editor
         run: |
-          if grep -q 'id="reviewControls"' index.html; then
-            python3 scripts/browser_acceptance.py --expect-review
-          else
-            python3 scripts/browser_acceptance.py
-          fi
-      - name: Isolated composition of pinned editor and engine drafts
-        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && github.event_name == 'pull_request' && github.head_ref == 'jarvis/l3-offline-navigation-fallback' }}
+          python3 -m unittest discover -s tests -v
+          node --test tests/*.cjs
+      - name: Actual browser and scoped offline upgrade
         shell: bash
         run: |
           set -euo pipefail
-          git config user.name "Browser validation fixture"
-          git config user.email "fixture@example.invalid"
-          for commit in b701566da3c5ab02d4af5d85ba405f0d5a6bb64f 273c0f6a3eebdf97fb4af1ac58c2641e30b3dbc9; do
-            git cat-file -e "$commit^{commit}" || git fetch --no-tags origin "$commit"
-            git merge --no-ff --no-edit "$commit"
-            git log -1 --format='%H %P %T'
-          done
-          printf 'Composition tree: %s\n' "$(git rev-parse HEAD^{tree})"
-          result=0
-          python3 -m unittest discover -s tests -v || result=1
-          node --test tests/*.cjs || result=1
-          python3 scripts/browser_acceptance.py --expect-review || result=1
+          python3 scripts/browser_acceptance.py --expect-review
           previous="$(mktemp -d)"
-          trap 'rm -rf "$previous"' EXIT
-          git archive 5c5ccb994f63d1a4c4d6b575c799d832e52f092b index.html app.js layout_fixer_detection.js manifest.webmanifest sw.js assets/icon.svg assets/layout-fixer-hero.svg | tar -x -C "$previous" || result=1
-          python3 scripts/browser_upgrade_acceptance.py --previous-root "$previous" || result=1
-          exit "$result"
+          rev6="$(mktemp -d)"
+          trap 'rm -rf "$previous" "$rev6"' EXIT
+          git archive 40383304a72dde5aaf80d2eb55524db3a4b905a2 index.html app.js layout_fixer_detection.js manifest.webmanifest sw.js assets/icon.svg assets/layout-fixer-hero.svg | tar -x -C "$previous"
+          cp -a "$previous/." "$rev6/"
+          git archive 273c0f6a3eebdf97fb4af1ac58c2641e30b3dbc9 index.html app.js layout_fixer_detection.js | tar -x -C "$rev6"
+          git archive 50cdc705676b6920662093bf4c1765518b94dfce sw.js | tar -x -C "$rev6"
+          test "$(git hash-object "$rev6/app.js")" = 5137a02402826012e2b19b8aca1bb544e1aa0380
+          test "$(git hash-object "$rev6/index.html")" = 33e9d04ff02375706c26a40120abe85499892ef9
+          test "$(git hash-object "$rev6/sw.js")" = b65b0dec40dd73efb53543444b1ad17d380709a2
+          python3 scripts/browser_upgrade_acceptance.py --previous-root "$previous"
+          python3 scripts/native_file_acceptance.py --previous-root "$rev6"
