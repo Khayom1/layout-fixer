@@ -1,0 +1,49 @@
+name: Layout Fixer validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: layout-fixer-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-engines:
+    # Standard runners are free for public repositories. Do not run a paid
+    # private-repository job if the repository visibility changes.
+    if: ${{ github.event.repository.private == false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PYTHON: python3
+    steps:
+      - name: Check out candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Record exact revision and runtime versions
+        run: |
+          git rev-parse HEAD
+          python3 --version
+          node --version
+          python3 -c 'import sys; assert sys.version_info >= (3, 10)'
+          node -e 'if (+process.versions.node.split(".")[0] < 18) process.exit(1)'
+      - name: Python CLI fixtures
+        run: |
+          test -f tests/test_layout_fixer.py
+          python3 -m unittest discover -s tests -v
+      - name: All Node test files (includes browser detector)
+        shell: bash
+        run: |
+          test -f tests/test_browser_detection.cjs
+          shopt -s nullglob
+          files=(tests/*.cjs)
+          test "${#files[@]}" -gt 0
+          printf 'Test file: %s\n' "${files[@]}"
+          node --test "${files[@]}"
