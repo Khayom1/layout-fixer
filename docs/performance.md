@@ -35,6 +35,38 @@ The two engines use different synthetic corpora, so their numbers are not an app
 - The current LF-TJ1 library is 2,540 bytes and not pinned until actual UI integration.
 - A 2 MiB LF-TJ1 mixed-text input produced 2,524,355 UTF-8 output bytes. The existing ordinary TXT import limit is 2 MiB. Do not claim a file export/import round trip for the new format until the editor has an explicit bounded solution for its larger encoded output and native verification.
 
+## Coordinated development candidate (25 December 2026)
+
+Exact development tree `5e0c1db3c92a9abb74cd25f1c0717fcc24c5513d`, app
+SHA-256 `4330e80472b1e5ab26a64c45644926ffaa52442c4ed2114738befb2d9f955c7f`.
+Node v24.24.0, Linux x86-64, AMD EPYC 9V74 cloud CPU; three warm-ups and
+20 timed samples with exact round-trip assertions. This is a new engine-only
+measurement, not a controlled hardware comparison or browser UI latency.
+
+| Engine | Synthetic input | Forward p50 / p95 | Reverse p50 / p95 |
+|---|---|---:|---:|
+| Legacy editor | 10,000 code points | 0.97 / 1.44 ms | 0.94 / 2.98 ms |
+| Legacy editor | 2 MiB UTF-8 | 176.49 / 223.09 ms | 106.32 / 168.56 ms |
+| LF-TJ1 library | 10,000 code points | 0.58 / 1.10 ms | 0.89 / 1.82 ms |
+| LF-TJ1 library | 2 MiB UTF-8 | 101.59 / 115.68 ms | 83.00 / 109.40 ms |
+
+Ten unique pinned files total **120,028 bytes** raw. Eleven cache responses
+(including the duplicated root/index document) total 141,162 bytes raw; service
+worker 5,226 bytes separately. Independently compressing each unique file
+locally gives 40,937 bytes with gzip level 9 or 34,374 bytes with Brotli;
+these are compression estimates, not measured network transfers. The unique
+raw shell is above the proposed 100 KiB target, reflecting the separate file
+worker and profile panel. Keep the exact validated shell intact while measuring
+and prioritizing future size reductions. The full benchmark's process RSS
+ended at 408,952,832 bytes, high-water 438,616 KiB; this is total Node process
+memory, not browser-tab or device memory.
+
+The separate lossless file panel now has a bounded encoded-file import path
+and [actual desktop Chromium](browser-validation.md) accepted a synthetic
+2 MiB round trip after origin shutdown. This resolves the earlier functional
+round-trip gap for the tested candidate; it is not a mobile performance
+measurement. Physical Galaxy A35 and other device/browser timing remains open.
+
 ## Release-budget direction
 
 These are engineering targets, not claims about deployed performance, supported phones, or superiority to other products.

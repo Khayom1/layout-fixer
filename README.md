@@ -19,6 +19,8 @@
 
 ---
 
+> **Development status:** Main is the browser 4.3 baseline. This coordinated development checkout adds the separate, opt-in file and physical-profile workflows described below. They are not yet released. Current testing evidence and limitations are listed under [Tests](#tests).
+
 ## What it does
 
 You meant to type `hello`, but your keyboard was set to Russian — and the screen shows `руддщ`.
@@ -32,8 +34,10 @@ Layout Fixer restores intended text using explicit keyboard-layout mappings, not
 | Four conversion directions | RU → EN, EN → RU, TJ → EN, EN → TJ |
 | AUTO mode | Chooses Tajik for input with a Tajik-specific letter and no Latin letters; otherwise Russian for shared Cyrillic. Latin and mixed Latin/Cyrillic are ambiguous. |
 | Tajik-specific letters | Legacy escape codes for six Tajik-specific letters; see the round-trip limits below |
-| Interface languages | English, Russian and Tajik |
-| Editing | Paste, clear, swap, import TXT, copy and download |
+| Interface languages | English, Russian and Tajik; the candidate remembers an explicit language choice |
+| Editing | Paste, clear, swap, import TXT, copy and download; candidate selection preview and undo |
+| Lossless files | Candidate: explicit LF-TJ1 encode/decode with byte-exact UTF-8 restoration |
+| Physical profiles | Candidate: US, Russian and Windows Tajik keyboard preview plus local custom JSON |
 | Local history | Development editor: off, tab-only or device storage; fresh installations use tab-only |
 | Themes | Dark and light |
 | PWA | Installable app shell with service-worker caching |
@@ -82,7 +86,7 @@ These escape sequences are Layout Fixer's legacy convention, not a complete phys
 
 ### Development-branch CLI and libraries
 
-The features below are present in the coordinated development candidate, not the current main browser build. The editor and embedded libraries have passed local fixture tests; native browser and atomic offline acceptance remain release gates.
+The features below are present in the coordinated development candidate, not the current main browser build. The exact candidate has passed isolated desktop Chromium tests for the editor, file and profile panels, and staged offline updates. Native macOS file CLI and physical-device acceptance remain unverified.
 
 ### Lossless Tajik text (LF-TJ1)
 
@@ -97,7 +101,7 @@ When the original characters must be preserved exactly, choose the separate **LF
 
 The header identifies the format. `~~` represents `Ё`, ordinary Tajik escape pairs retain their letter values, and `~!` protects a following literal character from reinterpretation. Unknown or incomplete escapes and missing headers are rejected. The codec preserves mixed Unicode text, literal keyboard characters, and decomposed spellings without normalization. It is reversible text formatting, not encryption or a physical keyboard profile.
 
-This candidate includes two CLI modes, a parity-tested JavaScript library, and a separate lossless file panel in the served browser editor. The file panel validates UTF-8 locally, preserves the original bytes, offers explicit encode/decode and download actions, and does not change the editor or its history. Local mounted fixtures with real Node workers passed; actual browser file controls are not yet certified.
+This candidate includes two CLI modes, a parity-tested JavaScript library, and a separate lossless file panel in the served browser editor. The file panel validates UTF-8 locally, preserves the original bytes, offers explicit encode/decode and download actions, and does not change the editor or its history. A real desktop Chromium fixture verified explicit native browser file selection and download, strict malformed UTF-8 rejection, cancel/focus behavior, zero-byte output, and a 2 MiB round trip. Open the served app over HTTPS or localhost; the ordinary TXT editor is distinct from this file panel.
 
 ### Physical Windows keyboard profiles
 
@@ -110,7 +114,7 @@ printf '%s' 'wso-=m' | python3 layout_profiles.py --source us --target tg --caps
 
 Select `us`, `ru` or `tg` for each layout. The original Caps Lock state defaults to `unknown`: where multiple possible key/modifier states imply different target characters, the converter preserves the original character and reports how many were ambiguous on standard error. Set `--caps off` or `--caps on` if you know the original state. For example, US `-` maps to Tajik `ғ` with Caps Lock off and `Ғ` with it on. Unrecognized characters, spaces and raw line endings are preserved. This is not translation, automatic language detection, or a guaranteed lossless codec.
 
-The bundled profile table describes 47 main printable ANSI key positions and four modifier states (base, Shift, Caps Lock, Caps Lock + Shift). It excludes numpad, extra ISO keys, AltGr, dead keys and mobile keyboard variants. References: [Microsoft Tajik keyboard (00000428)](https://learn.microsoft.com/en-us/globalization/keyboards/kbdtajik), [Unicode CLDR Tajik](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/tg.html), [Russian](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/ru.html), and [US English](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/en.html). The shared profile table and JavaScript library are tested locally for parity. The candidate offers an explicit, separate browser preview, with custom JSON import and copy, without changing existing editor text. Native browser and Windows keyboard input testing remain separate gates.
+The bundled profile table describes 47 main printable ANSI key positions and four modifier states (base, Shift, Caps Lock, Caps Lock + Shift). It excludes numpad, extra ISO keys, AltGr, dead keys and mobile keyboard variants. References: [Microsoft Tajik keyboard (00000428)](https://learn.microsoft.com/en-us/globalization/keyboards/kbdtajik), [Unicode CLDR Tajik](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/tg.html), [Russian](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/ru.html), and [US English](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/en.html). The shared profile table and JavaScript library are tested locally for parity. The candidate offers an explicit, separate browser preview, with custom JSON import and copy, without changing existing editor text. Desktop Chromium verified the separate preview and explicit import while offline. This does not certify native Windows hardware key input or physical mobile keyboards.
 
 #### Custom physical profiles
 
@@ -137,11 +141,11 @@ printf '%s' '`' | python3 layout_profiles.py --profiles my-profiles.json --sourc
 # ★
 ```
 
-Import files are limited to 64 KiB of UTF-8 JSON. Version 1 requires the exact ordered 47 key IDs and all four named state rows. Each row contains 47 Unicode letter, number, punctuation or symbol code points; combining marks, controls, whitespace and surrogate code points are rejected. Use a unique lowercase ASCII ID (letters, digits and hyphens, starting with a letter, maximum 32 characters). Repeated glyphs are allowed: where possible outputs disagree, the converter preserves the original glyph and reports ambiguity. Invalid data fails before writing converted output. Newly assigned Unicode characters may differ between runtime Unicode databases; use established characters for portable profiles.
+Import files are limited to 64 KiB of UTF-8 JSON. Version 1 requires the exact ordered 47 key IDs and all four named state rows. Each row contains 47 Unicode letter, number, punctuation or symbol code points; combining marks, controls, whitespace and surrogate code points are rejected. Use a unique lowercase ASCII ID (letters, digits and hyphens, starting with a letter, maximum 32 characters). Repeated glyphs are allowed: where possible outputs disagree, the converter preserves the original glyph and reports ambiguity. Invalid data fails before writing converted output. The profile glyph predicate is pinned to Unicode 15.0.0 in Python and JavaScript, rather than depending on the runtime Unicode version. JSON must not repeat a decoded member name, including escaped equivalents; nesting is bounded. This is profile-validation parity, not a claim about every legacy AUTO or Unicode casing operation.
 
-The JavaScript library exposes `parseCustomProfiles(jsonText)` and `createProfileConverter(bundledData, customData)` for future explicit editor integration. Imports are snapshots in memory, not executable code, keyboard hooks, uploaded data or automatic settings changes. No custom-profile browser UI or native keyboard installation is provided yet.
+The browser panel uses the same profile parser and converter as the tested JavaScript library. Open **Physical keyboard preview**, stage a local JSON file or paste JSON, then choose **Validate and import** explicitly. The current preview is separate from the main editor; copy is an explicit action, and clearing the panel removes temporary profiles. Imports are in-memory snapshots, not executable code, keyboard hooks, uploaded data, or automatic system settings changes. Native keyboard installation is not provided.
 
-For explicit lossless file conversion from the terminal, see the [proposed file CLI guide](docs/file-cli-proposed.md). Linux tests have passed; Windows and macOS have not yet been verified.
+For explicit lossless file conversion from the terminal, see the [proposed file CLI guide](docs/file-cli-proposed.md). The tested Linux runner passed all 14 native file CLI fixtures; Windows Server 2025 passed 13, with the FIFO case skipped because FIFOs were unavailable. The macOS runner was canceled before setup on both attempts, so macOS is unverified. The native filesystem matrix is not fully green.
 
 ### Conservative offline layout suggestions (experimental)
 
@@ -188,9 +192,9 @@ cd layout-fixer
 python -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open **http://127.0.0.1:8000/**.
+Open **http://127.0.0.1:8000/**. To try the development candidate before release, select its branch explicitly before starting the server: `git switch --track origin/jarvis/l3-offline-navigation-fallback` (only if not already checked out).
 
-You can also open `index.html` directly in a modern browser. Service-worker installation and offline caching require a supported secure context such as HTTPS or localhost.
+The basic editor can also be opened directly in a modern browser. The candidate lossless file panel and offline service-worker behavior require a supported served context such as HTTPS or localhost.
 
 ## Python command-line interface
 
@@ -221,8 +225,8 @@ The coordinated editor draft includes preview and apply for a selected range or
 last complete word, and immediate transaction-level undo. It does not replace
 the whole document automatically. See [selection review](docs/selection-review.md).
 The new controls need matching HTML and JavaScript and supported browser
-selection/segmentation APIs; the staged offline update remains a separate
-release gate.
+selection/segmentation APIs. The tested staged update pins the matching shell;
+actual installation and interaction on other devices and browsers remain separate checks.
 
 The development editor imports UTF-8 text using strict decoding; malformed
 files are rejected without replacing the current draft. Existing legacy
@@ -234,7 +238,7 @@ The candidate also remembers an explicitly selected English, Russian or Tajik in
 - Browser conversion runs in the browser; CLI conversion runs locally in Python.
 - The project does not upload entered text to a server or call a conversion API.
 - In the current main browser build, recent conversions are stored by default in local storage. In the coordinated development editor, fresh installations start with tab-only history; existing valid nonempty saved history retains its device-storage behavior until explicitly changed. Saved entries are not encrypted by the application.
-- Imported TXT files are read locally; files larger than 2 MiB are rejected.
+- Ordinary imported TXT files are read locally and limited to 2 MiB. The separate LF-TJ1 decoder accepts up to 6,291,463 encoded bytes and restores up to 2 MiB; neither panel uploads text.
 - Offline repeat visits require successful service-worker cache preparation in a supported browser; merely opening the page does not guarantee that the cache is ready.
 - The first visit still needs the files to be available locally or downloaded over a connection.
 
@@ -247,9 +251,17 @@ python -m unittest discover -s tests -v
 node --test tests/*.cjs
 ```
 
-The Python suite covers specific Russian/Tajik mapping examples, preservation of unmapped characters, invalid directions and CLI AUTO behavior. The Node suite (Node 18+) covers browser AUTO detection, including pure Russian/Tajik input and rejection of mixed-script or Latin-only input. The browser detection tests use Node's built-in test runner and need no third-party JavaScript packages. This development branch also tests the CLI and pure JavaScript LF-TJ1, physical profiles and conservative ranking; cross-runtime fixtures require Python on PATH.
+The Python and Node suites cover explicit mappings, conservative AUTO behavior, the LF-TJ1 codec, profile parsing, selection/undo, local history and the offline shell. Cross-runtime fixtures require Python on PATH. Use Node 22 or newer for the development validation environment.
 
-Manual browser testing is still recommended for clipboard permissions, file import, PWA installation and offline cache behavior.
+| Acceptance | Exact development candidate |
+|---|---|
+| Engine and fixtures | 57 Python and 189 Node tests passed in the isolated candidate |
+| Desktop Chromium 158 | Main editor keyboard/selection/undo, history privacy, English/Russian/Tajik 320/360 px reflow, actual 200% page zoom for the editor, and separate file/profile panel interactions |
+| Offline shell | Exact digest-pinned asset staging, invalid/missing asset rejection, previous worker retention, online/offline language reload and explicit file/profile use with the origin stopped |
+| Native file CLI | Linux 14/14; Windows Server 2025 13 passed, one FIFO case unavailable; macOS unverified (both jobs canceled before setup) |
+| Still to verify | Installed PWA and physical keyboard behavior on actual mobile hardware, screen readers, IME and OS clipboard integration, Firefox/WebKit, and wider filesystem compatibility |
+
+The browser clipboard adapter was synthetic in the native fixture; it was not an actual OS clipboard test. The desktop browser viewport is not a physical-phone test. These results establish the stated test scope only, not release or comparative superiority. See [browser acceptance](docs/browser-validation.md), [file CLI guide](docs/file-cli-proposed.md), and [performance measurements](docs/performance.md).
 
 ## Project structure
 
@@ -304,8 +316,9 @@ The interface is available in **English**, **Russian** and **Tajik**. Choose the
 
 ## Roadmap
 
-- End-to-end browser interaction tests for clipboard, import, PWA installation and offline cache behavior.
-- Complete native browser and atomic offline integration acceptance for the candidate file and physical-profile panels.
+- Validate installed PWA behavior, physical Android and other browsers, keyboard input methods, assistive technology, and OS clipboard integration.
+- Measure startup and conversion latency, memory and energy on specified reference devices.
+- Improve conservative suggestions with separate licensed development data and independent evaluation, without automatic application.
 
 Roadmap items are planned improvements, not features currently claimed as implemented.
 
