@@ -69,6 +69,8 @@ jobs:
             git log -1 --format='%H %P %T'
           done
           printf 'Composition tree: %s\n' "$(git rev-parse HEAD^{tree})"
-          python3 -m unittest discover -s tests -v
-          node --test tests/*.cjs
-          python3 scripts/browser_acceptance.py --expect-review
+          result=0
+          python3 -m unittest discover -s tests -v || result=1
+          node --test tests/*.cjs || result=1
+          python3 scripts/browser_acceptance.py --expect-review || result=1
+          exit "$result"

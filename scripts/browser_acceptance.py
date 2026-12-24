@@ -14,6 +14,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 
 
 def wait_for(check, label, seconds=20):
@@ -120,6 +121,19 @@ class Driver:
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.server.drop_connections:
+            # An explicit transport failure, not an HTTP status code.
+            self.server.dropped_paths.append(self.path)
+            self.close_connection = True
+            try:
+                self.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            self.connection.close()
+            return
+        super().do_GET()
+
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
@@ -213,8 +227,9 @@ def navigation_diagnostic(driver, url):
         print("Browser network diagnostic unavailable:",type(error).__name__,flush=True)
 
 
-def offline_checks(driver, origin, expect_review):
-    target=origin + "/app/missing/deeper"
+def offline_checks(driver, origin, expect_review, phase):
+    # Unique navigation cannot reuse a previously visited HTTP error.
+    target=origin + "/app/missing/" + phase + "-" + uuid.uuid4().hex
     driver.goto(target)
     try:
         wait_for(lambda:driver.js("return !!document.body && document.body.innerText.includes('This page is unavailable offline.')"), "rendered nested offline notice",seconds=6)
@@ -254,6 +269,8 @@ def run(root, expect_review):
             shutil.copyfile(root/name,target)
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),
             functools.partial(Handler,directory=work/"site"))
+        server.drop_connections=False
+        server.dropped_paths=[]
         origin=f"http://127.0.0.1:{server.server_port}"
         thread=threading.Thread(target=server.serve_forever,daemon=True)
         thread.start()
@@ -261,7 +278,19 @@ def run(root, expect_review):
         stopped=False
         try:
             driver=Driver(work)
+            driver.call("POST","/goog/cdp/execute",{"cmd":"Network.enable","params":{}})
+            driver.call("POST","/goog/cdp/execute",{"cmd":"Network.setCacheDisabled","params":{"cacheDisabled":True}})
             browser_checks(driver,origin,work,expect_review)
+            # A real HTTP 404 must never be recast as an offline condition.
+            missing=origin+"/app/missing/online-"+uuid.uuid4().hex
+            driver.goto(missing)
+            verify(driver.js("const n=performance.getEntriesByType('navigation')[0];return n.responseStatus===404 && !document.body.innerText.includes('This page is unavailable offline.')"),
+                   "online missing resource stays HTTP 404")
+            driver.goto(origin+"/app/index.html")
+            server.drop_connections=True
+            offline_checks(driver,origin,expect_review,"transport-drop")
+            verify(any("/app/missing/transport-drop-" in path for path in server.dropped_paths),
+                   "fixture observed and dropped the actual navigation request")
             server.shutdown();server.server_close();thread.join(timeout=5);stopped=True
             try:
                 connection=socket.create_connection(("127.0.0.1",server.server_port),timeout=1)
@@ -270,7 +299,7 @@ def run(root, expect_review):
             else:
                 connection.close()
                 raise AssertionError("Fixture origin unexpectedly still accepts connections")
-            offline_checks(driver,origin,expect_review)
+            offline_checks(driver,origin,expect_review,"stopped-origin")
         finally:
             if not stopped:
                 server.shutdown();server.server_close();thread.join(timeout=5)
