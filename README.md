@@ -143,6 +143,31 @@ Import files are limited to 64 KiB of UTF-8 JSON. Version 1 requires the exact o
 
 The JavaScript library exposes `parseCustomProfiles(jsonText)` and `createProfileConverter(bundledData, customData)` for future explicit editor integration. Imports are snapshots in memory, not executable code, keyboard hooks, uploaded data or automatic settings changes. No custom-profile browser UI or native keyboard installation is provided yet.
 
+### Conservative offline layout suggestions (experimental)
+
+The optional ranking CLI offers a suggestion only when an entire short,
+single-script passage maps to a unique dictionary-supported candidate. It
+never applies a correction automatically and does not send text to a service.
+
+```bash
+printf '%s' 'руддщ цщкдв' | python3 layout_ranker.py
+# JSON with status "suggestion" and candidate text "hello world"
+```
+
+If the Caps Lock state is known, pass `--caps off` or `--caps on`. The
+default preserves ambiguities. A partly readable draft, URL/email/code-like
+input, numbers, unsupported scripts, one-word samples and ambiguous candidates
+abstain instead of guessing. Repeated compatible physical source profiles are
+grouped; a suggestion is not proof of the original keyboard layout.
+
+The current compact, independently authored EN/RU/TG vocabulary is a conservative
+prototype, not a statistical language model. On the fixed synthetic fixture,
+20 of 36 mistyped phrases received correct suggestions and 16 abstained; all
+19 negative controls abstained. This is **not** measured real-world accuracy
+or competitor superiority. See [ranking evaluation](docs/ranking-evaluation.md).
+The pure JavaScript ranking API is parity-tested; editor integration remains
+pending.
+
 ## Run the web app
 
 ### Android — Termux

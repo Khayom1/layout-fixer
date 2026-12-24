@@ -1,0 +1,387 @@
+[
+  {
+    "id": "us-1",
+    "input": "руддщ цщкдв",
+    "target": "us",
+    "expected": "hello world",
+    "caps": "off"
+  },
+  {
+    "id": "us-2",
+    "input": "пҳҳв ӣҳктштп",
+    "target": "us",
+    "expected": "good morning",
+    "caps": "off"
+  },
+  {
+    "id": "us-3",
+    "input": "пщщв умутштп",
+    "target": "us",
+    "expected": "good evening",
+    "caps": "off"
+  },
+  {
+    "id": "us-4",
+    "input": "ерфтл нҳг",
+    "target": "us",
+    "expected": "thank you",
+    "caps": "off"
+  },
+  {
+    "id": "us-5",
+    "input": "щзут еуче",
+    "target": "us",
+    "expected": "open text",
+    "caps": "off"
+  },
+  {
+    "id": "us-6",
+    "input": "ҷфму ӣуҷҷфпу",
+    "target": "us",
+    "expected": "save message",
+    "caps": "off"
+  },
+  {
+    "id": "us-7",
+    "input": "кщфв ьгышс",
+    "target": "us",
+    "expected": "road music",
+    "caps": "off"
+  },
+  {
+    "id": "us-8",
+    "input": "сшен кфвшҳ",
+    "target": "us",
+    "expected": "city radio",
+    "caps": "off"
+  },
+  {
+    "id": "us-9",
+    "input": "куфв ищщл",
+    "target": "us",
+    "expected": "read book",
+    "caps": "off"
+  },
+  {
+    "id": "us-10",
+    "input": "дуфкт ефошл",
+    "target": "us",
+    "expected": "learn tajik",
+    "caps": "off"
+  },
+  {
+    "id": "us-11",
+    "input": "ещвфн цуферук",
+    "target": "us",
+    "expected": "today weather",
+    "caps": "off"
+  },
+  {
+    "id": "us-12",
+    "input": "қудсҳӣу акшутв",
+    "target": "us",
+    "expected": "welcome friend",
+    "caps": "off"
+  },
+  {
+    "id": "ru-1",
+    "input": "ghbdtn vbh",
+    "target": "ru",
+    "expected": "привет мир",
+    "caps": "off"
+  },
+  {
+    "id": "ru-2",
+    "input": "доброе утро",
+    "target": "ru",
+    "expected": "доброе утро",
+    "caps": "off"
+  },
+  {
+    "id": "ru-3",
+    "input": "lj,hsq dtxth",
+    "target": "ru",
+    "expected": "добрый вечер",
+    "caps": "off"
+  },
+  {
+    "id": "ru-4",
+    "input": "читатӣ книгу",
+    "target": "ru",
+    "expected": "читать книгу",
+    "caps": "off"
+  },
+  {
+    "id": "ru-5",
+    "input": "cj[hfybnm ntrcn",
+    "target": "ru",
+    "expected": "сохранить текст",
+    "caps": "off"
+  },
+  {
+    "id": "ru-6",
+    "input": "открҷтӣ сообҳение",
+    "target": "ru",
+    "expected": "открыть сообщение",
+    "caps": "off"
+  },
+  {
+    "id": "ru-7",
+    "input": "heccrbq zpsr",
+    "target": "ru",
+    "expected": "русский язык",
+    "caps": "off"
+  },
+  {
+    "id": "ru-8",
+    "input": "сегодня погода",
+    "target": "ru",
+    "expected": "сегодня погода",
+    "caps": "off"
+  },
+  {
+    "id": "ru-9",
+    "input": "t[fnm ljvjq",
+    "target": "ru",
+    "expected": "ехать домой",
+    "caps": "off"
+  },
+  {
+    "id": "ru-10",
+    "input": "школа работа",
+    "target": "ru",
+    "expected": "школа работа",
+    "caps": "off"
+  },
+  {
+    "id": "ru-11",
+    "input": "vepsrf hflbj",
+    "target": "ru",
+    "expected": "музыка радио",
+    "caps": "off"
+  },
+  {
+    "id": "ru-12",
+    "input": "книга вода",
+    "target": "ru",
+    "expected": "книга вода",
+    "caps": "off"
+  },
+  {
+    "id": "tg-1",
+    "input": "cfkjv sfojy",
+    "target": "tg",
+    "expected": "салом ҷаҳон",
+    "caps": "off"
+  },
+  {
+    "id": "tg-2",
+    "input": "субщ хуб",
+    "target": "tg",
+    "expected": "субҳ хуб",
+    "caps": "off"
+  },
+  {
+    "id": "tg-3",
+    "input": "hfovfn l=cn",
+    "target": "tg",
+    "expected": "раҳмат дӯст",
+    "caps": "off"
+  },
+  {
+    "id": "tg-4",
+    "input": "хуш омадед",
+    "target": "tg",
+    "expected": "хуш омадед",
+    "caps": "off"
+  },
+  {
+    "id": "tg-5",
+    "input": "pf,jy njsbrm",
+    "target": "tg",
+    "expected": "забон тоҷикӣ",
+    "caps": "off"
+  },
+  {
+    "id": "tg-6",
+    "input": "хондан китоб",
+    "target": "tg",
+    "expected": "хондан китоб",
+    "caps": "off"
+  },
+  {
+    "id": "tg-7",
+    "input": "h=p [e,",
+    "target": "tg",
+    "expected": "рӯз хуб",
+    "caps": "off"
+  },
+  {
+    "id": "tg-8",
+    "input": "щаво имр=з",
+    "target": "tg",
+    "expected": "ҳаво имрӯз",
+    "caps": "off"
+  },
+  {
+    "id": "tg-9",
+    "input": "vfny bckjo",
+    "target": "tg",
+    "expected": "матн ислоҳ",
+    "caps": "off"
+  },
+  {
+    "id": "tg-10",
+    "input": "радио мусиць",
+    "target": "tg",
+    "expected": "радио мусиқӣ",
+    "caps": "off"
+  },
+  {
+    "id": "tg-11",
+    "input": "[jyf vfrnf,",
+    "target": "tg",
+    "expected": "хона мактаб",
+    "caps": "off"
+  },
+  {
+    "id": "tg-12",
+    "input": "об чой",
+    "target": "tg",
+    "expected": "об чой",
+    "caps": "off"
+  },
+  {
+    "id": "negative-1",
+    "input": "hello world",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-2",
+    "input": "привет мир",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-3",
+    "input": "салом ҷаҳон",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-4",
+    "input": "hello руддщ",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-5",
+    "input": "https://example.com/hello",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-6",
+    "input": "someone@example.com",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-7",
+    "input": "git status --short",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-8",
+    "input": "invoice_123",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-9",
+    "input": "user-42",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-10",
+    "input": "foo.bar test",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-11",
+    "input": "print(\"hello\")",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-12",
+    "input": "SELECT * FROM accounts",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-13",
+    "input": "abc xyz",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-14",
+    "input": "руддщ",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-15",
+    "input": "test 😀",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-16",
+    "input": "q̄ hi",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-17",
+    "input": "foo\u0000bar",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-18",
+    "input": "foo/bar etc",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  },
+  {
+    "id": "negative-19",
+    "input": "hello world\n1234",
+    "target": null,
+    "expected": null,
+    "caps": "off"
+  }
+]
