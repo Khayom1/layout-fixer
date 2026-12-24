@@ -1,8 +1,8 @@
 """Layout Fixer command-line engine.
 
 Russian uses the standard Windows keyboard key positions.
-Tajik-specific letters use reversible ~ escape sequences because there is
-no single universally compatible physical-key mapping for those characters.
+Legacy Tajik-specific letters use ~ escape conventions (not fully reversible).
+An explicit versioned codec preserves exact text without changing legacy layout conversion.
 """
 from __future__ import annotations
 
@@ -36,6 +36,51 @@ def reverse_map(mapping: dict[str, str]) -> dict[str, str]:
 EN_TO_RU = reverse_map(RU_TO_EN)
 EN_TO_TJ = reverse_map(TJ_TO_EN)
 
+# Keep the unversioned layout modes intact. LF-TJ1 is an explicit text
+# format: ~~ denotes Ё, ~! escapes a literal key/tilde, and ~g etc. retain
+# the legacy Tajik letter codes. It never normalizes the input.
+LOSSLESS_TJ_HEADER = "LF-TJ1:"
+_LOSSLESS_TJ_TO_KEYS = {**TJ_TO_EN, "Ё": "~~"}
+_LOSSLESS_KEYS_TO_TJ = reverse_map(_LOSSLESS_TJ_TO_KEYS)
+_LOSSLESS_SINGLE_KEYS = frozenset(
+    key for key in _LOSSLESS_KEYS_TO_TJ if len(key) == 1
+)
+
+
+def encode_lossless_tajik(text: str) -> str:
+    result = [LOSSLESS_TJ_HEADER]
+    for char in text:
+        if char in _LOSSLESS_TJ_TO_KEYS:
+            result.append(_LOSSLESS_TJ_TO_KEYS[char])
+        elif char == "~" or char in _LOSSLESS_SINGLE_KEYS:
+            result.append("~!" + char)
+        else:
+            result.append(char)
+    return "".join(result)
+
+
+def decode_lossless_tajik(text: str) -> str:
+    if not text.startswith(LOSSLESS_TJ_HEADER):
+        raise ValueError("Expected an explicit LF-TJ1: prefix.")
+    result = []
+    chars = iter(text[len(LOSSLESS_TJ_HEADER):])
+    for char in chars:
+        if char != "~":
+            result.append(_LOSSLESS_KEYS_TO_TJ.get(char, char))
+            continue
+        suffix = next(chars, None)
+        if suffix == "!":
+            literal = next(chars, None)
+            if literal is None:
+                raise ValueError("Incomplete LF-TJ1 literal escape.")
+            result.append(literal)
+        elif suffix is None or "~" + suffix not in _LOSSLESS_KEYS_TO_TJ:
+            raise ValueError("Invalid LF-TJ1 escape.")
+        else:
+            result.append(_LOSSLESS_KEYS_TO_TJ["~" + suffix])
+    return "".join(result)
+
+
 DIRECTIONS = {
     "1": ("RU → EN", RU_TO_EN),
     "2": ("EN → RU", EN_TO_RU),
@@ -54,12 +99,17 @@ _CYRILLIC_PAIR_PATTERN = re.compile(
 )
 
 def convert(text: str, direction: str) -> str:
-    """Convert text using direction 1–4 or its descriptive key."""
-    key = {"ru_en": "1", "en_ru": "2", "tj_en": "3", "en_tj": "4"}.get(direction, direction)
+    """Convert text using a legacy layout direction or an explicit LF-TJ1 mode."""
+    key = {"ru_en": "1", "en_ru": "2", "tj_en": "3", "en_tj": "4",
+           "tj_lossless_encode": "5", "tj_lossless_decode": "6"}.get(direction, direction)
+    if key == "5":
+        return encode_lossless_tajik(text)
+    if key == "6":
+        return decode_lossless_tajik(text)
     if key not in DIRECTIONS:
-        raise ValueError("Direction must be one of: 1, 2, 3, 4, ru_en, en_ru, tj_en, en_tj")
+        raise ValueError("Direction must be 1–6 or a supported descriptive direction")
     mapping = DIRECTIONS[key][1]
-    # Longest tokens first makes the Tajik ~ escape sequences reversible.
+    # Preserve the documented legacy Tajik longest-token precedence.
     if key == "4":
         tokens = sorted(mapping, key=len, reverse=True)
         pattern = re.compile("|".join(re.escape(token) for token in tokens))
@@ -94,11 +144,13 @@ def main() -> None:
     print("2. English → Russian")
     print("3. Tajik → English")
     print("4. English → Tajik")
+    print("5. Encode Tajik text (lossless LF-TJ1)")
+    print("6. Decode LF-TJ1 text (lossless)")
     print("A. AUTO (Russian/Tajik Cyrillic)")
     print("0. Exit\n")
     try:
         while True:
-            choice = input("Choose (1 / 2 / 3 / 4 / A / 0): ").strip().lower()
+            choice = input("Choose (1 / 2 / 3 / 4 / 5 / 6 / A / 0): ").strip().lower()
             if choice == "0":
                 print("Goodbye!")
                 return
@@ -109,12 +161,17 @@ def main() -> None:
                 if choice is None:
                     print("AUTO cannot infer the target for Latin or mixed text. Choose 2 or 4.\n")
                     continue
-            if choice not in DIRECTIONS:
-                print("Invalid option. Choose 1, 2, 3, 4, A, or 0.\n")
+            if choice not in DIRECTIONS and choice not in {"5", "6"}:
+                print("Invalid option. Choose 1–6, A, or 0.\n")
                 continue
             text = auto_text if auto_text is not None else input("\nEnter text: ")
+            try:
+                output = convert(text, choice)
+            except ValueError as error:
+                print(f"Cannot convert: {error}\n")
+                continue
             print("\n--- Result ---")
-            print(convert(text, choice))
+            print(output)
             print("-" * 40 + "\n")
     except EOFError:
         print("\nInput closed. Goodbye!")
