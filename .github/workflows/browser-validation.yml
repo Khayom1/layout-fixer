@@ -1,0 +1,71 @@
+name: Layout Fixer browser validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/browser-validation.yml"
+      - "scripts/browser_acceptance.py"
+      - "index.html"
+      - "app.js"
+      - "layout_fixer_detection.js"
+      - "sw.js"
+      - "manifest.webmanifest"
+      - "assets/**"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/browser-validation.yml"
+      - "scripts/browser_acceptance.py"
+      - "index.html"
+      - "app.js"
+      - "layout_fixer_detection.js"
+      - "sw.js"
+      - "manifest.webmanifest"
+      - "assets/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: layout-fixer-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chromium:
+    if: ${{ github.event.repository.private == false && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Check out candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Record exact candidate and installed browser
+        run: |
+          git log -1 --format='%H %P %T'
+          python3 --version
+          google-chrome --version
+          if command -v chromedriver >/dev/null; then chromedriver --version; else "${CHROMEWEBDRIVER:?}/chromedriver" --version; fi
+      - name: Real browser and offline origin acceptance
+        run: |
+          if grep -q 'id="reviewControls"' index.html; then
+            python3 scripts/browser_acceptance.py --expect-review
+          else
+            python3 scripts/browser_acceptance.py
+          fi
+      - name: Isolated composition of pinned editor and engine drafts
+        if: ${{ github.event_name == 'pull_request' && github.head_ref == 'jarvis/l3-offline-navigation-fallback' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "Browser validation fixture"
+          git config user.email "fixture@example.invalid"
+          for commit in cc532f096c6093cf2aef5c6134d0c6f3f4ed3aef 981eb6b081909d4e1dbb791ca083e1d114446438; do
+            git cat-file -e "$commit^{commit}" || git fetch --no-tags origin "$commit"
+            git merge --no-ff --no-edit "$commit"
+            git log -1 --format='%H %P %T'
+          done
+          printf 'Composition tree: %s\n' "$(git rev-parse HEAD^{tree})"
+          python3 scripts/browser_acceptance.py --expect-review
