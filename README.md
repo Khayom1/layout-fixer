@@ -33,6 +33,7 @@ Layout Fixer restores intended text through keyboard-position mappings, not tran
 | AUTO mode | Detects pure Russian/Tajik Cyrillic; rejects mixed-script and Latin input as ambiguous |
 | Tajik-specific letters | Legacy escape codes for ғ, ӣ, қ, ӯ, ҳ and ҷ |
 | Lossless Tajik text | Opt-in versioned LF-TJ1 CLI format; exact Unicode round trip |
+| Windows physical profiles | Separate CLI for US, Russian and Tajik key positions; all six cross-layout directions |
 | Interface languages | English, Russian and Tajik |
 | Editing | Paste, clear, swap, import TXT, copy and download |
 | Local history | Up to 20 recent conversions in browser storage |
@@ -99,6 +100,19 @@ When the original characters must be preserved exactly, choose the separate **LF
 The header identifies the format. `~~` represents `Ё`, ordinary Tajik escape pairs retain their letter values, and `~!` protects a following literal character from reinterpretation. Unknown or incomplete escapes and missing headers are rejected. The codec preserves mixed Unicode text, literal keyboard characters, and decomposed spellings without normalization. It is reversible text formatting, not encryption or a physical keyboard profile.
 
 The CLI provides the new modes. The pure JavaScript implementation is parity-tested but is not wired to the browser editor yet. It will be available there only after explicit UI and offline integration pass their checks.
+
+### Physical Windows keyboard profiles
+
+For text actually typed with a Windows Tajik keyboard (KLID `00000428`), use the **physical profile** rather than a legacy escape convention. For example, the US key positions of `қҷҳғӯӣ` are `wso-=m`. All six cross-layout directions are available through a separate UTF-8 command-line tool:
+
+```bash
+printf '%s' 'wso-=m' | python3 layout_profiles.py --source us --target tg --caps off
+# қҷҳғӯӣ
+```
+
+Select `us`, `ru` or `tg` for each layout. The original Caps Lock state defaults to `unknown`: where multiple possible key/modifier states imply different target characters, the converter preserves the original character and reports how many were ambiguous on standard error. Set `--caps off` or `--caps on` if you know the original state. For example, US `-` maps to Tajik `ғ` with Caps Lock off and `Ғ` with it on. Unrecognized characters, spaces and raw line endings are preserved. This is not translation, automatic language detection, or a guaranteed lossless codec.
+
+The bundled profile table describes 47 main printable ANSI key positions and four modifier states (base, Shift, Caps Lock, Caps Lock + Shift). It excludes numpad, extra ISO keys, AltGr, dead keys and mobile keyboard variants. References: [Microsoft Tajik keyboard (00000428)](https://learn.microsoft.com/en-us/globalization/keyboards/kbdtajik), [Unicode CLDR Tajik](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/tg.html), [Russian](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/ru.html), and [US English](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/en.html). The shared profile table and JavaScript library are tested locally for parity; browser controls and native Windows input testing remain planned.
 
 ## Run the web app
 
@@ -171,7 +185,7 @@ The Python suite covers Russian/Tajik round trips, preservation of unmapped char
 
 Manual browser testing is still recommended for clipboard permissions, file import, PWA installation and offline cache behavior.
 
-The LF-TJ1 tests additionally check documented legacy collisions, exact Unicode recovery, malformed inputs and every supported single letter and ordered pair against the actual Python and editor maps. The cross-runtime Node test requires Python on PATH (or set the PYTHON environment variable).
+The LF-TJ1 tests additionally check documented legacy collisions, exact Unicode recovery, malformed inputs and every supported single letter and ordered pair against the actual Python and editor maps. The cross-runtime Node test requires Python on PATH (or set the PYTHON environment variable). The physical-profile suite also checks every supported key state across all profile pairs, conservative ambiguity handling, UTF-8 CLI behavior and Python/JavaScript parity.
 
 ## Project structure
 
@@ -181,6 +195,9 @@ layout-fixer/
 ├── app.js                           # Browser conversion UI
 ├── layout_fixer_detection.js        # Pure, testable browser AUTO detection
 ├── layout_fixer_lossless.js         # LF-TJ1 codec library (UI integration pending)
+├── keyboard_profiles.json           # Shared physical Windows key-position data
+├── layout_profiles.py               # Physical-profile CLI
+├── layout_fixer_profiles.js         # Physical profile library (UI integration pending)
 ├── layout_fixer.py                  # Python CLI conversion engine
 ├── manifest.webmanifest             # PWA metadata
 ├── sw.js                            # Offline app-shell cache
@@ -229,7 +246,7 @@ The interface is available in **English**, **Russian** and **Tajik**. Choose the
 
 - End-to-end browser interaction tests for clipboard, import, PWA installation and offline cache behavior.
 - Integrate the explicit LF-TJ1 codec into the browser editor and verify offline updates.
-- Configurable keyboard profiles, including a verified physical Tajik layout.
+- Integrate physical profiles into the editor, validate against actual native input, and add validated custom profiles.
 
 Roadmap items are planned improvements, not features currently claimed as implemented.
 
