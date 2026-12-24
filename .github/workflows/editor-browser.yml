@@ -1,0 +1,36 @@
+name: Editor browser acceptance
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/editor-browser.yml"
+      - "scripts/chromium_fixture.py"
+      - "scripts/editor_browser_acceptance.py"
+      - "index.html"
+      - "app.js"
+      - "layout_fixer_detection.js"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: layout-editor-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  editor:
+    if: ${{ github.event.repository.private == false && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Record exact editor and browser
+        run: |
+          git log -1 --format='%H %P %T'
+          python3 --version
+          google-chrome --version
+      - name: Real editor interaction without PWA cache
+        run: python3 scripts/editor_browser_acceptance.py
