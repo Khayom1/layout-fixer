@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Small stdlib ChromeDriver client for isolated browser fixtures."""
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -28,7 +29,7 @@ def verify(condition, label):
 
 
 class Driver:
-    def __init__(self, work):
+    def __init__(self, work, page_zoom=1.0):
         self.work = work
         driver = shutil.which("chromedriver")
         if not driver and os.getenv("CHROMEWEBDRIVER"):
@@ -55,14 +56,20 @@ class Driver:
                 except (OSError, urllib.error.URLError):
                     return False
             wait_for(ready, "ChromeDriver startup")
+            prefs = {"download.default_directory": str(work / "downloads"),
+                     "download.prompt_for_download": False}
+            if page_zoom != 1.0:
+                # Chromium stores a logarithmic zoom level per storage partition.
+                # The default profile partition has an empty relative path, key "x".
+                # This is browser page zoom, not CSS zoom or pinch scale.
+                prefs["partition.default_zoom_level"] = {"x": math.log(page_zoom) / math.log(1.2)}
             payload = self.request("POST", "/session", {"capabilities": {"alwaysMatch": {
                 "browserName": "chrome", "unhandledPromptBehavior": "ignore", "goog:chromeOptions": {"binary": chrome,
                 "args": ["--headless=new", "--window-size=1280,800", "--no-first-run",
                          "--disable-background-networking", "--disable-sync",
                          "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1",
                          f"--user-data-dir={work / 'profile'}"],
-                "prefs": {"download.default_directory": str(work / "downloads"),
-                          "download.prompt_for_download": False}},
+                "prefs": prefs},
                 "timeouts": {"implicit": 0, "pageLoad": 30000, "script": 30000}
             }}})
             self.session = payload["sessionId"]

@@ -144,6 +144,38 @@ def check_viewports(driver):
                    f"{lang} {width}px primary action reachable after input and before history")
 
 
+def zoom_metrics(driver):
+    return driver.js("""return {width:innerWidth,height:innerHeight,dpr:devicePixelRatio,
+        pinch:visualViewport.scale,scroll:document.documentElement.scrollWidth}""")
+
+
+def check_page_zoom(driver, baseline):
+    actual=zoom_metrics(driver)
+    verify(abs(actual["dpr"]/baseline["dpr"]-2)<0.05
+           and abs(actual["width"]/baseline["width"]-0.5)<0.03
+           and abs(actual["pinch"]-1)<0.01,
+           f"actual browser page zoom 200% (not pinch/CSS emulation): {baseline} -> {actual}")
+    for lang in ("en","ru","tg"):
+        choose(driver,"uiLang",lang)
+        metrics=zoom_metrics(driver)
+        verify(metrics["scroll"]<=metrics["width"],
+               f"{lang} 200% page zoom has no horizontal overflow: {metrics}")
+        for selector in ("label[for='source']","#source","label[for='result']","#result",
+                         "#convertBtn","#swapBtn","#pasteBtn","#importBtn","#downloadBtn",
+                         "#clearBtn","#previewSelectionBtn","#historyMode","#clearHistoryBtn"):
+            rect=driver.js("""const e=document.querySelector(arguments[0]);e.scrollIntoView({block:'center',inline:'nearest'});
+              const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,
+                width:r.width,height:r.height,viewport:innerWidth,vheight:innerHeight}""",selector)
+            verify(rect["width"]>0 and rect["height"]>0 and rect["left"]>=-1 and rect["right"]<=rect["viewport"]+1
+                   and rect["top"]>=-1 and rect["bottom"]<=rect["vheight"]+1,
+                   f"{lang} 200% control is reachable: {selector}: {rect}")
+        driver.click("#ruEn")
+        input_text(driver,"руддщ")
+        driver.click("#convertBtn")
+        verify(value(driver,"result")=="hello",f"{lang} actual conversion works at 200% zoom")
+    verify(storage(driver,HISTORY) is None,"zoomed conversion retains default tab-only privacy")
+
+
 def run(root):
     with tempfile.TemporaryDirectory(prefix="layout-editor-") as temporary:
         work=Path(temporary);site=work/"site";site.mkdir();(work/"downloads").mkdir()
@@ -159,10 +191,17 @@ def run(root):
             origin=f"http://127.0.0.1:{server.server_port}"
             driver.goto(origin+"/index.html")
             wait_for(lambda:driver.js("return !document.querySelector('#reviewControls').hidden"),"editor scripts")
+            baseline=zoom_metrics(driver)
             check_keyboard(driver)
             check_review(driver)
             check_file_and_privacy(driver,origin)
             check_viewports(driver)
+            driver.close();driver=None
+            zoom_work=work/"zoom-profile";zoom_work.mkdir();(zoom_work/"downloads").mkdir()
+            driver=Driver(zoom_work,page_zoom=2.0)
+            driver.goto(origin+"/index.html")
+            wait_for(lambda:driver.js("return !document.querySelector('#reviewControls').hidden"),"zoomed editor scripts")
+            check_page_zoom(driver,baseline)
         finally:
             if driver:driver.close()
             server.shutdown();server.server_close();thread.join(timeout=5)
