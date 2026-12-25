@@ -1,0 +1,9 @@
+{
+  "nonempty": [
+    {"mode":"ruEn","cli":"1","auto":"1","in":"  руддщ\u00a0цщкдв\u00a0 ","out":"  hello\u00a0world\u00a0 "},
+    {"mode":"enRu","cli":"2","auto":null,"in":"\u00a0 hello world  \u00a0","out":"\u00a0 руддщ цщкдв  \u00a0"},
+    {"mode":"tgEn","cli":"3","auto":"3","in":" \u00a0кӯл  ҷаҳон\u00a0","out":" \u00a0r~uk  ~jf~hjy\u00a0"},
+    {"mode":"enTg","cli":"4","auto":null,"in":"\u00a0 r~uk\u00a0~jjy ","out":"\u00a0 кӯл\u00a0ҷон "}
+  ],
+  "blank": ["", "  ", "\u00a0\u00a0", " \u00a0 "]
+}

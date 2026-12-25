@@ -1,0 +1,45 @@
+name: Layout Fixer file CLI native validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'layout_file.py'
+      - 'layout_fixer.py'
+      - 'tests/test_lossless_file_cli.py'
+      - 'tests/test_batch_cli.py'
+      - '.github/workflows/file-cli-native.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'layout_file.py'
+      - 'layout_fixer.py'
+      - 'tests/test_lossless_file_cli.py'
+      - 'tests/test_batch_cli.py'
+      - '.github/workflows/file-cli-native.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  native-filesystem:
+    if: ${{ github.event.repository.private == false && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: Check out candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Record revision, platform and Python
+        run: |
+          git rev-parse HEAD
+          python -c "import platform, sys; print(platform.platform(), sys.version); assert sys.version_info >= (3,10)"
+      - name: Verify native file CLI and byte-preservation contract
+        run: python -m unittest discover -s tests -p test_lossless_file_cli.py -v
+      - name: Verify redirected legacy batch CLI on the actual platform
+        run: python -m unittest discover -s tests -p test_batch_cli.py -v

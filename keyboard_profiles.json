@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "keys": [
+    "Backquote",
+    "Digit1",
+    "Digit2",
+    "Digit3",
+    "Digit4",
+    "Digit5",
+    "Digit6",
+    "Digit7",
+    "Digit8",
+    "Digit9",
+    "Digit0",
+    "Minus",
+    "Equal",
+    "KeyQ",
+    "KeyW",
+    "KeyE",
+    "KeyR",
+    "KeyT",
+    "KeyY",
+    "KeyU",
+    "KeyI",
+    "KeyO",
+    "KeyP",
+    "BracketLeft",
+    "BracketRight",
+    "KeyA",
+    "KeyS",
+    "KeyD",
+    "KeyF",
+    "KeyG",
+    "KeyH",
+    "KeyJ",
+    "KeyK",
+    "KeyL",
+    "Semicolon",
+    "Quote",
+    "Backslash",
+    "KeyZ",
+    "KeyX",
+    "KeyC",
+    "KeyV",
+    "KeyB",
+    "KeyN",
+    "KeyM",
+    "Comma",
+    "Period",
+    "Slash"
+  ],
+  "profiles": {
+    "us": {
+      "klid": "00000409",
+      "states": {
+        "base": "`1234567890-=qwertyuiop[]asdfghjkl;'\\zxcvbnm,./",
+        "shift": "~!@#$%^&*()_+QWERTYUIOP{}ASDFGHJKL:\"|ZXCVBNM<>?",
+        "caps": "`1234567890-=QWERTYUIOP[]ASDFGHJKL;'\\ZXCVBNM,./",
+        "capsShift": "~!@#$%^&*()_+qwertyuiop{}asdfghjkl:\"|zxcvbnm<>?"
+      }
+    },
+    "ru": {
+      "klid": "00000419",
+      "states": {
+        "base": "ё1234567890-=йцукенгшщзхъфывапролджэ\\ячсмитьбю.",
+        "shift": "Ё!\"№;%:?*()_+ЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭ/ЯЧСМИТЬБЮ,",
+        "caps": "Ё1234567890-=ЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭ\\ЯЧСМИТЬБЮ.",
+        "capsShift": "ё!\"№;%:?*()_+йцукенгшщзхъфывапролджэ/ячсмитьбю,"
+      }
+    },
+    "tg": {
+      "klid": "00000428",
+      "states": {
+        "base": "ё1234567890ғӯйқукенгшҳзхъфҷвапролджэ\\ячсмитӣбю.",
+        "shift": "Ё!\"№;%:?*()ҒӮЙҚУКЕНГШҲЗХЪФҶВАПРОЛДЖЭ/ЯЧСМИТӢБЮ,",
+        "caps": "Ё1234567890ҒӮЙҚУКЕНГШҲЗХЪФҶВАПРОЛДЖЭ/ЯЧСМИТӢБЮ.",
+        "capsShift": "ё!\"№;%:?*()ғӯйқукенгшҳзхъфҷвапролджэ\\ячсмитӣбю,"
+      }
+    }
+  }
+}

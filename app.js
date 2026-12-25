@@ -8,32 +8,333 @@
  const reverse=m=>Object.fromEntries(Object.entries(m).map(([a,b])=>[b,a]));
  const enRu=reverse(ruMap), enTj=reverse(tjMap);
  const words={
- en:{subtitle:"Keyboard layout correction · Offline",hero:"Fix your text. Instantly.",tagline:"Recover text typed with the wrong keyboard layout.",auto:"AUTO",detectReady:"Automatic detection ready",input:"INPUT",result:"RESULT",shortcut:"Ctrl / ⌘ + Enter to convert",convert:"↗ Convert text",swap:"⇄ Swap",paste:"Paste",copy:"Copy",import:"Import .txt",download:"Download",clear:"Clear",privacy:"Private by design · Processing stays on this device",history:"Recent conversions",historyEmpty:"Your recent conversions will appear here.",guide:"Quick guide",tip1:"Choose a direction or use AUTO for Cyrillic text.",tip2:"AUTO detects Russian or Tajik Cyrillic. Latin input needs a target choice.",tip3:"Swap reverses the last conversion.",tip4:"History is stored locally in this browser.",tip5:"Works offline after the page is loaded.",footer:"Created by Khayom · Offline keyboard layout correction",ready:"Ready",converted:"Converted",notConverted:"Not converted",characters:"characters",mode:"Mode",ruen:"Russian → English",enru:"English → Russian",tjen:"Tajik → English",entj:"English → Tajik",autoMode:"Automatic detection",enter:"Enter some text first",nothing:"Nothing to swap",copied:"Result copied",pasteFail:"Use your device's Paste command",pasted:"Text pasted",imported:"File imported",noResult:"No result to download",help:"Shortcut: Ctrl / ⌘ + Enter = Convert",removed:"History item removed",load:"Conversion loaded",detectedRu:"Russian Cyrillic detected",detectedTj:"Tajik Cyrillic detected",detectedEn:"Latin text: choose EN → RU or EN → TJ",ambiguous:"Mixed or unsupported script — choose a direction",ruSelected:"Russian layout selected",tjSelected:"Tajik layout selected",enSelected:"English layout selected",tooLarge:"Text file is too large (maximum 2 MB)"},
- ru:{subtitle:"Исправление раскладки клавиатуры · Офлайн",hero:"Исправьте текст мгновенно.",tagline:"Восстановление текста, набранного в неверной раскладке.",auto:"АВТО",detectReady:"Автоопределение готово",input:"ВВОД",result:"РЕЗУЛЬТАТ",shortcut:"Ctrl / ⌘ + Enter — преобразовать",convert:"↗ Исправить текст",swap:"⇄ Обменять",paste:"Вставить",copy:"Копировать",import:"Импорт .txt",download:"Скачать",clear:"Очистить",privacy:"Конфиденциально · Обработка только на этом устройстве",history:"Последние преобразования",historyEmpty:"Здесь появятся последние преобразования.",guide:"Краткая инструкция",tip1:"Выберите направление или используйте АВТО для кириллицы.",tip2:"АВТО определяет русский или таджикский текст. Для латиницы выберите цель.",tip3:"Обмен меняет направление последнего преобразования.",tip4:"История хранится локально в браузере.",tip5:"Работает офлайн после загрузки страницы.",footer:"Автор: Khayom · Исправление раскладки офлайн",ready:"Готово",converted:"Преобразовано",notConverted:"Не преобразовано",characters:"символов",mode:"Режим",ruen:"Русский → Английский",enru:"Английский → Русский",tjen:"Таджикский → Английский",entj:"Английский → Таджикский",autoMode:"Автоопределение",enter:"Сначала введите текст",nothing:"Нет текста для обмена",copied:"Результат скопирован",pasteFail:"Используйте команду «Вставить» устройства",pasted:"Текст вставлен",imported:"Файл импортирован",noResult:"Нет результата для скачивания",help:"Ctrl / ⌘ + Enter = исправить",removed:"Запись удалена",load:"Преобразование загружено",detectedRu:"Обнаружена русская кириллица",detectedTj:"Обнаружена таджикская кириллица",detectedEn:"Латиница: выберите EN → RU или EN → TJ",ambiguous:"Смешанный текст — выберите направление",ruSelected:"Выбрана русская раскладка",tjSelected:"Выбрана таджикская раскладка",enSelected:"Выбрана английская раскладка",tooLarge:"Файл слишком большой (максимум 2 МБ)"},
- tg:{subtitle:"Ислоҳи раскладкаи клавиатура · Бе интернет",hero:"Матнатонро фавран ислоҳ кунед.",tagline:"Барқарор кардани матне, ки бо раскладкаи нодуруст чоп шудааст.",auto:"ХУДКОР",detectReady:"Муайянкунии худкор омода аст",input:"МАТНИ ВОРИДОТӢ",result:"НАТИҶА",shortcut:"Ctrl / ⌘ + Enter барои табдил",convert:"↗ Ислоҳи матн",swap:"⇄ Иваз кардан",paste:"Гузоштан",copy:"Нусхабардорӣ",import:"Воридоти .txt",download:"Боргирӣ",clear:"Пок кардан",privacy:"Махфӣ · Коркард танҳо дар ҳамин дастгоҳ",history:"Табдилҳои охирин",historyEmpty:"Табдилҳои охирин дар ин ҷо пайдо мешаванд.",guide:"Дастури кӯтоҳ",tip1:"Самти табдилро интихоб кунед ё барои матни кириллӣ ХУДКОР-ро истифода баред.",tip2:"ХУДКОР русӣ ё тоҷикиро мешиносад. Барои лотинӣ самти мақсадро интихоб кунед.",tip3:"Ивазкунӣ самти табдили охиринро баръакс мекунад.",tip4:"Таърих дар браузери ҳамин дастгоҳ нигоҳ дошта мешавад.",tip5:"Пас аз бор шудани саҳифа бе интернет кор мекунад.",footer:"Муаллиф: Khayom · Ислоҳи раскладка бе интернет",ready:"Омода",converted:"Табдил ёфт",notConverted:"Табдил нашудааст",characters:"аломат",mode:"Реҷа",ruen:"Русӣ → Англисӣ",enru:"Англисӣ → Русӣ",tjen:"Тоҷикӣ → Англисӣ",entj:"Англисӣ → Тоҷикӣ",autoMode:"Муайянкунии худкор",enter:"Аввал матн ворид кунед",nothing:"Барои иваз кардан натиҷа нест",copied:"Натиҷа нусхабардорӣ шуд",pasteFail:"Фармони «Гузоштан»-и дастгоҳро истифода баред",pasted:"Матн гузошта шуд",imported:"Файл ворид карда шуд",noResult:"Барои боргирӣ натиҷа нест",help:"Ctrl / ⌘ + Enter = ислоҳи матн",removed:"Сабт ҳазф шуд",load:"Табдил бор карда шуд",detectedRu:"Матни русӣ муайян шуд",detectedTj:"Матни тоҷикӣ муайян шуд",detectedEn:"Матни лотинӣ: EN → RU ё EN → TJ-ро интихоб кунед",ambiguous:"Матни омехта — самтро интихоб кунед",ruSelected:"Раскладкаи русӣ интихоб шуд",tjSelected:"Раскладкаи тоҷикӣ интихоб шуд",enSelected:"Раскладкаи англисӣ интихоб шуд",tooLarge:"Файл калон аст (ҳадди аксар 2 МБ)"}};
+ en:{ordinaryTxtHelp:"Ordinary TXT import removes a leading UTF-8 BOM; CRLF and CR line endings become LF. To restore exact UTF-8 bytes, use Lossless Tajik files (LF-TJ1).",reviewSelection:"Preview selection",reviewLastWord:"Preview last word",reviewUndo:"Undo correction",reviewTitle:"Review correction",reviewBefore:"Before",reviewAfter:"After",reviewApply:"Apply correction",reviewCancel:"Cancel",reviewEmpty:"Select text or place the caret after a complete word.",reviewBoundary:"Choose complete characters, without splitting a combined character.",reviewTooLarge:"Select a shorter passage (up to 16,384 UTF-16 units).",reviewDocumentTooLarge:"Selection preview supports documents up to 2,097,152 UTF-16 units.",reviewNoChange:"This selection would not change.",reviewStale:"The editor changed. Start a new preview.",reviewApplied:"Correction applied. You can undo this edit.",reviewUndone:"Correction undone.",reviewComposition:"Finish typing before converting.",reviewUnsupported:"Selection correction is not supported in this browser.",historyModeLabel:"History privacy",historyOff:"Off — no new entries",historyTab:"This tab only",historyDevice:"Save on this device",historyOffNote:"New conversions are not recorded. Existing history is hidden, not deleted.",historyTabNote:"New entries last until this tab closes. Existing saved entries remain on this device.",historyDeviceNote:"New entries are saved in this browser. Entries created in tab-only mode stay in memory.",historyModeFailed:"Privacy choice could not be saved for the next visit. This tab will not save new history.",historyModeChanged:"History privacy changed in another tab. Reload to use the new setting.",clearAllHistory:"Clear all history",clearAllConfirm:"Delete all saved and tab history on this browser? Your current input and result will remain.",historyCleared:"History cleared.",historyClearFailed:"Could not clear saved history. No deletion was confirmed.",englishLayout:"English",russianLayout:"Russian",tajikLayout:"Tajik",autoLayout:"Auto",detectedLayout:"Detected",historyChanged:"History changed in another tab. Copy any text you need, then reload this tab.",interfaceLanguage:"Interface language",toggleTheme:"Toggle theme",helpLabel:"Help",clearInputLabel:"Clear input",directionLabel:"Conversion direction",copyFailed:"Could not copy automatically. Copy the result manually.",subtitle:"Keyboard layout correction · Offline",hero:"Fix your text. Instantly.",tagline:"Recover text typed with the wrong keyboard layout.",auto:"AUTO",detectReady:"Automatic detection ready",input:"INPUT",result:"RESULT",shortcut:"Ctrl / ⌘ + Enter to convert",convert:"↗ Convert text",swap:"⇄ Swap",paste:"Paste",copy:"Copy",import:"Import .txt",download:"Download",clear:"Clear",privacy:"Private by design · Processing stays on this device",history:"Recent conversions",historyEmpty:"Your recent conversions will appear here.",guide:"Quick guide",tip1:"Choose a direction or use AUTO for Cyrillic text.",tip2:"AUTO uses the Tajik layout when Tajik-specific letters are present. For shared Cyrillic letters it uses the Russian layout. For Latin text, choose the target layout.",tip3:"Swap reverses the last conversion.",tip4:"Choose whether to save new history, keep it in this tab, or turn it off.",tip5:"The web app can work offline in a supported browser after its offline cache is prepared successfully. Saving only this HTML file is not enough.",footer:"Created by Khayom · Offline keyboard layout correction",ready:"Ready",converted:"Converted",notConverted:"Not converted",codePoints:"Unicode code points",mode:"Mode",ruen:"Russian → English",enru:"English → Russian",tjen:"Tajik → English",entj:"English → Tajik",autoMode:"Automatic detection",enter:"Enter some text first",nothing:"Nothing to swap",copied:"Result copied",pasteFail:"Use your device's Paste command",pasted:"Text pasted",imported:"File imported",importFailed:"Could not read the file. Choose it again.",invalidUtf8:"This file is not valid UTF-8. Save it as UTF-8 and try again.",noResult:"No result to download",help:"Shortcut: Ctrl / ⌘ + Enter = Convert",removed:"History item removed",deleteHistory:"Delete history item",historyRemoveFailed:"Could not delete the saved item. It is still in your history.",historySessionOnly:"Some history is only available in this tab until it closes.",historyUnavailable:"Saved history is unavailable. New entries stay in this tab only.",historySessionRemoved:"Item removed from this tab.",load:"Conversion loaded",autoUsesRu:"Using Russian keyboard layout (RU → EN)",autoUsesTj:"Using Tajik keyboard layout (TJ → EN)",detectedEn:"Latin text: choose EN → RU or EN → TJ",mixedInput:"Mixed Latin and Cyrillic letters: choose a direction.",unsupportedInput:"AUTO found no supported letters. Enter text with Russian, Tajik, or English letters.",ruSelected:"Enter Russian text to convert.",tjSelected:"Enter Tajik text to convert.",enSelected:"Enter English text to convert.",tooLarge:"Text file is too large (maximum 2 MB)"},
+ ru:{ordinaryTxtHelp:"При обычном импорте TXT начальный BOM UTF-8 удаляется, а окончания строк CRLF и CR становятся LF. Для восстановления точных байтов UTF-8 используйте раздел файлов LF-TJ1 без потерь.",reviewSelection:"Проверить выделение",reviewLastWord:"Проверить последнее слово",reviewUndo:"Отменить исправление",reviewTitle:"Проверка исправления",reviewBefore:"До",reviewAfter:"После",reviewApply:"Применить исправление",reviewCancel:"Отмена",reviewEmpty:"Выделите текст или поставьте курсор после целого слова.",reviewBoundary:"Выделите целые символы, не разделяя составные символы.",reviewTooLarge:"Выделите более короткий фрагмент (до 16 384 единиц UTF-16).",reviewDocumentTooLarge:"Просмотр выделения поддерживает документы до 2 097 152 единиц UTF-16.",reviewNoChange:"Выделенный текст не изменится.",reviewStale:"Текст изменился. Создайте новый предварительный просмотр.",reviewApplied:"Исправление применено. Его можно отменить.",reviewUndone:"Исправление отменено.",reviewComposition:"Завершите ввод перед преобразованием.",reviewUnsupported:"Этот браузер не поддерживает исправление выделения.",historyModeLabel:"Конфиденциальность истории",historyOff:"Выкл. — без новых записей",historyTab:"Только эта вкладка",historyDevice:"Сохранять на устройстве",historyOffNote:"Новые преобразования не записываются. Существующая история скрыта, но не удалена.",historyTabNote:"Новые записи доступны до закрытия вкладки. Сохранённая история остаётся на устройстве.",historyDeviceNote:"Новые записи сохраняются в браузере. Записи из режима вкладки остаются в памяти.",historyModeFailed:"Не удалось сохранить настройку для следующего посещения. Эта вкладка не сохраняет новые записи.",historyModeChanged:"Настройка истории изменилась в другой вкладке. Обновите страницу.",clearAllHistory:"Очистить всю историю",clearAllConfirm:"Удалить сохранённые записи и историю этой вкладки? Текущий ввод и результат останутся.",historyCleared:"История очищена.",historyClearFailed:"Не удалось очистить сохранённую историю. Удаление не подтверждено.",englishLayout:"Английский",russianLayout:"Русский",tajikLayout:"Таджикский",autoLayout:"Авто",detectedLayout:"Автоопределение",historyChanged:"История изменилась в другой вкладке. Скопируйте нужный текст и обновите эту вкладку.",interfaceLanguage:"Язык интерфейса",toggleTheme:"Переключить тему",helpLabel:"Справка",clearInputLabel:"Очистить ввод",directionLabel:"Направление преобразования",copyFailed:"Не удалось скопировать автоматически. Скопируйте результат вручную.",subtitle:"Исправление раскладки клавиатуры · Офлайн",hero:"Исправьте текст мгновенно.",tagline:"Восстановление текста, набранного в неверной раскладке.",auto:"АВТО",detectReady:"Автоопределение готово",input:"ВВОД",result:"РЕЗУЛЬТАТ",shortcut:"Ctrl / ⌘ + Enter — преобразовать",convert:"↗ Исправить текст",swap:"⇄ Обменять",paste:"Вставить",copy:"Копировать",import:"Импорт .txt",download:"Скачать",clear:"Очистить",privacy:"Конфиденциально · Обработка только на этом устройстве",history:"Последние преобразования",historyEmpty:"Здесь появятся последние преобразования.",guide:"Краткая инструкция",tip1:"Выберите направление или используйте АВТО для кириллицы.",tip2:"АВТО выбирает таджикскую раскладку при наличии особых таджикских букв, а для общих букв кириллицы — русскую. Для латиницы выберите раскладку назначения.",tip3:"Обмен меняет направление последнего преобразования.",tip4:"Выберите, сохранять историю, хранить её только во вкладке или отключить.",tip5:"Веб-приложение может работать без интернета в поддерживаемом браузере после успешного кэширования. Сохранить только этот HTML-файл недостаточно.",footer:"Автор: Khayom · Исправление раскладки офлайн",ready:"Готово",converted:"Преобразовано",notConverted:"Не преобразовано",codePoints:"Кодовые точки Юникода",mode:"Режим",ruen:"Русский → Английский",enru:"Английский → Русский",tjen:"Таджикский → Английский",entj:"Английский → Таджикский",autoMode:"Автоопределение",enter:"Сначала введите текст",nothing:"Нет текста для обмена",copied:"Результат скопирован",pasteFail:"Используйте команду «Вставить» устройства",pasted:"Текст вставлен",imported:"Файл импортирован",importFailed:"Не удалось прочитать файл. Выберите его снова.",invalidUtf8:"Файл не в кодировке UTF-8. Сохраните его в UTF-8 и повторите попытку.",noResult:"Нет результата для скачивания",help:"Ctrl / ⌘ + Enter = исправить",removed:"Запись удалена",deleteHistory:"Удалить запись из истории",historyRemoveFailed:"Не удалось удалить сохранённую запись. Она осталась в истории.",historySessionOnly:"Некоторые записи доступны только до закрытия этой вкладки.",historyUnavailable:"Сохранённая история недоступна. Новые записи останутся только в этой вкладке.",historySessionRemoved:"Запись удалена из этой вкладки.",load:"Преобразование загружено",autoUsesRu:"Выбрана русская раскладка (RU → EN)",autoUsesTj:"Выбрана таджикская раскладка (TJ → EN)",detectedEn:"Латиница: выберите EN → RU или EN → TJ",mixedInput:"В тексте есть латиница и кириллица. Выберите направление.",unsupportedInput:"Автоопределение не нашло поддерживаемых букв. Введите текст с русскими, таджикскими или английскими буквами.",ruSelected:"Введите русский текст для преобразования.",tjSelected:"Введите таджикский текст для преобразования.",enSelected:"Введите английский текст для преобразования.",tooLarge:"Файл слишком большой (максимум 2 МБ)"},
+ tg:{ordinaryTxtHelp:"Ҳангоми ворид кардани TXT нишонаи аввали BOM-и UTF-8 хориҷ мешавад ва поёни сатрҳои CRLF ва CR ба LF табдил меёбанд. Барои барқарор кардани байтҳои дақиқи UTF-8 бахши файлҳои бебохти LF-TJ1-ро истифода баред.",reviewSelection:"Пешнамоиши матни интихобшуда",reviewLastWord:"Пешнамоиши калимаи охирин",reviewUndo:"Бекор кардани ислоҳ",reviewTitle:"Пешнамоиши ислоҳ",reviewBefore:"Пеш аз ислоҳ",reviewAfter:"Пас аз ислоҳ",reviewApply:"Татбиқи ислоҳ",reviewCancel:"Бекор кардан",reviewEmpty:"Матнро интихоб кунед ё курсорро пас аз калимаи пурра гузоред.",reviewBoundary:"Рамзҳои пурраро интихоб кунед, аломатҳои таркибиро ҷудо накунед.",reviewTooLarge:"Қисми кӯтоҳтарро интихоб кунед (то 16 384 воҳиди UTF-16).",reviewDocumentTooLarge:"Пешнамоиши интихоб матнҳои то 2 097 152 воҳиди UTF-16-ро дастгирӣ мекунад.",reviewNoChange:"Матни интихобшуда тағйир намеёбад.",reviewStale:"Матн тағйир ёфт. Пешнамоиши нав созед.",reviewApplied:"Ислоҳ татбиқ шуд. Метавонед онро бекор кунед.",reviewUndone:"Ислоҳ бекор шуд.",reviewComposition:"Пеш аз табдил навиштанро ба анҷом расонед.",reviewUnsupported:"Ин браузер ислоҳи матни интихобшударо дастгирӣ намекунад.",historyModeLabel:"Махфияти таърих",historyOff:"Хомӯш — бе сабтҳои нав",historyTab:"Танҳо ҳамин ҷадвал",historyDevice:"Захира дар дастгоҳ",historyOffNote:"Табдилҳои нав сабт намешаванд. Таърихи пешина пинҳон аст, ҳазф нашудааст.",historyTabNote:"Сабтҳои нав то бастани ҷадвал мемонанд. Таърихи захирашуда дар дастгоҳ мемонад.",historyDeviceNote:"Сабтҳои нав дар браузер захира мешаванд. Сабтҳои ҳолати ҷадвал дар хотира мемонанд.",historyModeFailed:"Танзими махфият барои боздиди нав захира нашуд. Ин ҷадвал таърихи навро захира намекунад.",historyModeChanged:"Махфияти таърих дар ҷадвали дигар тағйир ёфт. Саҳифаро нав кунед.",clearAllHistory:"Пок кардани тамоми таърих",clearAllConfirm:"Таърихи захирашуда ва таърихи ин ҷадвалро ҳазф мекунед? Матн ва натиҷаи ҷорӣ мемонанд.",historyCleared:"Таърих пок шуд.",historyClearFailed:"Таърихи захирашуда пок нашуд. Ҳазф тасдиқ нашуд.",englishLayout:"Англисӣ",russianLayout:"Русӣ",tajikLayout:"Тоҷикӣ",autoLayout:"Худкор",detectedLayout:"Муайян мешавад",historyChanged:"Таърих дар ҷадвали дигар тағйир ёфт. Матни лозимро нусха бардоред, баъд ин ҷадвалро нав кунед.",interfaceLanguage:"Забони интерфейс",toggleTheme:"Иваз кардани мавзӯъ",helpLabel:"Кумак",clearInputLabel:"Пок кардани матни воридшуда",directionLabel:"Самти табдил",copyFailed:"Худкор нусхабардорӣ нашуд. Натиҷаро дастӣ нусхабардорӣ кунед.",subtitle:"Ислоҳи раскладкаи клавиатура · Бе интернет",hero:"Матнатонро фавран ислоҳ кунед.",tagline:"Барқарор кардани матне, ки бо раскладкаи нодуруст чоп шудааст.",auto:"ХУДКОР",detectReady:"Муайянкунии худкор омода аст",input:"МАТНИ ВОРИДОТӢ",result:"НАТИҶА",shortcut:"Ctrl / ⌘ + Enter барои табдил",convert:"↗ Ислоҳи матн",swap:"⇄ Иваз кардан",paste:"Гузоштан",copy:"Нусхабардорӣ",import:"Воридоти .txt",download:"Боргирӣ",clear:"Пок кардан",privacy:"Махфӣ · Коркард танҳо дар ҳамин дастгоҳ",history:"Табдилҳои охирин",historyEmpty:"Табдилҳои охирин дар ин ҷо пайдо мешаванд.",guide:"Дастури кӯтоҳ",tip1:"Самти табдилро интихоб кунед ё барои матни кириллӣ ХУДКОР-ро истифода баред.",tip2:"ХУДКОР бо ҳарфҳои хоси тоҷикӣ раскладкаи тоҷикиро интихоб мекунад, бо ҳарфҳои муштараки кириллӣ бошад, русиро. Барои матни лотинӣ раскладкаи мақсадро интихоб кунед.",tip3:"Ивазкунӣ самти табдили охиринро баръакс мекунад.",tip4:"Интихоб кунед: таърихро захира кунед, танҳо дар ҷадвал нигоҳ доред ё хомӯш кунед.",tip5:"Веббарнома дар браузери мувофиқ пас аз захиракунии бомуваффақият метавонад бе интернет кор кунад. Танҳо захира кардани ин файли HTML кофӣ нест.",footer:"Муаллиф: Khayom · Ислоҳи раскладка бе интернет",ready:"Омода",converted:"Табдил ёфт",notConverted:"Табдил нашудааст",codePoints:"Нуқтаҳои рамзии Юникод",mode:"Реҷа",ruen:"Русӣ → Англисӣ",enru:"Англисӣ → Русӣ",tjen:"Тоҷикӣ → Англисӣ",entj:"Англисӣ → Тоҷикӣ",autoMode:"Муайянкунии худкор",enter:"Аввал матн ворид кунед",nothing:"Барои иваз кардан натиҷа нест",copied:"Натиҷа нусхабардорӣ шуд",pasteFail:"Фармони «Гузоштан»-и дастгоҳро истифода баред",pasted:"Матн гузошта шуд",imported:"Файл ворид карда шуд",importFailed:"Файл хонда нашуд. Онро аз нав интихоб кунед.",invalidUtf8:"Рамзгузории файл UTF-8 нест. Онро бо UTF-8 захира карда, аз нав кӯшиш кунед.",noResult:"Барои боргирӣ натиҷа нест",help:"Ctrl / ⌘ + Enter = ислоҳи матн",removed:"Сабт ҳазф шуд",deleteHistory:"Ҳазфи сабти таърих",historyRemoveFailed:"Сабти захирашуда ҳазф нашуд. Он ҳанӯз дар таърих аст.",historySessionOnly:"Баъзе сабтҳо танҳо то бастани ҳамин ҷадвал дастрасанд.",historyUnavailable:"Таърихи захирашуда дастрас нест. Сабтҳои нав танҳо дар ҳамин ҷадвал мемонанд.",historySessionRemoved:"Сабт аз ҳамин ҷадвал ҳазф шуд.",load:"Табдил бор карда шуд",autoUsesRu:"Раскладкаи русӣ интихоб шуд (RU → EN)",autoUsesTj:"Раскладкаи тоҷикӣ интихоб шуд (TJ → EN)",detectedEn:"Матни лотинӣ: EN → RU ё EN → TJ-ро интихоб кунед",mixedInput:"Дар матн ҳарфҳои лотинӣ ва кириллӣ омехтаанд. Самтро интихоб кунед.",unsupportedInput:"Худкор ҳарфи дастгиришаванда наёфт. Матнеро бо ҳарфҳои русӣ, тоҷикӣ ё англисӣ ворид кунед.",ruSelected:"Барои табдил матни русиро ворид кунед.",tjSelected:"Барои табдил матни тоҷикиро ворид кунед.",enSelected:"Барои табдил матни англисиро ворид кунед.",tooLarge:"Файл калон аст (ҳадди аксар 2 МБ)"}};
+ const languageKey="layout-fixer-interface-language-v1";
+ const validLanguage=value=>["en","ru","tg"].includes(value);
  let lang="en",mode="auto",last="ruEn",history=[];
+ try{const saved=localStorage.getItem(languageKey);if(validLanguage(saved))lang=saved;}catch{}
  const t=k=>words[lang][k]||words.en[k]||k;
+ const historyKey="layout-fixer-history-v41",historyModeKey="layout-fixer-history-mode-v1";
+ let historyMode="session",historyModeRaw=null,historyModeFailed=false,historyModeChanged=false;
+ const validHistoryMode=value=>["off","session","persistent"].includes(value);
+ let historyReadable=false,persistedHistory=new Set(),persistedRaw=null,historyChanged=false;
+ let editorRevision=0,resultDirection=null,resultStatusKey="ready",autoHintKey=null;
+ let review=null,reviewUndo=null,composing=false;
+ const reviewIds=["reviewControls","previewSelectionBtn","previewLastWordBtn","undoReviewBtn","reviewPanel","reviewTitle","reviewBefore","reviewAfter","reviewDirection","applyReviewBtn","cancelReviewBtn"];
+ const reviewAvailable=reviewIds.every(id=>$(id))&&typeof Intl.Segmenter==="function"&&typeof source.setSelectionRange==="function";
+
  const name={ruEn:"ruen",enRu:"enru",tgEn:"tjen",enTj:"entj",auto:"autoMode"};
  const toast=m=>{const e=$("toast");e.textContent=m;e.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.classList.remove("show"),2200);};
- const count=()=>{$("sourceCount").textContent=source.value.length+" "+t("characters");$("resultCount").textContent=result.value.length+" "+t("characters");$("copyBtn").disabled=!result.value;};
- function modeUI(){["ruEn","enRu","tgEn","enTg","auto"].forEach(id=>$(id).classList.toggle("active",mode===(id==="enTg"?"enTj":id)));$("modeInfo").textContent=t("mode")+": "+t(name[mode]);$("inputLang").textContent=({ruEn:"Russian",enRu:"English",tgEn:"Tajik",enTj:"English",auto:"Auto"})[mode];$("outputLang").textContent=({ruEn:"English",enRu:"Russian",tgEn:"English",enTj:"Tajik",auto:"Detected"})[mode];}
- function renderHistory(){const h=$("history");h.replaceChildren();if(!history.length){const d=document.createElement("div");d.className="empty";d.textContent=t("historyEmpty");h.append(d);return;}history.forEach((x,i)=>{const row=document.createElement("div");row.className="history-item";const label=document.createElement("div");label.className="history-text";label.textContent=x.input.replace(/\s+/g," ").slice(0,90);const open=document.createElement("button");open.textContent=lang==="tg"?"Кушодан":lang==="ru"?"Открыть":"Open";open.onclick=()=>{source.value=x.input;result.value=x.output;mode=x.direction;last=x.direction;modeUI();count();toast(t("load"));};const del=document.createElement("button");del.textContent="×";del.setAttribute("aria-label","Delete history item");del.onclick=()=>{history.splice(i,1);saveHistory();renderHistory();toast(t("removed"));};row.append(label,open,del);h.append(row);});}
- function saveHistory(){try{localStorage.setItem("layout-fixer-history-v41",JSON.stringify(history));}catch{}}
- function detect(s){const detected=window.LayoutFixerDetection.detect(s);const messageKey=detected.kind==="tajik"?"detectedTj":detected.kind==="russian"?"detectedRu":detected.kind==="latin"?"detectedEn":"ambiguous";return {d:detected.direction,m:t(messageKey)};}
- function convertText(s,d){const m={ruEn:ruMap,enRu:enRu,tgEn:tjMap,enTj:enTj}[d];if(d==="enTj"){let out="";for(let i=0;i<s.length;){const pair=s.slice(i,i+2);if(Object.prototype.hasOwnProperty.call(m,pair)){out+=m[pair];i+=2;}else{const ch=s[i];out+=m[ch]??ch;i++;}}return out;}return Array.from(s,c=>m[c]??c).join("");}
- function convert(){const s=source.value;if(!s.trim()){toast(t("enter"));source.focus();return;}let d=mode;if(d==="auto"){const x=detect(s);d=x.d;$("detectLabel").textContent=x.m;if(!d){result.value="";$("resultStatus").textContent=t("notConverted");count();toast(x.m);return;}}else $("detectLabel").textContent=t(d==="ruEn"?"ruSelected":d==="tgEn"?"tjSelected":"enSelected");result.value=convertText(s,d);last=d;$("resultStatus").textContent=t("converted");$("outputLang").textContent=({ruEn:"English",tgEn:"English",enRu:"Russian",enTj:"Tajik"})[d];$("modeInfo").textContent=t("mode")+": "+t(name[d]);count();history.unshift({input:s,output:result.value,direction:d});history=history.slice(0,20);saveHistory();renderHistory();}
- function setLang(){document.documentElement.lang=lang;document.querySelectorAll("[data-i18n]").forEach(e=>e.textContent=t(e.dataset.i18n));source.placeholder=lang==="tg"?"Матнро дар ин ҷо нависед…":lang==="ru"?"Введите или вставьте текст…":"Type or paste text here…";result.placeholder=lang==="tg"?"Натиҷа дар ин ҷо пайдо мешавад…":lang==="ru"?"Результат появится здесь…":"Your result will appear here…";modeUI();count();renderHistory();}
- function clear(){source.value="";result.value="";$("detectLabel").textContent=t("detectReady");$("resultStatus").textContent=t("ready");count();source.focus();}
- $("ruEn").onclick=()=>{mode="ruEn";modeUI();};$("enRu").onclick=()=>{mode="enRu";modeUI();};$("tgEn").onclick=()=>{mode="tgEn";modeUI();};$("enTg").onclick=()=>{mode="enTj";modeUI();};$("auto").onclick=()=>{mode="auto";modeUI();};
- $("uiLang").onchange=e=>{lang=e.target.value;setLang();};$("convertBtn").onclick=convert;
- $("swapBtn").onclick=()=>{if(!result.value){toast(t("nothing"));return;}const rev={ruEn:"enRu",enRu:"ruEn",tgEn:"enTj",enTj:"tgEn"}[last];source.value=result.value;result.value="";mode=rev;last=rev;modeUI();count();};
+ // String iteration counts code points without changing content or allocating an array.
+ function formatCodePointCount(text){let total=0;for(const _ of text)total++;return t("codePoints")+": "+total;}
+ const count=()=>{$("sourceCount").textContent=formatCodePointCount(source.value);$("resultCount").textContent=formatCodePointCount(result.value);$("copyBtn").disabled=$("downloadBtn").disabled=!result.value;};
+ function invalidateResult(){result.value="";resultDirection=null;resultStatusKey="notConverted";autoHintKey=null;modeUI();count();}
+ function applySource(value){source.value=value;invalidateResult();}
+ function showModeHint(){const key=mode==="auto"&&autoHintKey?autoHintKey:({ruEn:"ruSelected",tgEn:"tjSelected",enRu:"enSelected",enTj:"enSelected",auto:"detectReady"})[mode];$("detectLabel").textContent=t(key);}
+ function modeUI(){
+  showModeHint();
+  ["ruEn","enRu","tgEn","enTg","auto"].forEach(id=>{const button=$(id),active=mode===(id==="enTg"?"enTj":id);button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active));});
+  const displayedMode=mode==="auto"&&autoHintKey&&resultDirection?resultDirection:mode;
+  $("modeInfo").textContent=t("mode")+": "+t(name[displayedMode]);
+  $("inputLang").textContent=t(({ruEn:"russianLayout",enRu:"englishLayout",tgEn:"tajikLayout",enTj:"englishLayout",auto:"autoLayout"})[mode]);
+  // The result label belongs to the existing output, not the next conversion.
+  const outputDirection=resultDirection||mode;
+  $("outputLang").textContent=t(({ruEn:"englishLayout",enRu:"russianLayout",tgEn:"englishLayout",enTj:"tajikLayout",auto:"detectedLayout"})[outputDirection]);
+  $("resultStatus").textContent=t(resultStatusKey);
+ }
+ function selectMode(next){if(mode!==next){autoHintKey=null;clearReview();}mode=next;modeUI();}
+ function renderHistory(){
+  const h=$("history");h.replaceChildren();
+  const selector=$("historyMode"),notice=$("historyPrivacyNotice");
+  // Old cached markup may lack these controls; conversion must still work.
+  if(selector)selector.value=historyMode;
+  if(notice)notice.textContent=t(historyModeFailed?"historyModeFailed":historyModeChanged?"historyModeChanged":({off:"historyOffNote",session:"historyTabNote",persistent:"historyDeviceNote"})[historyMode]);
+  if(historyMode==="off")return;
+  if(!history.length&&historyReadable&&!historyChanged){const d=document.createElement("div");d.className="empty";d.textContent=t("historyEmpty");h.append(d);return;}
+  history.forEach(x=>{const row=document.createElement("div");row.className="history-item";const label=document.createElement("div");label.className="history-text";label.textContent=x.input.replace(/\s+/g," ").slice(0,90);const open=document.createElement("button");open.textContent=lang==="tg"?"Кушодан":lang==="ru"?"Открыть":"Open";open.onclick=()=>{advanceEditor();source.value=x.input;result.value=x.output;mode=x.direction;last=x.direction;resultDirection=x.direction;resultStatusKey="converted";autoHintKey=null;modeUI();count();toast(t("load"));};const del=document.createElement("button");del.textContent="×";del.setAttribute("aria-label",t("deleteHistory"));del.onclick=()=>removeHistoryItem(x);row.append(label,open,del);h.append(row);});
+  if(historyChanged){
+   const notice=document.createElement("div");notice.className="empty";notice.textContent=t("historyChanged");h.append(notice);
+  }
+  if(!historyReadable||history.some(entry=>!persistedHistory.has(entry))){
+   const notice=document.createElement("div");notice.className="empty";notice.textContent=t(historyReadable?"historySessionOnly":"historyUnavailable");h.append(notice);
+  }
+ }
+ // Observe changes to privacy preferences before saving; never adopt another
+ // tab's permission to persist automatically.
+ function syncHistoryMode(){
+  try{
+   const current=localStorage.getItem(historyModeKey);
+   if(current!==historyModeRaw){
+    historyModeRaw=current;historyModeChanged=true;
+    if(current==="off")historyMode="off";
+    else if(historyMode!=="off")historyMode="session";
+   }
+   return !historyModeChanged&&!historyModeFailed;
+  }catch{return false;}
+ }
+ function chooseHistoryMode(next){
+  if(!validHistoryMode(next))return;
+  syncHistoryMode();
+  // An explicit new choice may recover from a prior failed/changed preference,
+  // but only after a fresh successful read.
+  try{
+   const raw=localStorage.getItem(historyModeKey);
+   if(raw!==historyModeRaw)throw Error("History preference changed");
+   localStorage.setItem(historyModeKey,next);
+   historyModeRaw=next;historyMode=next;historyModeFailed=false;historyModeChanged=false;
+  }catch{
+   historyMode=next==="off"?"off":"session";
+   historyModeFailed=true;
+  }
+  renderHistory();
+ }
+ function saveHistory(entries){
+  if(!historyReadable||historyChanged)return false;
+  try{
+   if(localStorage.getItem(historyKey)!==persistedRaw){
+    historyChanged=true;return false;
+   }
+   const nextRaw=JSON.stringify(entries);
+   localStorage.setItem(historyKey,nextRaw);
+   persistedRaw=nextRaw;
+  }catch{return false;}
+  persistedHistory=new Set(entries);
+  return true;
+ }
+ function removeHistoryItem(entry){
+  const next=history.filter(item=>item!==entry),wasPersisted=persistedHistory.has(entry);
+  if(wasPersisted&&!saveHistory([...persistedHistory].filter(item=>item!==entry))){
+   if(historyChanged)renderHistory();
+   toast(t(historyChanged?"historyChanged":"historyRemoveFailed"));return;
+  }
+  history=next;renderHistory();toast(t(wasPersisted?"removed":"historySessionRemoved"));
+ }
+ function clearAllHistory(){
+  if(!window.confirm(t("clearAllConfirm")))return;
+  if(!saveHistory([])){renderHistory();toast(t(historyChanged?"historyChanged":"historyClearFailed"));return;}
+  history=[];renderHistory();toast(t("historyCleared"));
+ }
+ function detect(s){const detected=window.LayoutFixerDetection.detect(s);const messageKey=detected.kind==="tajik"?"autoUsesTj":detected.kind==="russian"?"autoUsesRu":detected.kind==="latin"?"detectedEn":detected.kind==="mixed"?"mixedInput":"unsupportedInput";return {d:detected.direction,key:messageKey};}
+ function convertText(s,d){const m={ruEn:ruMap,enRu:enRu,tgEn:tjMap,enTj:enTj}[d],detector=window.LayoutFixerDetection;if((d==="ruEn"||d==="tgEn")&&typeof detector?.convertCyrillic==="function")return detector.convertCyrillic(s,m);if(d==="enTj"){let out="";for(let i=0;i<s.length;){const pair=s.slice(i,i+2);if(Object.prototype.hasOwnProperty.call(m,pair)){out+=m[pair];i+=2;}else{const ch=s[i];out+=m[ch]??ch;i++;}}return out;}return Array.from(s,c=>m[c]??c).join("");}
+ // Explicit, in-editor range correction only. Preview and one undo snapshot stay in memory.
+ function reviewUI(){
+  if(!reviewAvailable)return;
+  $("reviewPanel").hidden=!review;
+  $("reviewBefore").textContent=review?.before||"";
+  $("reviewAfter").textContent=review?.after||"";
+  $("reviewDirection").textContent=review?t(name[review.direction]):"";
+  $("applyReviewBtn").disabled=!review;
+  $("undoReviewBtn").disabled=!reviewUndo;
+ }
+ function clearReview(){review=null;reviewUndo=null;reviewUI();}
+ function advanceEditor(){clearReview();return ++editorRevision;}
+ function rangeSelection(){
+  const start=source.selectionStart,end=source.selectionEnd;
+  return Number.isInteger(start)&&Number.isInteger(end)&&start>=0&&end>=start&&end<=source.value.length
+   ?{start,end,direction:source.selectionDirection||"none"}:null;
+ }
+ function graphemeBoundary(segments,offset,length){
+  return offset===0||offset===length||segments.containing(offset)?.index===offset;
+ }
+ function previewRange(lastWord){
+  advanceEditor();
+  if(composing){toast(t("reviewComposition"));return;}
+  if(!reviewAvailable){toast(t("reviewUnsupported"));return;}
+  const text=source.value,selection=rangeSelection();
+  if(!selection){toast(t("reviewEmpty"));return;}
+  if(text.length>2097152){toast(t("reviewDocumentTooLarge"));return;}
+  let {start,end}=selection;
+  if(lastWord){
+   if(start!==end){toast(t("reviewEmpty"));return;}
+   while(end>0&&/\s/u.test(text[end-1]))end--;
+   if(!end){toast(t("reviewEmpty"));return;}
+   const word=new Intl.Segmenter(undefined,{granularity:"word"}).segment(text).containing(end-1);
+   if(!word?.isWordLike||word.index+word.segment.length!==end){toast(t("reviewEmpty"));return;}
+   start=word.index;
+  }
+  if(start===end||!text.slice(start,end).trim()){toast(t("reviewEmpty"));return;}
+  if(end-start>16384){toast(t("reviewTooLarge"));return;}
+  const graphemes=new Intl.Segmenter(undefined,{granularity:"grapheme"}).segment(text);
+  if(!graphemeBoundary(graphemes,start,text.length)||!graphemeBoundary(graphemes,end,text.length)){
+   toast(t("reviewBoundary"));return;
+  }
+  const before=text.slice(start,end);
+  let d=mode;
+  if(d==="auto"){
+   const detected=detect(before);d=detected.d;
+   if(!d){toast(t(detected.key));return;}
+  }
+  const after=convertText(before,d);
+  if(before===after){toast(t("reviewNoChange"));return;}
+  review={revision:editorRevision,text,start,end,selection,mode,direction:d,before,after};
+  reviewUI();
+  $("reviewTitle").focus();
+ }
+ function restoreRange(start,end,direction,scrollTop,scrollLeft){
+  source.focus();
+  source.setSelectionRange(start,end,direction);
+  if(typeof scrollTop==="number")source.scrollTop=scrollTop;
+  if(typeof scrollLeft==="number")source.scrollLeft=scrollLeft;
+ }
+ function applyReview(){
+  if(!review)return;
+  const r=review,selection=rangeSelection();
+  if(composing||r.revision!==editorRevision||r.text!==source.value||r.mode!==mode||
+     !selection||selection.start!==r.selection.start||selection.end!==r.selection.end){
+   clearReview();source.focus();toast(t("reviewStale"));return;
+  }
+  const snapshot={source:source.value,result:result.value,resultDirection,resultStatusKey,autoHintKey,last,
+   selection:r.selection,scrollTop:source.scrollTop,scrollLeft:source.scrollLeft};
+  const value=r.text.slice(0,r.start)+r.after+r.text.slice(r.end);
+  advanceEditor();
+  applySource(value);
+  reviewUndo={revision:editorRevision,value,snapshot};
+  reviewUI();
+  restoreRange(r.start,r.start+r.after.length,"none",snapshot.scrollTop,snapshot.scrollLeft);
+  toast(t("reviewApplied"));
+ }
+ function undoReview(){
+  if(!reviewUndo)return;
+  const u=reviewUndo;
+  if(composing||u.revision!==editorRevision||u.value!==source.value){
+   clearReview();source.focus();toast(t("reviewStale"));return;
+  }
+  advanceEditor();
+  const s=u.snapshot;
+  source.value=s.source;result.value=s.result;resultDirection=s.resultDirection;
+  resultStatusKey=s.resultStatusKey;autoHintKey=s.autoHintKey;last=s.last;
+  modeUI();count();
+  restoreRange(s.selection.start,s.selection.end,s.selection.direction,s.scrollTop,s.scrollLeft);
+  toast(t("reviewUndone"));
+ }
+ function cancelReview(){
+  review=null;reviewUI();source.focus();
+ }
+ function convert(){
+  if(composing){toast(t("reviewComposition"));return;}
+  advanceEditor();
+  const s=source.value;
+  if(!s.trim()){invalidateResult();toast(t("enter"));source.focus();return;}
+  let d=mode;
+  autoHintKey=null;
+  if(d==="auto"){
+   const x=detect(s);d=x.d;autoHintKey=x.key;
+   if(!d){result.value="";resultDirection=null;resultStatusKey="notConverted";modeUI();count();toast(t(x.key));return;}
+  }
+  result.value=convertText(s,d);last=d;resultDirection=d;resultStatusKey="converted";
+  modeUI();count();
+  const mayPersist=syncHistoryMode();
+  if(historyMode!=="off"){
+   const entry={input:s,output:result.value,direction:d};
+   history.unshift(entry);history=history.slice(0,20);
+   if(historyMode==="persistent"&&mayPersist)saveHistory([entry,...persistedHistory].slice(0,20));
+  }
+  renderHistory();
+ }
+ const accessibleLabels=[
+  ["uiLang","interfaceLanguage"],
+  ["themeBtn","toggleTheme",true],
+  ["helpBtn","helpLabel",true],
+  ["clearInputBtn","clearInputLabel",true],
+  ["directionGroup","directionLabel"],
+  ["historyMode","historyModeLabel"]
+ ];
+ function setLang(){document.documentElement.lang=lang;
+  for(const [id,key,tooltip] of accessibleLabels){
+   const control=$(id);
+   if(!control)continue;
+   const label=t(key);
+   control.setAttribute("aria-label",label);
+   if(tooltip)control.title=label;
+  }
+  document.querySelectorAll("[data-i18n]").forEach(e=>e.textContent=t(e.dataset.i18n));source.placeholder=lang==="tg"?"Матнро дар ин ҷо нависед…":lang==="ru"?"Введите или вставьте текст…":"Type or paste text here…";result.placeholder=lang==="tg"?"Натиҷа дар ин ҷо пайдо мешавад…":lang==="ru"?"Результат появится здесь…":"Your result will appear here…";modeUI();count();renderHistory();reviewUI();}
+ function clear(){advanceEditor();source.value="";result.value="";resultDirection=null;resultStatusKey="ready";autoHintKey=null;modeUI();count();source.focus();}
+ $("ruEn").onclick=()=>selectMode("ruEn");$("enRu").onclick=()=>selectMode("enRu");$("tgEn").onclick=()=>selectMode("tgEn");$("enTg").onclick=()=>selectMode("enTj");$("auto").onclick=()=>selectMode("auto");
+ $("uiLang").onchange=e=>{
+  const selected=e.target.value;
+  if(!validLanguage(selected)){$("uiLang").value=lang;return;}
+  if(selected!==lang){
+   lang=selected;
+   try{localStorage.setItem(languageKey,lang);}catch{}
+  }
+  $("uiLang").value=lang;setLang();
+ };$("convertBtn").onclick=convert;
+ $("swapBtn").onclick=()=>{advanceEditor();if(!result.value){toast(t("nothing"));return;}const rev={ruEn:"enRu",enRu:"ruEn",tgEn:"enTj",enTj:"tgEn"}[last];source.value=result.value;result.value="";mode=rev;last=rev;invalidateResult();};
  $("clearInputBtn").onclick=clear;$("clearBtn").onclick=clear;
- $("copyBtn").onclick=async()=>{try{await navigator.clipboard.writeText(result.value);toast(t("copied"));}catch{result.select();try{document.execCommand("copy");toast(t("copied"));}catch{toast("Copy unavailable");}}};
- $("pasteBtn").onclick=async()=>{try{source.value=await navigator.clipboard.readText();count();toast(t("pasted"));}catch{toast(t("pasteFail"));}};
- $("importBtn").onclick=()=>$("fileInput").click();$("fileInput").onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>2097152){toast(t("tooLarge"));e.target.value="";return;}source.value=await f.text();count();toast(t("imported"));e.target.value="";};
+ $("copyBtn").onclick=async()=>{
+  if(!result.value)return;
+  const revision=editorRevision;
+  try{await navigator.clipboard.writeText(result.value);}
+  catch{
+   if(revision!==editorRevision)return;
+   try{
+    result.select();
+    if(document.execCommand("copy")===true){toast(t("copied"));return;}
+   }catch{}
+   toast(t("copyFailed"));
+   return;
+  }
+  if(revision===editorRevision)toast(t("copied"));
+ };
+ $("pasteBtn").onclick=async()=>{
+  const revision=advanceEditor();
+  try{const value=await navigator.clipboard.readText();if(revision!==editorRevision)return;applySource(value);toast(t("pasted"));}
+  catch{if(revision===editorRevision)toast(t("pasteFail"));}
+ };
+ $("importBtn").onclick=()=>$("fileInput").click();
+ $("fileInput").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const revision=advanceEditor();
+  e.target.value="";
+  if(f.size>2097152){toast(t("tooLarge"));return;}
+  let bytes;
+  try{bytes=await f.arrayBuffer();}
+  catch{if(revision===editorRevision)toast(t("importFailed"));return;}
+  if(revision!==editorRevision)return;
+  let value;
+  try{value=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}
+  catch{toast(t("invalidUtf8"));return;}
+  applySource(value);toast(t("imported"));
+ };
  $("downloadBtn").onclick=()=>{if(!result.value){toast(t("noResult"));return;}const u=URL.createObjectURL(new Blob([result.value],{type:"text/plain;charset=utf-8"})),a=document.createElement("a");a.href=u;a.download="layout-fixed.txt";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
  $("themeBtn").onclick=()=>{const l=document.documentElement.classList.toggle("light");try{localStorage.setItem("layout-fixer-theme",l?"light":"dark");}catch{}};
- $("helpBtn").onclick=()=>toast(t("help"));source.oninput=()=>{count();$("resultStatus").textContent=t("notConverted");};source.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();convert();}};
- try{if(localStorage.getItem("layout-fixer-theme")==="light")document.documentElement.classList.add("light");const h=JSON.parse(localStorage.getItem("layout-fixer-history-v41")||"[]");if(Array.isArray(h))history=h.filter(x=>x&&typeof x.input==="string"&&typeof x.output==="string"&&name[x.direction]).slice(0,20);}catch{history=[];}
+ $("helpBtn").onclick=()=>toast(t("help"));source.oninput=()=>{advanceEditor();invalidateResult();};source.oncompositionstart=()=>{composing=true;advanceEditor();};
+ source.oncompositionend=()=>{composing=false;};
+ source.onkeydown=e=>{if(!composing&&!e.isComposing&&e.keyCode!==229&&(e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();convert();}};
+ if(reviewAvailable){
+  $("previewSelectionBtn").onclick=()=>previewRange(false);
+  $("previewLastWordBtn").onclick=()=>previewRange(true);
+  $("applyReviewBtn").onclick=applyReview;
+  $("cancelReviewBtn").onclick=cancelReview;
+  $("undoReviewBtn").onclick=undoReview;
+  $("reviewControls").hidden=false;
+ }
+ try{if(localStorage.getItem("layout-fixer-theme")==="light")document.documentElement.classList.add("light");}catch{}
+ try{
+  const raw=localStorage.getItem(historyKey),stored=JSON.parse(raw||"[]");
+  if(Array.isArray(stored)){
+   history=stored.filter(x=>x&&typeof x.input==="string"&&typeof x.output==="string"&&name[x.direction]).slice(0,20);
+   persistedHistory=new Set(history);
+   persistedRaw=raw;
+   historyReadable=true;
+   historyMode=history.length?"persistent":"session";
+  }
+ }catch{}
+ try{
+  historyModeRaw=localStorage.getItem(historyModeKey);
+  if(validHistoryMode(historyModeRaw))historyMode=historyModeRaw;
+  else if(historyModeRaw!==null)historyMode="session";
+ }catch{historyMode="session";}
+ if($("historyMode"))$("historyMode").onchange=e=>chooseHistoryMode(e.target.value);
+ if($("clearHistoryBtn"))$("clearHistoryBtn").onclick=clearAllHistory;
+ window.addEventListener?.("storage",e=>{
+  if(e.key===historyModeKey||e.key===null)syncHistoryMode();
+  if(e.key===historyKey||e.key===null){
+   try{if(localStorage.getItem(historyKey)!==persistedRaw)historyChanged=true;}catch{}
+  }
+  renderHistory();
+ });
  $("uiLang").value=lang;setLang();count();
 })();

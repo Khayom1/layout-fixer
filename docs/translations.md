@@ -1,5 +1,9 @@
 # Quick-start guides
 
+[English product README](../README.md)
+
+These guides cover the four-direction browser editor. See the English README for separate development-branch CLI features.
+
 ## Тоҷикӣ
 
 **Layout Fixer** матнеро барқарор мекунад, ки ҳангоми фаъол будани раскладкаи нодуруст чоп шудааст. Ин тарҷумон нест: ҳарфҳо аз рӯи ҷойи тугмаҳои клавиатура иваз мешаванд. Коркард дар браузер ё Python-и худи дастгоҳ анҷом меёбад.

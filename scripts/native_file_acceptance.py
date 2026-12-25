@@ -1,0 +1,357 @@
+#!/usr/bin/env python3
+"""Disposable native browser acceptance, local synthetic bytes only. Not executed in this sandbox."""
+import argparse
+import functools
+import hashlib
+import http.server
+import json
+import shutil
+import re
+import socket
+import tempfile
+import threading
+import time
+from pathlib import Path
+from chromium_fixture import Driver, wait_for, verify
+
+ROOT=Path(__file__).resolve().parents[1]
+PINS=json.loads(re.search(r"const SHELL_DIGESTS = new Map\(Object.entries\((\{[\s\S]*?\})\).map",(ROOT/"sw.js").read_text()).group(1))
+LEGACY_FILES=("index.html","app.js","layout_fixer_detection.js","manifest.webmanifest","sw.js","assets/icon.svg","assets/layout-fixer-hero.svg")
+NEW_FILES=tuple(dict.fromkeys([path[2:] or "index.html" for path in PINS]+["sw.js"]))
+assert len(PINS)==11 and len(NEW_FILES)==11
+WORKER=next(x[2:] for x in PINS if "lossless-worker." in x)
+PANEL=next(x[2:] for x in PINS if "lossless-panel." in x)
+PROFILE=next(x[2:] for x in PINS if "physical-panel." in x)
+def copy_shell(src,dst,files):
+    for filename in files:
+        target=dst/filename
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(src/filename,target)
+def sha(data):return hashlib.sha256(data).hexdigest()
+def async_js(driver,script,*args):
+    return driver.call("POST","/execute/async",{"script":script,"args":args})
+def controlled(driver):
+    return driver.js("return !!navigator.serviceWorker.controller")
+def install_states(driver):
+    return driver.js("return window.fixtureStates||[]")
+def update(driver):
+    return async_js(driver,"""
+    const done=arguments[arguments.length-1];
+    (async()=>{
+      const reg=await navigator.serviceWorker.getRegistration();
+      window.fixtureStates=[];
+      reg.addEventListener('updatefound',()=>{
+        const installing=reg.installing;if(!installing)return;
+        window.fixtureStates.push(installing.state);
+        installing.addEventListener('statechange',()=>window.fixtureStates.push(installing.state));
+      },{once:true});
+      try{await reg.update();done(true);}catch(e){done(String(e));}
+    })().catch(e=>done(String(e)));
+    """)
+def read_cache_digest(driver,url,cache):
+    return async_js(driver,"""
+    const [url,cache]=arguments,done=arguments[arguments.length-1];
+    (async()=>{const r=await (await caches.open(cache)).match(url);
+      if(!r||!r.ok)return done(null);
+      const hash=await crypto.subtle.digest('SHA-256',await r.arrayBuffer());
+      done([...new Uint8Array(hash)].map(x=>x.toString(16).padStart(2,'0')).join(''));
+    })().catch(()=>done(null));
+    """,url,cache)
+def choose_file(driver,path):
+    driver.type_keys("#losslessFile",str(path))
+    verify(driver.js("return !document.querySelector('#losslessStart').disabled"),"native file picker selection")
+def convert_download(driver,work,filename,expected):
+    driver.click("#losslessStart")
+    wait_for(lambda:driver.js("return !document.querySelector('#losslessDownload').disabled"),"worker output ready")
+    verify(not (work/"downloads"/filename).exists(),"no automatic download before explicit click")
+    driver.click("#losslessDownload")
+    out=work/"downloads"/filename
+    wait_for(lambda:out.exists() and not list((work/"downloads").glob("*.crdownload")),"native completed browser download")
+    verify(out.read_bytes()==expected,"native downloaded exact bytes")
+    return out
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self,*args):pass
+    def end_headers(self):
+        self.send_header("Cache-Control","no-store")
+        super().end_headers()
+
+LANG_KEY="layout-fixer-interface-language-v1"
+LOCALES={
+    "en":("Interface language","Lossless Tajik files","Open physical keyboard preview","Physical keyboard preview"),
+    "ru":("Язык интерфейса","Файлы на таджикском без потерь","Открыть предпросмотр раскладки","Физическая раскладка: предпросмотр"),
+    "tg":("Забони интерфейс","Файлҳои тоҷикӣ бе талаф","Кушодани пешнамоиши клавиатура","Пешнамоиши тарҳи физикии клавиатура"),
+}
+def choose_language(driver,lang):
+    driver.js("const el=document.querySelector('#uiLang');el.value=arguments[0];el.dispatchEvent(new Event('change'));",lang)
+def assert_language(driver,lang):
+    expected=[lang,lang,*LOCALES[lang][:3]]
+    wait_for(lambda:driver.js("return [document.documentElement.lang,document.querySelector('#uiLang').value, document.querySelector('#uiLang').getAttribute('aria-label'), document.querySelector('#losslessFileTitle').textContent,document.querySelector('#openPhysicalPanel').textContent]")==expected,f"localized app and lazy panels: {lang}")
+    verify(driver.js("return document.querySelector('#auto').getAttribute('aria-pressed')==='true' && document.querySelector('#historyMode').value==='session'"),"AUTO and tab-only history unchanged")
+    marker={"en":"exact UTF-8 bytes","ru":"точных байтов UTF-8","tg":"байтҳои дақиқи UTF-8"}[lang]
+    verify(driver.js("""const help=document.querySelector('#ordinaryTxtHelp');
+      return !!help && help.getClientRects().length>0 && ['CRLF','CR','LF','BOM','LF-TJ1',arguments[0]].every(x=>help.textContent.includes(x))
+      && ['#importBtn','#downloadBtn'].every(id=>document.querySelector(id).getAttribute('aria-describedby')===help.id)""",marker),"localized ordinary TXT byte boundary "+lang)
+
+def run(previous,legacy,upgrade_only):
+    for key,digest in PINS.items():
+        verify(sha((ROOT/(key[2:] or "index.html")).read_bytes())==digest,"candidate digest "+key)
+    old_source=(previous/"sw.js").read_text()
+    verify(("layout-fixer-v4-3" in old_source) if legacy else ('SHELL_REVISION = "6"' in old_source),"expected previous worker")
+    verify(sha((previous/"app.js").read_bytes())!=PINS["./app.js"],"previous app differs from candidate")
+    with tempfile.TemporaryDirectory(prefix="layout-file-native-") as tmp:
+        work=Path(tmp);site=work/"site";app=site/"app";app.mkdir(parents=True);(work/"downloads").mkdir()
+        copy_shell(previous,app,LEGACY_FILES)
+        (site/"neutral.html").write_text("<!doctype html><title>Neutral</title>",encoding="utf-8")
+        server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=site))
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        origin=f"http://127.0.0.1:{server.server_port}";url=origin+"/app/index.html"
+        driver=None;server_stopped=False
+        try:
+            driver=Driver(work);driver.goto(url)
+            verify(async_js(driver,"const done=arguments[arguments.length-1];navigator.serviceWorker.ready.then(r=>done(!!r.active));"),"old worker ready")
+            if not controlled(driver):driver.goto(url)
+            wait_for(lambda:controlled(driver),"old controller")
+            old_cache="layout-fixer-v4-3" if legacy else driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':6'")
+            new_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':prototype-15-recovered'")
+            old_hash=sha((previous/"index.html").read_bytes())
+            verify(read_cache_digest(driver,url,old_cache)==old_hash,"old shell exact")
+            copy_shell(ROOT,app,NEW_FILES)
+            # A missing entry and wrong HTTP 200 bodies must each fail independently.
+            missing=app/"assets/layout-fixer-hero.svg"
+            missing.unlink()
+            update(driver)
+            wait_for(lambda:"redundant" in install_states(driver),"missing asset install rejected")
+            wait_for(lambda:async_js(driver,"const [key]=arguments,done=arguments[arguments.length-1];caches.keys().then(k=>done(!k.includes(key)));",new_cache),"missing asset cache removed")
+            verify(read_cache_digest(driver,url,old_cache)==old_hash,"old revision retained after missing asset")
+            shutil.copyfile(ROOT/"assets/layout-fixer-hero.svg",missing)
+            # Actual old app bytes and unrelated HTTP 200 profile body must both fail.
+            for filename,wrong in (("app.js",(previous/"app.js").read_bytes()),(PROFILE,b"<!doctype html><title>wrong asset</title>")):
+                (app/filename).write_bytes(wrong)
+                update(driver)
+                wait_for(lambda:"redundant" in install_states(driver),"wrong HTTP200 install rejected: "+filename)
+                wait_for(lambda:async_js(driver,"const [key]=arguments,done=arguments[arguments.length-1];caches.keys().then(k=>done(!k.includes(key)));",new_cache),"failed cache removed")
+                verify(read_cache_digest(driver,url,old_cache)==old_hash,"old revision retained")
+                shutil.copyfile(ROOT/filename,app/filename)
+            update(driver)
+            wait_for(lambda:async_js(driver,"const done=arguments[arguments.length-1];navigator.serviceWorker.getRegistration().then(r=>done(!!r.waiting&&r.waiting.state==='installed'));"),"correct revision installed/waiting")
+            verify(read_cache_digest(driver,url,old_cache)==old_hash,"old tab waits")
+            for path,digest in PINS.items():
+                verify(read_cache_digest(driver,origin+"/app/"+path[2:],new_cache)==digest,"staged correct "+path)
+            driver.goto(origin+"/neutral.html")
+            # A neutral page is outside scope; wait until the new revision is active
+            # and its activation has removed only the previous scoped cache.
+            wait_for(lambda:async_js(driver,"const [url,oldKey,newKey,legacy]=arguments,done=arguments[arguments.length-1];(async()=>{const r=await navigator.serviceWorker.getRegistration(url),keys=await caches.keys();done(!!r?.active&&!r.waiting&&keys.includes(newKey)&&(legacy?keys.includes(oldKey):!keys.includes(oldKey)));})().catch(()=>done(false));",url,old_cache,new_cache,legacy),"new revision activated after last old tab closes; legacy cache retained only when unscoped")
+            driver.goto(url)
+            wait_for(lambda:driver.js("return !!document.querySelector('#losslessPanel')&&!document.querySelector('#losslessPanel').hidden"),"new panel is enabled")
+            wait_for(lambda:controlled(driver),"new controlling worker")
+            for path,digest in PINS.items():
+                verify(read_cache_digest(driver,origin+"/app/"+path[2:],new_cache)==digest,"activated exact "+path)
+            # Same worker, altered origin: the cached editor remains coherent.
+            (app/"index.html").write_bytes((ROOT/"index.html").read_bytes()+b"\n<!-- changed origin only -->")
+            verify(async_js(driver,"const done=arguments[arguments.length-1];fetch('index.html').then(r=>r.arrayBuffer()).then(b=>crypto.subtle.digest('SHA-256',b)).then(h=>done([...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('')))",)==PINS["./index.html"],"unchanged worker serves pinned HTML")
+            shutil.copyfile(ROOT/"index.html",app/"index.html")
+            if upgrade_only:
+                return
+            # Each explicit language survives a real same-origin fresh reload.
+            for lang in ("ru","en","tg"):
+                choose_language(driver,lang)
+                assert_language(driver,lang)
+                driver.goto(url)
+                assert_language(driver,lang)
+                verify(driver.js("return localStorage.getItem(arguments[0])===arguments[1] && !localStorage.getItem('layout-fixer-history-v41')",LANG_KEY,lang),"only locale preference persisted")
+            # An invalid preference is not rewritten. Test on the isolated origin only.
+            driver.js("localStorage.setItem(arguments[0],'constructor')",LANG_KEY)
+            driver.goto(url);assert_language(driver,"en")
+            verify(driver.js("return localStorage.getItem(arguments[0])==='constructor'",LANG_KEY),"invalid value not rewritten at startup")
+            choose_language(driver,"tg")
+            # Inject denial of the single synthetic preference key before scripts execute.
+            hook=driver.call("POST","/goog/cdp/execute",{"cmd":"Page.addScriptToEvaluateOnNewDocument","params":{"source":"""
+              const localeKey='layout-fixer-interface-language-v1';
+              const get=Storage.prototype.getItem, set=Storage.prototype.setItem;
+              Storage.prototype.getItem=function(k){if(k===localeKey)throw new DOMException('Synthetic denial','SecurityError');return get.call(this,k);};
+              Storage.prototype.setItem=function(k,v){if(k===localeKey)throw new DOMException('Synthetic denial','SecurityError');return set.call(this,k,v);};
+            """}})
+            try:
+                driver.goto(url);assert_language(driver,"en")
+                choose_language(driver,"ru");assert_language(driver,"ru")
+                driver.goto(url);assert_language(driver,"en")
+            finally:
+                driver.call("POST","/goog/cdp/execute",{"cmd":"Page.removeScriptToEvaluateOnNewDocument","params":{"identifier":hook["identifier"]}})
+            driver.goto(url);assert_language(driver,"tg")
+            # Actual origin offline; all assets and worker must be pinned.
+            server.shutdown();server.server_close();server_stopped=True
+            try:
+                with socket.create_connection(("127.0.0.1",server.server_port),timeout=1):
+                    raise AssertionError("Fixture origin still reachable")
+            except OSError:
+                print("PASS: fixture origin is unreachable",flush=True)
+            driver.goto(url);wait_for(lambda:driver.js("return !!document.querySelector('#losslessPanel')&&!document.querySelector('#losslessPanel').hidden"),"offline panel")
+            assert_language(driver,"tg")
+            driver.click("#openPhysicalPanel")
+            wait_for(lambda:driver.js("return document.querySelector('#physicalHeading').textContent")==LOCALES["tg"][3],"offline lazy profile restored language")
+            choose_language(driver,"ru");assert_language(driver,"ru")
+            # Actual offline relaunch, then return to English for the existing exact text tests.
+            driver.goto(url);assert_language(driver,"ru")
+            choose_language(driver,"en");driver.goto(url);assert_language(driver,"en")
+            # Ordinary TXT inputs use the browser's native textarea value model,
+            # unlike the separate byte-exact codec. Use a disposable local file.
+            ordinary_original=work/"ordinary-mixed.txt"
+            ordinary_bytes="\ufeffруддщ\r\nцщкдв\rеуые\n😀~".encode("utf-8")
+            ordinary_normalized="руддщ\nцщкдв\nеуые\n😀~"
+            expected_ordinary="hello\nworld\ntest\n😀~".encode("utf-8")
+            ordinary_original.write_bytes(ordinary_bytes)
+            ordinary_lf=work/"ordinary-lf.txt";ordinary_lf.write_bytes(ordinary_normalized.encode("utf-8"))
+            ordinary_output=work/"downloads"/"layout-fixed.txt"
+            storage_before=driver.js("return JSON.stringify(localStorage)")
+            for source_path in (ordinary_original,ordinary_lf):
+                driver.type_keys("#fileInput",str(source_path))
+                wait_for(lambda:driver.js("return document.querySelector('#source').value===arguments[0] && document.querySelector('#result').value===''",ordinary_normalized),"ordinary native TXT input normalizes line endings")
+                verify(not ordinary_output.exists(),"ordinary file selection does not download")
+                driver.click("#ruEn");driver.click("#convertBtn")
+                verify(driver.js("return document.querySelector('#result').value===arguments[0]",expected_ordinary.decode("utf-8")),"ordinary exact normalized result")
+                driver.click("#downloadBtn")
+                wait_for(lambda:ordinary_output.exists() and not list((work/"downloads").glob("*.crdownload")),"ordinary completed download")
+                verify(ordinary_output.read_bytes()==expected_ordinary,"ordinary downloaded UTF-8 without original BOM/CR")
+                ordinary_output.unlink()
+            malformed=work/"ordinary-invalid.txt";malformed.write_bytes(b"\xff")
+            driver.type_keys("#fileInput",str(malformed))
+            wait_for(lambda:driver.js("return document.querySelector('#toast').textContent.includes('not valid UTF-8')"),"ordinary invalid UTF-8 rejected")
+            verify(driver.js("return [document.querySelector('#source').value,document.querySelector('#result').value]")==[ordinary_normalized,expected_ordinary.decode("utf-8")],"malformed ordinary file preserves editor")
+            verify(driver.js("return JSON.stringify(localStorage)")==storage_before,"ordinary file actions leave device history unchanged")
+            driver.goto(url);assert_language(driver,"en")
+            # No profile script requested by the page until the explicit open.
+            verify(driver.js("return !document.querySelector('#openPhysicalPanel').hidden && document.querySelector('#physicalPanel').hidden && !performance.getEntriesByType('resource').some(e=>e.name.endsWith(arguments[0]))",PROFILE),"profile script not eagerly evaluated/requested")
+            before=driver.js("return [document.querySelector('#source').value, document.querySelector('#result').value, JSON.stringify(localStorage)]")
+            # Fake only the clipboard adapter on this disposable origin. Never read or write the OS clipboard.
+            driver.js("""window.fixtureCopy=[];window.fixtureCopyMode='pending';
+              Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText(value){
+                window.fixtureCopy.push(value);
+                if(window.fixtureCopyMode==='deny')return Promise.reject(new DOMException('Synthetic denial','NotAllowedError'));
+                if(window.fixtureCopyMode==='success')return Promise.resolve();
+                return new Promise(resolve=>{window.fixtureCopyResolve=resolve});
+              }}});""")
+            driver.click("#openPhysicalPanel")
+            wait_for(lambda:driver.js("return !document.querySelector('#physicalPanel').hidden && document.querySelector('#physicalPanel').open"),"explicit offline profile opens")
+            verify(driver.js("return performance.getEntriesByType('resource').some(e=>e.name.endsWith(arguments[0]))",PROFILE),"native lazy script resource observed")
+            verify(driver.js("return document.activeElement.id === 'physicalHeading'"),"open focus on summary")
+            driver.js("const source=document.querySelector('#physicalInput');source.value='wso-=m';source.dispatchEvent(new Event('input'));const caps=document.querySelector('#physicalCaps');caps.value='off';caps.dispatchEvent(new Event('change'));")
+            driver.click("#physicalPreview")
+            verify(driver.js("return document.querySelector('#physicalOutput').value")=="қҷҳғӯӣ","native Tajik physical preview")
+            verify(driver.js("return window.fixtureCopy.length===0&&document.querySelector('#physicalCopy').getAttribute('aria-disabled')==='false'"),"preview did not use clipboard")
+            driver.type_keys("#physicalCopy","\ue007")
+            verify(driver.js("return document.activeElement.id==='physicalCopy'"),"keyboard activation retains Copy focus while pending")
+            driver.type_keys("#physicalCopy","\ue007")
+            verify(driver.js("return window.fixtureCopy.length===1&&window.fixtureCopy[0]==='қҷҳғӯӣ'&&document.querySelector('#physicalCopy').getAttribute('aria-disabled')==='true'"),"explicit copy captured exact synthetic preview")
+            driver.js("const input=document.querySelector('#physicalInput');input.value='abc';input.dispatchEvent(new Event('input'));")
+            driver.click("#physicalPreview")
+            verify(driver.js("return document.querySelector('#physicalCopy').getAttribute('aria-disabled')==='true'&&window.fixtureCopy.length===1"),"old pending copy blocks a second write")
+            verify(driver.js("return document.activeElement.id==='physicalPreview'"),"new Preview owns focus")
+            driver.js("window.fixtureCopyResolve()")
+            wait_for(lambda:driver.js("return document.querySelector('#physicalCopy').getAttribute('aria-disabled')==='false'"),"old copy settled")
+            verify(driver.js("return document.querySelector('#physicalCopyStatus').textContent==='' && document.activeElement.id==='physicalPreview'"),"old success does not label new preview or steal focus")
+            driver.js("window.fixtureCopyMode='deny'")
+            driver.click("#physicalCopy")
+            wait_for(lambda:driver.js("return document.querySelector('#physicalCopyStatus').textContent.includes('Could not copy')"),"clipboard denial is visible")
+            verify(driver.js("return !!document.querySelector('#physicalOutput').value&&document.querySelector('#physicalCopy').getAttribute('aria-disabled')==='false'"),"denial retains manual copy route")
+            driver.js("window.fixtureCopyMode='success'")
+            driver.click("#physicalCopy")
+            wait_for(lambda:driver.js("return document.querySelector('#physicalCopyStatus').textContent==='Preview copied.'"),"explicit retry succeeds")
+            verify(driver.js("return window.fixtureCopy.at(-1)===document.querySelector('#physicalOutput').value"),"only fresh preview copied")
+            driver.click("#physicalCustomHeading")
+            k=json.loads((ROOT/"keyboard_profiles.json").read_text());rows=dict(k["profiles"]["us"]["states"]);rows["base"]="★"+rows["base"][1:]
+            custom=json.dumps({"version":1,"keys":k["keys"],"profiles":[{"id":"synthetic","states":rows}]},ensure_ascii=False,separators=(",",":"))
+            profile_path=work/"profile.json";profile_path.write_text(custom,encoding="utf-8")
+            driver.type_keys("#physicalProfileFile",str(profile_path))
+            wait_for(lambda:driver.js("return document.querySelector('#physicalJson').value")==custom,"native file selection staged exact text")
+            verify(driver.js("return !Array.from(document.querySelector('#physicalTo').options).some(x=>x.value==='synthetic')"),"staging alone does not import")
+            driver.click("#physicalImport")
+            wait_for(lambda:driver.js("return Array.from(document.querySelector('#physicalTo').options).some(x=>x.value==='synthetic')"),"explicit profile import")
+            driver.js("const to=document.querySelector('#physicalTo');to.value='synthetic';to.dispatchEvent(new Event('change'));const input=document.querySelector('#physicalInput');input.value='`';input.dispatchEvent(new Event('input'));")
+            driver.click("#physicalPreview")
+            verify(driver.js("return document.querySelector('#physicalOutput').value")=="★","custom key preview")
+            duplicate=custom.replace('"version":1','"ver\\u0073ion":2,"version":1',1)
+            dup=work/"duplicate.json";dup.write_text(duplicate,encoding="utf-8")
+            driver.type_keys("#physicalProfileFile",str(dup))
+            wait_for(lambda:driver.js("return document.querySelector('#physicalJson').value")==duplicate,"duplicate JSON staged")
+            driver.click("#physicalImport")
+            verify(driver.js("return document.querySelector('#physicalOutput').value==='' && document.querySelector('#physicalTo').value==='synthetic' && document.querySelector('#physicalImportStatus').textContent.includes('duplicate fields')"),"duplicate escaped member rejected; prior choice retained")
+            driver.click("#physicalPreview")
+            verify(driver.js("return document.querySelector('#physicalOutput').value")=="★","prior converter intact")
+            verify(driver.js("return [document.querySelector('#source').value, document.querySelector('#result').value, JSON.stringify(localStorage)]")==before,"profile leaves editor and stored history/settings unchanged")
+            driver.click("#physicalClear")
+            verify(driver.js("return document.querySelector('#physicalJson').value==='' && document.querySelector('#physicalInput').value==='' && document.querySelector('#physicalOutput').value==='' && !Array.from(document.querySelector('#physicalTo').options).some(x=>x.value==='synthetic')"),"explicit clear removes temporary profiles")
+            driver.click("#losslessFileTitle")
+            # Actual native File picker and keyboard activation. Cancel before the
+            # file-read completion callback is dispatched, in one browser task.
+            cancelled=work/"cancel.txt";cancelled.write_bytes(b"cancel")
+            choose_file(driver,cancelled)
+            verify(driver.js("""const start=document.querySelector('#losslessStart'),clear=document.querySelector('#losslessClear');
+                start.focus();start.click();const moved=document.activeElement===clear;
+                clear.click();return moved&&document.activeElement.id==='losslessFile'&&document.querySelector('#losslessDownload').disabled;"""),"focused Start moves to Cancel and explicit Cancel returns to File")
+            verify(driver.js("return document.querySelector('#losslessFile').value==='' && document.querySelector('#losslessDownload').disabled"),"cancel clears native selection; no stale download")
+            # Native keyboard Enter invokes Start; later completion must not steal focus.
+            mixed=work/"mixed.txt";mixed_bytes=ordinary_bytes
+            mixed.write_bytes(mixed_bytes);choose_file(driver,mixed)
+            driver.type_keys("#losslessStart","\ue007")
+            verify(driver.js("return document.activeElement.id==='losslessClear'"),"keyboard Enter focus moves to Cancel")
+            driver.js("document.querySelector('#losslessMode').focus()")
+            wait_for(lambda:driver.js("return !document.querySelector('#losslessDownload').disabled"),"mixed file ready")
+            verify(driver.js("return document.activeElement.id==='losslessMode'"),"completion does not steal focus")
+            # Deliberately fail only the synthetic download URL adapter, no real
+            # permission changes. Status must remain in the selected language.
+            driver.js("window.fixtureOriginalCreate=URL.createObjectURL;URL.createObjectURL=()=>{throw new Error('synthetic download denial')}")
+            try:
+                driver.click("#losslessDownload")
+                verify(driver.js("return document.querySelector('#losslessStatus').textContent.includes('could not start')"),"download failure visible")
+                driver.js("const e=document.querySelector('#uiLang');e.value='ru';e.dispatchEvent(new Event('change'))")
+                wait_for(lambda:driver.js("return document.documentElement.lang==='ru' && document.querySelector('#losslessStatus').textContent.includes('Не удалось начать')"),"download failure survives Russian language switch")
+                driver.js("const e=document.querySelector('#uiLang');e.value='tg';e.dispatchEvent(new Event('change'))")
+                wait_for(lambda:driver.js("return document.documentElement.lang==='tg' && document.querySelector('#losslessStatus').textContent.includes('Боргирӣ оғоз нашуд')"),"download failure survives Tajik language switch")
+                verify(not list((work/"downloads").iterdir()),"synthetic denied download did not create file")
+            finally:
+                driver.js("URL.createObjectURL=window.fixtureOriginalCreate;const e=document.querySelector('#uiLang');e.value='en';e.dispatchEvent(new Event('change'))")
+            driver.click("#losslessDownload")
+            mixed_encoded=work/"downloads"/"layout-fixer.lf-tj1"
+            wait_for(lambda:mixed_encoded.exists() and not list((work/"downloads").glob("*.crdownload")),"mixed encoded download")
+            verify(mixed_encoded.read_bytes()=="LF-TJ1:\ufeffhello\r\nworld\rtest\n😀~!~".encode("utf-8"),"BOM mixed newline and emoji preserved on encoding")
+            driver.js("const e=document.querySelector('#losslessMode');e.value='decode';e.dispatchEvent(new Event('change'))")
+            choose_file(driver,mixed_encoded)
+            mixed_output=convert_download(driver,work,"layout-fixer.txt",mixed_bytes)
+            mixed_encoded.unlink();mixed_output.unlink()
+            empty_encoded=work/"empty.lf-tj1";empty_encoded.write_bytes(b"LF-TJ1:");choose_file(driver,empty_encoded)
+            empty_output=convert_download(driver,work,"layout-fixer.txt",b"");empty_output.unlink()
+            # Let the defined 1-second temporary Blob URL lifetime expire before later downloads.
+            time.sleep(1.1)
+            driver.js("const e=document.querySelector('#losslessMode');e.value='encode';e.dispatchEvent(new Event('change'))")
+            bad=work/"invalid.txt";bad.write_bytes(b"\xff");choose_file(driver,bad);driver.click("#losslessStart")
+            wait_for(lambda:driver.js("return document.querySelector('#losslessStatus').textContent.includes('Invalid UTF-8')"),"strict malformed UTF-8 rejected")
+            verify(driver.js("return document.querySelector('#losslessDownload').disabled"),"invalid UTF-8 offers no export")
+            driver.click("#losslessClear")
+            f=work/"sample.txt"
+            # Exact expected encoded bytes from candidate pure Python would be a test dependency;
+            # use the actual format worst-case known constant as independent fixture.
+            f.write_bytes(b"~"*(2*1024*1024));choose_file(driver,f)
+            encoded=convert_download(driver,work,"layout-fixer.lf-tj1",b"LF-TJ1:"+b"~!~"*(2*1024*1024))
+            driver.js("const e=document.querySelector('#losslessMode');e.value='decode';e.dispatchEvent(new Event('change'));")
+            choose_file(driver,encoded)
+            convert_download(driver,work,"layout-fixer.txt",b"~"*(2*1024*1024))
+            for width in (320,360):
+                driver.call("POST","/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride","params":{"width":width,"height":800,"deviceScaleFactor":1,"mobile":False}})
+                for lang in ("en","ru","tg"):
+                    driver.js("const e=document.querySelector('#uiLang');e.value=arguments[0];e.dispatchEvent(new Event('change'));",lang)
+                    wait_for(lambda:driver.js("return document.documentElement.lang") == lang,"language switch")
+                    verify(driver.js("return document.documentElement.scrollWidth<=innerWidth"),f"no horizontal overflow {width} {lang}")
+                    for css in ("#ordinaryTxtHelp","#importBtn","#downloadBtn","#physicalFrom","#physicalTo","#physicalProfileFile","#physicalImport","#physicalPreview","#physicalCopy","#losslessStart"):
+                        verify(driver.js("const el=document.querySelector(arguments[0]);el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();return r.width>0 && r.left>=0 && r.right<=innerWidth+1;",css),f"control fits {css} {width} {lang}")
+        finally:
+            if driver:driver.close()
+            if not server_stopped:server.shutdown();server.server_close()
+            thread.join(timeout=2)
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--previous-root",type=Path,required=True)
+    parser.add_argument("--legacy",action="store_true")
+    parser.add_argument("--upgrade-only",action="store_true")
+    args=parser.parse_args()
+    run(args.previous_root.resolve(),args.legacy,args.upgrade_only)
