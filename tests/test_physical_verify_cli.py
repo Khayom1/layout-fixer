@@ -132,3 +132,36 @@ class VerifyOutput(unittest.TestCase):
             self.assertEqual((result.returncode,result.stdout),(2,b""))
         finally:
             os.close(write_fd)
+
+
+    def test_windows_path_birthtime_vs_handle_change_time_match(self):
+        from types import SimpleNamespace
+        self.write_pair("w\r\n")
+        real_fstat=os.fstat
+        def windows_descriptor(fd):
+            i=real_fstat(fd)
+            return SimpleNamespace(st_dev=i.st_dev,st_ino=i.st_ino,st_mode=i.st_mode,
+                st_size=i.st_size,st_mtime_ns=i.st_mtime_ns,st_ctime_ns=i.st_ctime_ns+100000)
+        with patch.object(profiles,"_WINDOWS",True,create=True),patch.object(profiles.os,"fstat",side_effect=windows_descriptor),contextlib.redirect_stderr(io.StringIO()) as err:
+            args=["--source","us","--target","tg","--caps","off","--input-file",str(self.source),"--verify-output",str(self.saved)]
+            self.assertEqual(profiles.main(args),0)
+        self.assertIn("matches",err.getvalue())
+
+    def test_windows_recheck_source_change_after_candidate_read(self):
+        from types import SimpleNamespace
+        self.write_pair("w")
+        real_fstat=os.fstat
+        source_ino=self.source.stat().st_ino
+        real_read=profiles._read_verified_file
+        changed=False
+        def read_pair(path,limit):
+            nonlocal changed
+            result=real_read(path,limit)
+            if path==self.saved:changed=True
+            return result
+        def windows_descriptor(fd):
+            i=real_fstat(fd)
+            return SimpleNamespace(st_dev=i.st_dev,st_ino=i.st_ino,st_mode=i.st_mode,st_size=i.st_size,
+                st_mtime_ns=i.st_mtime_ns,st_ctime_ns=i.st_ctime_ns+(100000 if changed and i.st_ino==source_ino else 0))
+        with patch.object(profiles,"_WINDOWS",True,create=True),patch.object(profiles.os,"fstat",side_effect=windows_descriptor),patch.object(profiles,"_read_verified_file",side_effect=read_pair),contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(profiles.main(["--source","us","--target","tg","--caps","off","--input-file",str(self.source),"--verify-output",str(self.saved)]),2)

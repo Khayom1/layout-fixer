@@ -276,5 +276,48 @@ class FileCliTests(unittest.TestCase):
         self.assertNotIn(str(self.root),err.getvalue())
 
 
+    def test_native_metadata_updated_file_roundtrip(self):
+        payload="ҒӮ\r\n".encode("utf-8")
+        self.src.write_bytes(payload)
+        # Set a distinct modification time, exercise native path/handle
+        # observation after an actual metadata update on this filesystem.
+        stamp=self.src.stat().st_mtime_ns-10_000_000_000
+        os.utime(self.src, ns=(stamp,stamp))
+        self.assertEqual(self.run_cli("encode").returncode,0)
+        restored=self.root/"restored-metadata.txt"
+        self.assertEqual(self.run_cli("decode",self.out,restored).returncode,0)
+        self.assertEqual(restored.read_bytes(),payload)
+        self.assert_no_temp()
+
+    def test_windows_path_ctime_can_be_birthtime_not_descriptor_change_time(self):
+        from types import SimpleNamespace
+        payload=b"stable\r\n"
+        self.src.write_bytes(payload)
+        real_fstat=os.fstat
+        def windows_descriptor(fd):
+            info=real_fstat(fd)
+            return SimpleNamespace(st_dev=info.st_dev,st_ino=info.st_ino,
+                st_mode=info.st_mode,st_size=info.st_size,st_nlink=info.st_nlink,
+                st_mtime_ns=info.st_mtime_ns,st_ctime_ns=info.st_ctime_ns+100000)
+        # CPython Windows path metadata may expose creation time while the
+        # descriptor exposes change time. Never weaken same-handle drift checks.
+        with patch.object(layout_file,"_WINDOWS",True,create=True),patch.object(layout_file.os,"fstat",side_effect=windows_descriptor):
+            self.assertEqual(layout_file.read_regular_file(self.src,PLAIN_LIMIT),payload)
+
+    def test_windows_reopened_descriptor_change_is_not_ignored(self):
+        from types import SimpleNamespace
+        self.src.write_bytes(b"stable")
+        real_fstat=os.fstat;calls=0
+        def changed(fd):
+            nonlocal calls
+            info=real_fstat(fd);calls+=1
+            return SimpleNamespace(st_dev=info.st_dev,st_ino=info.st_ino,
+                st_mode=info.st_mode,st_size=info.st_size,st_nlink=info.st_nlink,
+                st_mtime_ns=info.st_mtime_ns,st_ctime_ns=info.st_ctime_ns+(100000 if calls>=3 else 0))
+        with patch.object(layout_file,"_WINDOWS",True,create=True),patch.object(layout_file.os,"fstat",side_effect=changed):
+            with self.assertRaises(ValueError):
+                layout_file.read_regular_file(self.src,PLAIN_LIMIT)
+
+
 if __name__ == "__main__":
     unittest.main()

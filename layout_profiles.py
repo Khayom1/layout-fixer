@@ -25,6 +25,33 @@ def _file_identity(info):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
+_WINDOWS = os.name == "nt"
+
+
+def _selected_identity(path):
+    # CPython 3.12 on Windows uses birth time for stat(path).st_ctime,
+    # but change time for fstat(fd).st_ctime. Compare the same kind of
+    # observation without dropping change-time checks on the open handle.
+    info = os.stat(path)
+    if not _WINDOWS:
+        return _file_identity(info)
+    if not stat.S_ISREG(info.st_mode) or not info.st_ino:
+        raise ValueError("Selected file identity is unavailable.")
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) |
+                 getattr(os, "O_BINARY", 0))
+    try:
+        selected = os.fstat(fd)
+        # Match the common metadata before using the descriptor's change time.
+        # A path that cannot be matched to the reopened handle fails closed.
+        if (not stat.S_ISREG(selected.st_mode) or not selected.st_ino or
+                _file_identity(info)[:4] != _file_identity(selected)[:4] or
+                _file_identity(os.stat(path))[:4] != _file_identity(selected)[:4]):
+            raise ValueError("Selected file identity changed.")
+        return _file_identity(selected)
+    finally:
+        os.close(fd)
+
+
 def _read_verified_file(path, limit):
     """Read one stable regular-file observation, without creating or altering files."""
     fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) |
@@ -38,7 +65,7 @@ def _read_verified_file(path, limit):
             data = stream.read(limit + 1)
         if (len(data) != before.st_size or len(data) > limit or
                 _file_identity(os.fstat(fd)) != identity or
-                _file_identity(os.stat(path)) != identity):
+                _selected_identity(path) != identity):
             raise ValueError("Verification file changed.")
         return data, identity
     finally:
@@ -76,8 +103,8 @@ def _verify_saved_output(converter, source, candidate, source_profile, target_pr
             raise ValueError("Output exceeds verification limit.")
         actual, candidate_identity = _read_verified_file(candidate, PLAIN_LIMIT * 4)
         actual.decode("utf-8", errors="strict")
-        if (_file_identity(os.stat(source)) != source_identity or
-                _file_identity(os.stat(candidate)) != candidate_identity):
+        if (_selected_identity(source) != source_identity or
+                _selected_identity(candidate) != candidate_identity):
             raise ValueError("Verification file changed.")
     except (OSError, ValueError, RecursionError):
         return _verify_report(2, "Verification failed: unreadable, invalid or changed file.")

@@ -10,7 +10,7 @@ python3 layout_profiles.py --source us --target tg --caps off \
   --input-file source.txt --output-file converted.txt
 ```
 
-Both paths are required together. The reader refuses an observed identity, size or timestamp change while reading an identifiable input file or custom profile; this is an observed snapshot check, not protection against adversarial writers or later edits. Input is capped at 2 MiB, output at 8 MiB,
+Both paths are required together. The reader refuses an observed identity, size or timestamp change while reading an identifiable input file or custom profile; this is an observed snapshot check, not protection against adversarial writers or later edits. On Windows, path and descriptor change-time fields may differ in Python 3.12. The reader reopens the selected regular file, checks common path metadata against its handle, and compares descriptor change-time observations without dropping that check. Native Windows and macOS acceptance is required for this correction. Input is capped at 2 MiB, output at 8 MiB,
 and a custom profile file at 64 KiB. No existing output is overwritten.
 BOM, CRLF, CR, LF and unrecognized code points remain subject to the same
 physical mapping and UTF-8 rules, not a guarantee of reversibility. Ambiguity

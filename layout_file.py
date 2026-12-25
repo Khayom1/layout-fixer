@@ -18,6 +18,33 @@ def _input_identity(info):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
+_WINDOWS = os.name == "nt"
+
+
+def _selected_identity(path):
+    # CPython 3.12 on Windows uses birth time for stat(path).st_ctime,
+    # but change time for fstat(fd).st_ctime. Compare the same kind of
+    # observation without dropping change-time checks on the open handle.
+    info = os.stat(path)
+    if not _WINDOWS:
+        return _input_identity(info)
+    if not stat.S_ISREG(info.st_mode) or not info.st_ino:
+        raise ValueError("Selected file identity is unavailable.")
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) |
+                 getattr(os, "O_BINARY", 0))
+    try:
+        selected = os.fstat(fd)
+        # Match the common metadata before using the descriptor's change time.
+        # A path that cannot be matched to the reopened handle fails closed.
+        if (not stat.S_ISREG(selected.st_mode) or not selected.st_ino or
+                _input_identity(info)[:4] != _input_identity(selected)[:4] or
+                _input_identity(os.stat(path))[:4] != _input_identity(selected)[:4]):
+            raise ValueError("Selected file identity changed.")
+        return _input_identity(selected)
+    finally:
+        os.close(fd)
+
+
 def read_regular_file(path: Path, limit: int) -> bytes:
     # Nonblocking open avoids hanging on a FIFO on platforms that provide it.
     # A stable observation is required; this cannot certify an adversarial writer
@@ -35,7 +62,7 @@ def read_regular_file(path: Path, limit: int) -> bytes:
             data = stream.read(limit + 1)
         if (len(data) != before.st_size or len(data) > limit or
                 _input_identity(os.fstat(fd)) != identity or
-                _input_identity(os.stat(path)) != identity):
+                _selected_identity(path) != identity):
             raise ValueError("Input changed during read.")
         return data
     finally:
