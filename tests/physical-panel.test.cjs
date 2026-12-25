@@ -1,12 +1,13 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),crypto=require('node:crypto');
 const manifest=require('./fixtures/profile-manifest.json'),bundle=fs.readFileSync(manifest.name,'utf8'),html=fs.readFileSync('index.html','utf8'),data=require('../keyboard_profiles.json');
-function fixture(missing=null,writeText=undefined,webCrypto=crypto.webcrypto){
+function fixture(missing=null,writeText=undefined,webCrypto=crypto.webcrypto,withGate=true){
  const events=new Map(), nodes=new Map(), doc={documentElement:{lang:'en'},createElement(){return {value:'',textContent:''}},getElementById(id){if(id===missing)return null;return nodes.get(id)||null;}};
  const make=id=>{let disabled=false;const attrs=new Map();return {id,value:'',textContent:'',hidden:id==='physicalPanel',get disabled(){return disabled},set disabled(value){disabled=value;if(value&&doc.activeElement===this)doc.activeElement=null},setAttribute(k,v){attrs.set(k,String(v))},getAttribute(k){return attrs.get(k)||null},focus(){if(!disabled)doc.activeElement=this},children:[],addEventListener(name,fn){events.set(id+':'+name,fn)},replaceChildren(...all){this.children=all},trigger(name){return events.get(id+':'+name)?.()}}};
  for(const m of html.matchAll(/id="([^"]+)"/g))nodes.set(m[1],make(m[1]));
  for(const id of ['source','result'])nodes.get(id).value='existing '+id;
  let observed=null;
  const sandbox={crypto:webCrypto,navigator:writeText?{clipboard:{writeText}}:{},document:doc,TextEncoder,TextDecoder,ArrayBuffer,MutationObserver:class{constructor(fn){observed=fn}observe(node,opts){assert.equal(node,doc.documentElement);assert.deepEqual(Array.from(opts.attributeFilter),['lang'])}},window:{addEventListener(n,fn){events.set('window:'+n,fn)}},fetch(){throw Error('network not allowed')},localStorage:{setItem(){throw Error('storage not allowed')},getItem(){throw Error('storage not allowed')}},sessionStorage:{setItem(){throw Error('storage not allowed')},getItem(){throw Error('storage not allowed')}}};
+ if(withGate){const a=fs.readFileSync("app.js","utf8"),start=a.indexOf(" const copyFlightKey="),end=a.indexOf(" let copyPageEpoch=",start);if(start>=0&&end>start)vm.runInNewContext(a.slice(start,end),sandbox);}
  vm.runInNewContext(bundle,sandbox);
  return {nodes,events,doc,get:id=>nodes.get('physical'+id),language(value){doc.documentElement.lang=value;observed()},exit(){events.get('window:pagehide')()}};
 }
@@ -130,4 +131,18 @@ test('inspection invalidates on changed input, same profile ID replacement, clea
   const f=fixture();f.get('Json').value=custom();press(f,'Import');change(f,'To','my-layout');press(f,'Inspect');assert.notEqual(f.get('InspectStatus').textContent,'');
   reset(f);assert.equal(f.get('InspectStatus').textContent,'');
  }
+});
+
+test("physical copy rejects shared editor owner without queuing and fails closed without coordinator",async()=>{
+ const writes=[],f=fixture(null,async v=>writes.push(v));source(f,"w");change(f,"Caps","off");press(f,"Preview");
+ const gate=f.doc[Symbol.for("layout-fixer.clipboard-flight-v1")],owner=gate.claim();
+ await press(f,"Copy");assert.deepEqual(writes,[]);assert.match(f.get("CopyStatus").textContent,/earlier copy request/);
+ gate.release(owner);await press(f,"Copy");assert.deepEqual(writes,["қ"]);
+ const missing=fixture(null,async v=>writes.push(v),crypto.webcrypto,false);source(missing,"w");change(missing,"Caps","off");press(missing,"Preview");await press(missing,"Copy");assert.deepEqual(writes,["қ"]);assert.match(missing.get("CopyStatus").textContent,/Could not copy/);
+});
+
+test("without the document coordinator physical copy never writes",async()=>{
+ const writes=[],f=fixture(null,async v=>writes.push(v),crypto.webcrypto,false);
+ source(f,"w");change(f,"Caps","off");press(f,"Preview");await press(f,"Copy");
+ assert.deepEqual(writes,[]);assert.match(f.get("CopyStatus").textContent,/Could not copy/);
 });

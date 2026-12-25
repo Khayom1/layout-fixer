@@ -13,13 +13,13 @@ const origin = "https://layout.example";
 const unavailable = new Error("offline");
 const expectedScripts = [
     "layout_fixer_detection.js", "app.js",
-    "physical-loader.9b814ef1c7cdb15c.js", "lossless-panel.879304d4153fccde.js",
+    "physical-loader.37245e38937f030a.js", "lossless-panel.879304d4153fccde.js",
 ];
 const expectedAssets = [
     "./", "./index.html", "./app.js", "./layout_fixer_detection.js",
     "./lossless-worker.d47dea7070e50e09.js", "./lossless-panel.879304d4153fccde.js",
     "./manifest.webmanifest", "./assets/icon.svg", "./assets/layout-fixer-hero.svg",
-    "./physical-panel.f6139654f4154c94.js", "./physical-loader.9b814ef1c7cdb15c.js",
+    "./physical-panel.19ca02941a14f251.js", "./physical-loader.37245e38937f030a.js",
 ];
 const pins = JSON.parse(source.match(/const SHELL_DIGESTS = new Map\(Object.entries\((\{[\s\S]*?\})\).map/)[1]);
 const fileFor = value => value === "./" ? "index.html" : value.slice(2);

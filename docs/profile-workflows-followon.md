@@ -93,3 +93,21 @@ Use `--expect-fingerprint` to require the previously selected configuration.
 The standalone JavaScript converter exposes the same report via `inspect`. In the proposed physical keyboard preview, **Inspect mapping** displays a concise, localized summary, without reading editor text or replacing it. Changing input, settings or imported profiles clears that summary. The separate configuration fingerprint can be used to guard an explicit CLI operation. Browser acceptance of the new control remains pending.
 
 
+## Preview responsiveness and clipboard coordination (development follow-on)
+
+The physical-preview engine compiles the selected mapping in a bounded,
+private configuration cache. It converts only effective changes or ambiguous
+glyphs, preserving unmatched characters and the previous ambiguity semantics.
+No user text is cached, and mapping fingerprints and inspection are unchanged.
+The preview retains its 64 KiB UTF-8 input limit; the larger standalone-engine
+measurements do not increase the interface limit. The proposed synthetic
+offline-browser fixture checks the actual preview at that limit against an
+independent mapping oracle. Browser timing is diagnostic, not a device claim.
+
+Ordinary and physical-preview copy requests share one document-local flight.
+A pending request blocks another write without queuing or automatically
+retrying. A copy result is shown only while its source context remains current. The
+ordinary editor permits legacy fallback only with its original focus context;
+the manual selection route remains available. Clipboard permission
+and OS behavior depend on the browser. Synthetic clipboard fixtures do not
+certify actual hardware clipboard access.

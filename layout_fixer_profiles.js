@@ -182,23 +182,46 @@
       }
       return candidates;
     }
+    // Compile only effective changes and ambiguity markers once per bounded
+    // source/target/state selection. No document text enters this cache.
+    const compiled = new Map();
+    function effectiveTable(source,target,caps) {
+      const key = source + "/" + target + "/" + caps;
+      const cached = compiled.get(key);
+      if (cached) {
+        compiled.delete(key); compiled.set(key,cached);
+        return cached;
+      }
+      const effects = new Map();
+      for (const [char,targets] of candidateTable(source,target,caps)) {
+        if (targets.size !== 1) effects.set(char,null);
+        else {
+          const result=targets.values().next().value;
+          if (result !== char) effects.set(char,result);
+        }
+      }
+      // Every glyph is emitted as a Unicode escape; regex metacharacters and
+      // astral glyphs are literal single code points, never user-supplied syntax.
+      const pattern = effects.size ? new RegExp("[" + [...effects.keys()].map(
+        char=>"\\u{"+char.codePointAt(0).toString(16)+"}").join("")+"]","gu") : null;
+      const value={effects,pattern};
+      if (compiled.size >= 64) compiled.delete(compiled.keys().next().value);
+      compiled.set(key,value);
+      return value;
+    }
     function convertProfile(text, source, target, caps = "unknown") {
-      if (typeof text !== "string" || !profiles.has(source) || !profiles.has(target) ||
+      if (typeof text !== "string" || typeof source !== "string" || typeof target !== "string" ||
+          !profiles.has(source) || !profiles.has(target) ||
           typeof caps !== "string" || !Object.hasOwn(states, caps)) throw new TypeError("Invalid text, profile or Caps Lock state");
-      const candidates = candidateTable(source,target,caps);
-      const mappings = new Map();
-      const ambiguous = new Set();
-      for (const [char, targets] of candidates) {
-        if (targets.size === 1) mappings.set(char, targets.values().next().value);
-        else ambiguous.add(char);
-      }
-      let count = 0;
-      let output = "";
-      for (const char of text) {
-        if (ambiguous.has(char)) count++;
-        output += mappings.get(char) ?? char;
-      }
-      return {text: output, ambiguous: count};
+      const {effects,pattern}=effectiveTable(source,target,caps);
+      if (!pattern) return {text,ambiguous:0};
+      let ambiguous=0;
+      const output=text.replace(pattern,char=>{
+        const result=effects.get(char);
+        if(result!==null)return result;
+        ambiguous++;return char;
+      });
+      return {text:output,ambiguous};
     }
     // Hash only the chosen configuration; document text never enters the digest.
     convertProfile.fingerprint = async function(source, target, caps = "unknown") {

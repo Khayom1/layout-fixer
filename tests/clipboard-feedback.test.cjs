@@ -14,26 +14,29 @@ const labels = [
     ["tg", "Натиҷа нусхабардорӣ шуд", "Худкор нусхабардорӣ нашуд. Натиҷаро дастӣ нусхабардорӣ кунед."],
 ];
 
-function editor(language, mode) {
+function editor(language, mode, writer) {
     const nodes = new Map();
     const writes = [];
     let fallback = 0, selections = 0;
+    const events=new Map(),doc={activeElement:null,addEventListener(n,fn){events.set(n,fn)}};
     const element = () => ({
-        value: "", textContent: "",
+        value: "", textContent: "", selectionStart:1,selectionEnd:3,selectionDirection:"backward",scrollTop:4,scrollLeft:5,
         classList: { add() {}, remove() {}, toggle() {} },
         setAttribute() {}, append() {}, replaceChildren() {},
-        select() { selections++; },
+        focus() {doc.activeElement=this;events.get("focusin")?.();},
+        select() { selections++;this.focus();this.selectionStart=0;this.selectionEnd=this.value.length;this.selectionDirection="none"; },
+        setSelectionRange(start,end,direction){this.selectionStart=start;this.selectionEnd=end;this.selectionDirection=direction;},
     });
     const get = id => {
         if (!nodes.has(id)) nodes.set(id, element());
         return nodes.get(id);
     };
     const navigator = mode === "missing" ? {} : { clipboard: { async writeText(value) {
+        if(writer)return writer(value);
         if (mode !== "direct") throw new Error("fixture denies clipboard");
         writes.push(value);
     } } };
-    vm.runInNewContext(app, {
-        document: {
+    Object.assign(doc,{
             getElementById: get, documentElement: element(), querySelectorAll: () => [],
             createElement: element,
             execCommand(command) {
@@ -42,8 +45,9 @@ function editor(language, mode) {
                 if (mode === "throw") throw new Error("fixture fallback failure");
                 return mode === "legacy" || mode === "missing";
             },
-        },
-        navigator, window: { LayoutFixerDetection: detection },
+    });
+    vm.runInNewContext(app,{document:doc,
+        navigator, window: { LayoutFixerDetection: detection,addEventListener(n,fn){events.set(n,fn)} },
         setTimeout: () => 0, clearTimeout() {},
         localStorage: { getItem: () => null, setItem() {} },
     });
@@ -52,9 +56,9 @@ function editor(language, mode) {
     get("convertBtn").onclick();
     assert.equal(get("result").value, "hello");
     return {
-        get, writes,
+        get, writes, doc, events,
         counts: () => [fallback, selections],
-        copy: () => get("copyBtn").onclick(),
+        copy: () => {get("copyBtn").focus();return get("copyBtn").onclick();},
     };
 }
 
@@ -70,6 +74,36 @@ for (const [language, copied, failed] of labels) {
             assert.equal(fixture.get("source").value, "руддщ");
             assert.equal(fixture.get("result").value, "hello");
             assert.equal(fixture.get("copyBtn").disabled, false);
+            assert.equal(fixture.doc.activeElement,fixture.get("copyBtn"));
+            assert.deepEqual([fixture.get("result").selectionStart,fixture.get("result").selectionEnd,fixture.get("result").selectionDirection],[1,3,"backward"]);
         });
     }
 }
+
+test("editor one-flight and shared owner cannot overlap, no queue or stale success",async()=>{
+ let resolve,writes=[];const f=editor("en","direct",value=>{writes.push(value);return new Promise(r=>resolve=r);});
+ const gate=f.doc[Symbol.for("layout-fixer.clipboard-flight-v1")];
+ const owner=gate.claim();await f.copy();assert.deepEqual(writes,[]);assert.match(f.get("toast").textContent,/pending/);
+ gate.release(owner);const p=f.copy();await f.copy();assert.deepEqual(writes,["hello"]);assert.equal(gate.claim(),null);
+ f.get("source").value="новый";f.get("source").oninput();resolve();await p;
+ assert.notEqual(f.get("toast").textContent,"Result copied");const next=gate.claim();assert.ok(next);gate.release(next);
+});
+test("late denial and focus ABA must not invoke fallback or take focus",async()=>{
+ for(const aba of [false,true]){
+  let reject;const f=editor("en","direct",()=>new Promise((_,r)=>reject=r));
+  const p=f.copy();f.get("source").focus();if(aba)f.get("copyBtn").focus();reject(new Error("denied"));await p;
+  assert.deepEqual(f.counts(),[0,0]);assert.equal(f.doc.activeElement,f.get(aba?"copyBtn":"source"));assert.match(f.get("toast").textContent,/Could not copy/);
+ }
+});
+test("pagehide invalidates pending result but does not release OS write until it settles",async()=>{
+ let reject;const f=editor("en","direct",()=>new Promise((_,r)=>reject=r));
+ const p=f.copy();f.events.get("pagehide")();const gate=f.doc[Symbol.for("layout-fixer.clipboard-flight-v1")];
+ assert.equal(gate.claim(),null);reject(new Error("denied"));await p;assert.deepEqual(f.counts(),[0,0]);const owner=gate.claim();assert.ok(owner);gate.release(owner);
+});
+
+test("two direct clicks during one pending write do not start a second write",async()=>{
+ const pending=[],writes=[],f=editor("en","direct",value=>{writes.push(value);return new Promise(resolve=>pending.push(resolve));});
+ const first=f.copy(),second=f.copy();
+ const count=writes.length;for(const resolve of pending)resolve();await Promise.all([first,second]);
+ assert.equal(count,1);
+});

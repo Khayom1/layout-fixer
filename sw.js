@@ -1,6 +1,6 @@
 "use strict";
 // Bump this whenever the deployed shell files change.
-const SHELL_REVISION = "prototype-19-safe-history-input";
+const SHELL_REVISION = "prototype-21-compiled-clipboard";
 const SCOPE = new URL(self.registration.scope);
 const SCOPE_CACHE_PREFIX = "layout-fixer-shell:" + encodeURIComponent(SCOPE.href) + ":";
 const CACHE_NAME = SCOPE_CACHE_PREFIX + SHELL_REVISION;
@@ -14,23 +14,23 @@ const APP_SHELL = [
   "./manifest.webmanifest",
   "./assets/icon.svg",
   "./assets/layout-fixer-hero.svg",
-  "./physical-panel.f6139654f4154c94.js",
-  "./physical-loader.9b814ef1c7cdb15c.js"
+  "./physical-panel.19ca02941a14f251.js",
+  "./physical-loader.37245e38937f030a.js"
 ].map(path => new URL(path, SCOPE).href);
 const SHELL_DOCUMENT = new URL("./index.html", SCOPE).href;
 const SHELL_URLS = new Set(APP_SHELL);
 const SHELL_DIGESTS = new Map(Object.entries({
-  "./": "00fbd016d3f06792c1550a2195d89cb04f57f32d9fda49c0aafff2d81367e3f1",
-  "./index.html": "00fbd016d3f06792c1550a2195d89cb04f57f32d9fda49c0aafff2d81367e3f1",
-  "./app.js": "efcc969cb670a0cf0b597f39db000a1f86702191c015419bb7ce22a49184b0e9",
+  "./": "34bff351e3897db6e64d25c604fcc8138a497fae799146168c366784651e2b7b",
+  "./index.html": "34bff351e3897db6e64d25c604fcc8138a497fae799146168c366784651e2b7b",
+  "./app.js": "0be574d100584fcbc42a5dddc3c010a0fa5eeac32f173ce035bf15b92cc0bcfe",
   "./layout_fixer_detection.js": "1ac62dd595cb5fd641014504c3443f9d278cfe30c22f4ee39689576a746fe266",
   "./lossless-worker.d47dea7070e50e09.js": "d47dea7070e50e09e74488c8d6d1f67d859c787fae22ee106d6aae39e8e8d29b",
   "./lossless-panel.879304d4153fccde.js": "879304d4153fccdedb48d807b5100332c35904f1c08175803c01b2935107ce78",
   "./manifest.webmanifest": "6bb5aeb367d9b4ecf20cb7b1c5ee9823a52d28f24f09d2cbefd6042d84445489",
   "./assets/icon.svg": "c56bd63547a1279390278e0553f270d9a768eaa490d6d5ea823229b969e79fbc",
   "./assets/layout-fixer-hero.svg": "3647d8f044cfb4a6dbb230ad81292b30165a1ef5d1cc5b205f67d3d40c210eee",
-  "./physical-panel.f6139654f4154c94.js": "f6139654f4154c94689f60377d2bf52f4b779b50d1fc445f5f259a7cc802fc07",
-  "./physical-loader.9b814ef1c7cdb15c.js": "9b814ef1c7cdb15c8ed645868cc3e99f2c423913d47c45521aa6b2b905f885b8"
+  "./physical-panel.19ca02941a14f251.js": "19ca02941a14f2515ecfa17e1e95355c68c452763d14b3daea0e01c11d0267a4",
+  "./physical-loader.37245e38937f030a.js": "37245e38937f030a6db0ed55379d07de8a346a1cda3256fb93ffc42f6678cc0b"
 }).map(([path,digest])=>[new URL(path,SCOPE).href,digest]));
 
 function nestedOfflinePage() {

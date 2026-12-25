@@ -7,7 +7,7 @@ function locale(){return copy[document.documentElement.lang.toLowerCase().split(
 function render(){const c=locale();b.textContent=c[0];b.disabled=state===1||state===3;status.textContent=state===1?c[1]:state===2?c[2]:state===3?c[3]:''}
 function open(){if(!active)return;p.open=true;p.querySelector('summary')?.focus()}
 b.addEventListener('click',()=>{if(state===1||state===3)return;if(!p.hidden){open();return;}state=1;render();
-const script=document.createElement('script');script.src=new URL('physical-panel.f6139654f4154c94.js',document.baseURI).href;script.integrity='sha256-9hOWVPQVTJRon2A3fSv1L0t3m1DR/ERfXyWafMgC/Ac=';script.crossOrigin='anonymous';
+const script=document.createElement('script');script.src=new URL('physical-panel.19ca02941a14f251.js',document.baseURI).href;script.integrity='sha256-GcoClBoU8lFez6F+HpU1XGjEUnY9FLPa6g4BwR0CZ6Q=';script.crossOrigin='anonymous';
 script.onload=()=>{if(p.hidden){state=3;render();return;}state=0;render();open()};
 script.onerror=()=>{script.remove();state=2;render()};
 document.head.appendChild(script);

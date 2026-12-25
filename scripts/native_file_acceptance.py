@@ -125,7 +125,7 @@ def run(previous,legacy,upgrade_only,previous_main=False):
             if not controlled(driver):driver.goto(url)
             wait_for(lambda:controlled(driver),"old controller")
             old_cache="layout-fixer-v4-3" if legacy else driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':'+arguments[0]",old_revision)
-            new_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':prototype-19-safe-history-input'")
+            new_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':prototype-21-compiled-clipboard'")
             old_hash=sha((previous/"index.html").read_bytes())
             verify(read_cache_digest(driver,url,old_cache)==old_hash,"old shell exact")
             if previous_main:
@@ -244,7 +244,7 @@ def run(previous,legacy,upgrade_only,previous_main=False):
                 window.fixtureCopy.push(value);
                 if(window.fixtureCopyMode==='deny')return Promise.reject(new DOMException('Synthetic denial','NotAllowedError'));
                 if(window.fixtureCopyMode==='success')return Promise.resolve();
-                return new Promise(resolve=>{window.fixtureCopyResolve=resolve});
+                return new Promise((resolve,reject)=>{window.fixtureCopyResolve=resolve;window.fixtureCopyReject=reject});
               }}});""")
             driver.click("#openPhysicalPanel")
             wait_for(lambda:driver.js("return !document.querySelector('#physicalPanel').hidden && document.querySelector('#physicalPanel').open"),"explicit offline profile opens")
@@ -261,6 +261,31 @@ def run(previous,legacy,upgrade_only,previous_main=False):
             driver.click("#physicalPreview")
             verify(driver.js("return document.querySelector('#physicalOutput').value")=="қҷҳғӯӣ","native Tajik physical preview")
             verify(driver.js("return window.fixtureCopy.length===0&&document.querySelector('#physicalCopy').getAttribute('aria-disabled')==='false'"),"preview did not use clipboard")
+            # Exact real DOM conversion at the 64 KiB boundary, while offline.
+            # Independent keyboard-position oracle; timing is a diagnostic only.
+            profile_data=json.loads((ROOT/"keyboard_profiles.json").read_text())["profiles"]
+            unit="wso-=m!? ABC xyz — ҒӮ Ω العربية 😀 e\u0301\n\t"
+            text=unit*(65536//len(unit.encode("utf-8")))+" "*(65536%len(unit.encode("utf-8")))
+            assert len(text.encode("utf-8"))==65536
+            for caps,states in (("off",("base","shift")),("unknown",("base","shift","caps","capsShift"))):
+                targets={}
+                for state in states:
+                    for glyph,out in zip(profile_data["us"]["states"][state],profile_data["tg"]["states"][state]):
+                        targets.setdefault(glyph,set()).add(out)
+                expected="".join(next(iter(targets[glyph])) if glyph in targets and len(targets[glyph])==1 else glyph for glyph in text)
+                ambiguity=sum(len(targets.get(glyph,()))>1 for glyph in text)
+                result=driver.js("""const [text,caps]=arguments,input=document.querySelector('#physicalInput'),mode=document.querySelector('#physicalCaps');
+                  input.value=text;input.dispatchEvent(new Event('input'));mode.value=caps;mode.dispatchEvent(new Event('change'));
+                  const start=performance.now();document.querySelector('#physicalPreview').click();const elapsed=performance.now()-start;
+                  return {output:document.querySelector('#physicalOutput').value,status:document.querySelector('#physicalStatus').textContent,
+                    ms:elapsed,clipboard:window.fixtureCopy.length};""",text,caps)
+                verify(result["output"]==expected and result["clipboard"]==0 and
+                       (result["status"]==f"Ambiguous glyphs preserved: {ambiguity}. Review before using." if ambiguity else result["status"]=="Preview ready. Nothing has been replaced."),
+                       f"native offline 64 KiB physical preview {caps}: exact output and ambiguity, no copy")
+                print(f"PERF offline physical DOM preview {caps}, 65536 UTF-8 bytes: {result['ms']:.2f} ms (single observation)")
+            driver.js("const input=document.querySelector('#physicalInput');input.value='wso-=m';input.dispatchEvent(new Event('input'));const caps=document.querySelector('#physicalCaps');caps.value='off';caps.dispatchEvent(new Event('change'));")
+            driver.click("#physicalPreview")
+            verify(driver.js("return document.querySelector('#physicalOutput').value")=="қҷҳғӯӣ","restore small preview for explicit copy fixture")
             driver.type_keys("#physicalCopy","\ue007")
             verify(driver.js("return document.activeElement.id==='physicalCopy'"),"keyboard activation retains Copy focus while pending")
             driver.type_keys("#physicalCopy","\ue007")
@@ -301,6 +326,33 @@ def run(previous,legacy,upgrade_only,previous_main=False):
             driver.click("#physicalPreview")
             verify(driver.js("return document.querySelector('#physicalOutput').value")=="★","prior converter intact")
             verify(driver.js("return [document.querySelector('#source').value, document.querySelector('#result').value, JSON.stringify(localStorage)]")==before,"profile leaves editor and stored history/settings unchanged")
+
+            # Cross-panel synthetic clipboard: the real OS clipboard is never used.
+            driver.js("""window.fixtureCopy=[];window.fixtureCopyMode='pending';
+              const input=document.querySelector('#source');input.value='руддщ';input.dispatchEvent(new Event('input'));
+              document.querySelector('#convertBtn').click();""")
+            driver.click("#copyBtn")
+            verify(driver.js("return window.fixtureCopy.length===1 && window.fixtureCopy[0]==='hello'"),"explicit editor copy owns document flight")
+            driver.click("#physicalCopy")
+            verify(driver.js("return window.fixtureCopy.length===1 && document.querySelector('#physicalCopyStatus').textContent.includes('earlier copy request')"),"editor pending blocks physical write without queue")
+            driver.js("window.fixtureCopyResolve()")
+            wait_for(lambda:driver.js("return document.querySelector('#toast').textContent==='Result copied'"),"editor copy settled")
+            driver.click("#physicalCopy")
+            verify(driver.js("return window.fixtureCopy.length===2 && window.fixtureCopy[1]==='★'"),"physical retry is explicit after release")
+            driver.click("#copyBtn")
+            verify(driver.js("return window.fixtureCopy.length===2 && document.querySelector('#toast').textContent.includes('pending')"),"physical pending blocks editor write")
+            driver.js("window.fixtureCopyResolve()")
+            wait_for(lambda:driver.js("return document.querySelector('#physicalCopyStatus').textContent==='Preview copied.'"),"physical copy settled")
+            driver.js("""window.fixtureCopyMode='pending';window.fixtureFallback=0;
+              window.fixtureExec=document.execCommand;document.execCommand=()=>{window.fixtureFallback++;return true};""")
+            try:
+                driver.click("#copyBtn")
+                driver.js("document.querySelector('#source').focus();window.fixtureCopyReject(new DOMException('Synthetic denial','NotAllowedError'))")
+                wait_for(lambda:driver.js("return document.querySelector('#toast').textContent.includes('Could not copy automatically')"),"late denied editor write shows localized manual fallback")
+                verify(driver.js("return document.activeElement.id==='source'&&window.fixtureFallback===0"),"late denial never steals focus or calls OS fallback")
+            finally:
+                driver.js("document.execCommand=window.fixtureExec")
+            driver.click("#clearBtn")
             driver.click("#physicalClear")
             verify(driver.js("return document.querySelector('#physicalJson').value==='' && document.querySelector('#physicalInput').value==='' && document.querySelector('#physicalOutput').value==='' && !Array.from(document.querySelector('#physicalTo').options).some(x=>x.value==='synthetic')"),"explicit clear removes temporary profiles")
             driver.click("#losslessFileTitle")
