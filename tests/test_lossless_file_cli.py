@@ -4,10 +4,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import contextlib,io
+import layout_file
 from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 
-from layout_file import convert_bytes, publish_new_file, PLAIN_LIMIT, CODED_LIMIT, CleanupFailure
+from layout_file import convert_bytes, publish_new_file, PLAIN_LIMIT, CODED_LIMIT, CleanupFailure, PublicationUncertain
 from layout_fixer import encode_lossless_tajik
 
 SCRIPT = Path(__file__).resolve().parents[1] / "layout_file.py"
@@ -207,6 +209,71 @@ class FileCliTests(unittest.TestCase):
         self.assertEqual(convert_bytes("decode", b"LF-TJ1:" + b"~!a"), b"a")
         with self.assertRaises(ValueError):
             convert_bytes("decode", b"LF-TJ1:" + b"g" * (PLAIN_LIMIT // 2 + 1))
+
+
+    def test_unknown_initial_temp_identity_is_uncertain(self):
+        with patch("layout_file.os.fstat", side_effect=OSError("synthetic metadata failure")):
+            with self.assertRaises(PublicationUncertain):
+                publish_new_file(self.out, b"complete")
+        self.assertFalse(self.out.exists())
+        self.assertEqual(len(list(self.root.glob(".layout-fixer-*"))), 1)
+
+    def test_short_write_cannot_publish_incomplete_file(self):
+        real_open = os.fdopen
+        class ShortWriter:
+            def __init__(self, stream): self.stream = stream
+            def __enter__(self): return self
+            def __exit__(self, *exc): self.stream.close()
+            def write(self, data): return self.stream.write(data[:-1])
+            def flush(self): self.stream.flush()
+            def fileno(self): return self.stream.fileno()
+        def open_wrapper(fd, mode, *args, **kwargs):
+            stream = real_open(fd, mode, *args, **kwargs)
+            return ShortWriter(stream) if mode == "wb" else stream
+        with patch("layout_file.os.fdopen", side_effect=open_wrapper):
+            with self.assertRaises(OSError):
+                publish_new_file(self.out, b"complete")
+        self.assertFalse(self.out.exists())
+        self.assert_no_temp()
+
+    def test_same_length_changed_bytes_detected_before_link(self):
+        sync = os.fsync
+        def corrupt(fd):
+            sync(fd)
+            os.lseek(fd, 0, os.SEEK_SET)
+            os.write(fd, b"X")
+            sync(fd)
+        with patch("layout_file.os.fsync", side_effect=corrupt):
+            with self.assertRaises(OSError):
+                publish_new_file(self.out, b"complete")
+        self.assertFalse(self.out.exists())
+        self.assert_no_temp()
+
+    def test_post_link_replacement_never_deletes_unrelated_entry(self):
+        link = os.link
+        def replace(src, target):
+            link(src, target)
+            Path(target).unlink()
+            Path(target).write_bytes(b"not ours")
+        with patch("layout_file.os.link", side_effect=replace):
+            with self.assertRaises(PublicationUncertain):
+                publish_new_file(self.out, b"complete")
+        self.assertEqual(self.out.read_bytes(), b"not ours")
+        self.assertEqual(len(list(self.root.glob(".layout-fixer-*"))), 1)
+
+
+    def test_observed_changed_input_identity_never_publishes(self):
+        self.src.write_bytes(b"original")
+        alternate=self.root/"replacement.txt";alternate.write_bytes(b"original")
+        real_stat=os.stat
+        def changed(path,*args,**kwargs):
+            if Path(path)==self.src:
+                return real_stat(alternate,*args,**kwargs)
+            return real_stat(path,*args,**kwargs)
+        with patch.object(layout_file.os,"stat",side_effect=changed),contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(layout_file.main(["encode",str(self.src),str(self.out)]),1)
+        self.assertFalse(self.out.exists());self.assert_no_temp()
+        self.assertNotIn(str(self.root),err.getvalue())
 
 
 if __name__ == "__main__":

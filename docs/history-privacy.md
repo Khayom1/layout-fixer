@@ -9,10 +9,15 @@ whether new successful conversions are recorded:
 | This tab only | Memory, until the tab closes | Still available locally |
 | Save on this device | Browser local storage | Preserved |
 
-New installations start in tab-only mode. Existing valid, nonempty legacy history
-keeps the previous saved-history behavior unless the user changes the setting.
+In this development follow-on, new installations start with history Off; the merged predecessor uses tab-only history by default. Existing valid, nonempty legacy history
+without a saved preference remains visible in tab-only mode; device storage for
+new entries requires an explicit valid setting. An invalid stored preference
+defaults to Off. No stored row is deleted by
+this choice.
 The explicit setting is remembered separately from conversion text. Switching
 to device storage does not upload or copy earlier tab-only entries to storage.
+
+Opening a different saved conversion while the current editor contains text now requires explicit confirmation. The row and editor state are checked again before replacement; canceling, an observed history or privacy change, or new input preserves the current editor. Opening a valid entry into an empty editor does not need the replacement prompt. No additional history row is created.
 
 Use **Clear all history** to delete saved history and the current tab's history
 after confirmation. The current source and result remain unchanged. If the
@@ -24,7 +29,10 @@ system backups, clipboard contents or files downloaded by the user.
 If the browser prevents saving a preference, new history is not written by that
 tab; the interface warns that the setting may not persist for the next visit.
 A privacy-setting change in another tab blocks subsequent writes before a
-reload or explicit new choice. The browser's local-storage operations are not
+reload or explicit new choice; an observed Off event remains restrictive even
+if the preference value has already changed back. Denied preference reads hide
+local rows and pause saved-history operations; previously rendered controls
+recheck the current preference and saved snapshot. Hiding rows is not deletion. The browser's local-storage operations are not
 an atomic multi-tab transaction, so sequential conflict detection is not a
 guarantee against all simultaneous races. Older cached app versions that predate
 the feature do not enforce its new setting. Reload other open tabs after an

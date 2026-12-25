@@ -46,8 +46,8 @@ def check_keyboard(driver):
     driver.type_keys("#source","\ue009\ue007\ue000") # W3C Ctrl+Enter; release modifier.
     verify(value(driver,"result")=="hello","native keyboard Ctrl+Enter converts source")
     verify(driver.js("return document.activeElement.id")=="source","successful shortcut retains source focus")
-    verify(storage(driver,HISTORY) is None and value(driver,"historyMode")=="session",
-           "fresh tab-only conversion stores no raw history")
+    verify(storage(driver,HISTORY) is None and value(driver,"historyMode")=="off" and driver.js("return !document.querySelector('.history-item')"),
+           "fresh Off conversion records no raw history")
     input_text(driver,"")
     driver.click("#convertBtn")
     verify(value(driver,"result")=="" and driver.js("return document.querySelector('#copyBtn').disabled"),
@@ -87,6 +87,7 @@ def check_review(driver):
 
 
 def check_file_and_privacy(driver,origin):
+    choose(driver,"historyMode","session")
     driver.click("#ruEn")
     input_text(driver,"руддщ")
     driver.click("#convertBtn")
@@ -103,6 +104,16 @@ def check_file_and_privacy(driver,origin):
            "explicit persistent mode saves only new conversion")
     driver.goto(origin+"/index.html")
     verify(value(driver,"historyMode")=="persistent" and storage(driver,HISTORY) is not None,"history survives actual reload")
+    saved=storage(driver,HISTORY)
+    input_text(driver,"unsaved draft")
+    driver.click(".history-item button")
+    verify("Replace the current input and result" in driver.call("GET","/alert/text"),"history replacement confirmation is explicit")
+    driver.call("POST","/alert/dismiss",{})
+    verify(value(driver,"source")=="unsaved draft" and value(driver,"result")=="" and storage(driver,HISTORY)==saved,"canceled history Open preserves draft and saved bytes")
+    driver.click(".history-item button")
+    driver.call("POST","/alert/accept",{})
+    verify(value(driver,"source")=="цщкдв" and value(driver,"result")=="world" and storage(driver,HISTORY)==saved
+           and driver.js("return document.activeElement.id==='source'"),"confirmed history Open restores exact input/result and focus without recording another entry")
     driver.click("#clearHistoryBtn")
     driver.call("POST","/alert/dismiss",{})
     verify(storage(driver,HISTORY) is not None,"native clear confirmation cancellation preserves data")
@@ -173,7 +184,7 @@ def check_page_zoom(driver, baseline):
         input_text(driver,"руддщ")
         driver.click("#convertBtn")
         verify(value(driver,"result")=="hello",f"{lang} actual conversion works at 200% zoom")
-    verify(storage(driver,HISTORY) is None,"zoomed conversion retains default tab-only privacy")
+    verify(storage(driver,HISTORY) is None,"zoomed conversion retains default Off privacy")
 
 
 def run(root):
@@ -181,7 +192,7 @@ def run(root):
         work=Path(temporary);site=work/"site";site.mkdir();(work/"downloads").mkdir()
         # Serve unchanged editor resources only. Deliberately omit the service worker
         # so this diagnostic cannot consume a cached or cross-PR app release.
-        for name in ("index.html","app.js","layout_fixer_detection.js","manifest.webmanifest","assets/icon.svg","assets/layout-fixer-hero.svg","physical-loader.3d0af01a809b070e.js","physical-panel.1b40d7d347f95727.js","lossless-panel.879304d4153fccde.js","lossless-worker.d47dea7070e50e09.js"):
+        for name in ("index.html","app.js","layout_fixer_detection.js","manifest.webmanifest","assets/icon.svg","assets/layout-fixer-hero.svg","physical-loader.9b814ef1c7cdb15c.js","physical-panel.f6139654f4154c94.js","lossless-panel.879304d4153fccde.js","lossless-worker.d47dea7070e50e09.js"):
             target=site/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(root/name,target)
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=site))
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()

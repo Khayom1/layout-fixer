@@ -1,11 +1,104 @@
 """Explicit Windows physical keyboard profiles; independent of the legacy codec."""
 import argparse
+import hashlib
+import io
 import json
+import os
 from pathlib import Path
 import sys
+import stat
 import re
 from bisect import bisect_right
 from functools import lru_cache
+
+# Keep the original independent redirected CLI usable in Python isolated mode.
+PLAIN_LIMIT = 2 * 1024 * 1024
+
+
+def _read_regular_file(path, limit):
+    # Freeze a bounded, stable observation for both physical input and custom
+    # configuration, before conversion or metadata reporting.
+    return _read_verified_file(path, limit)[0]
+
+
+def _file_identity(info):
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _read_verified_file(path, limit):
+    """Read one stable regular-file observation, without creating or altering files."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) |
+                 getattr(os, "O_BINARY", 0))
+    try:
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode) or before.st_size > limit or before.st_ino == 0:
+            raise ValueError("Invalid verification file.")
+        identity = _file_identity(before)
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            data = stream.read(limit + 1)
+        if (len(data) != before.st_size or len(data) > limit or
+                _file_identity(os.fstat(fd)) != identity or
+                _file_identity(os.stat(path)) != identity):
+            raise ValueError("Verification file changed.")
+        return data, identity
+    finally:
+        os.close(fd)
+
+
+def _verify_report(status, message, ambiguity=0):
+    # Never fall back to stdout or buffer a failed CLI stderr write: Python
+    # could retry a failed buffered flush on shutdown and change the exit code.
+    if sys.stderr is None:
+        return 2
+    diagnostic = message + "\n"
+    if ambiguity:
+        diagnostic += f"{ambiguity} ambiguous character(s) preserved; review Caps Lock and layout.\n"
+    try:
+        try:
+            fd = sys.stderr.fileno()
+        except (AttributeError, io.UnsupportedOperation):
+            # Explicit in-process diagnostic captures, not actual CLI streams.
+            sys.stderr.write(diagnostic)
+            sys.stderr.flush()
+        else:
+            _write_all(fd, diagnostic.encode("ascii"))
+    except (OSError, ValueError):
+        return 2
+    return status
+
+
+def _verify_saved_output(converter, source, candidate, source_profile, target_profile, caps):
+    try:
+        raw, source_identity = _read_verified_file(source, PLAIN_LIMIT)
+        result = converter(raw.decode("utf-8", errors="strict"), source_profile, target_profile, caps)
+        expected = result["text"].encode("utf-8", errors="strict")
+        if len(expected) > PLAIN_LIMIT * 4:
+            raise ValueError("Output exceeds verification limit.")
+        actual, candidate_identity = _read_verified_file(candidate, PLAIN_LIMIT * 4)
+        actual.decode("utf-8", errors="strict")
+        if (_file_identity(os.stat(source)) != source_identity or
+                _file_identity(os.stat(candidate)) != candidate_identity):
+            raise ValueError("Verification file changed.")
+    except (OSError, ValueError, RecursionError):
+        return _verify_report(2, "Verification failed: unreadable, invalid or changed file.")
+    if actual != expected:
+        return _verify_report(1, "Saved output does not match the selected conversion.")
+    return _verify_report(0, "Saved output matches the selected conversion.", result["ambiguous"])
+
+
+def _write_all(fd, payload):
+    remaining = memoryview(payload)
+    while remaining:
+        step = remaining[:65536]
+        count = os.write(fd, step)
+        if not 0 < count <= len(step):
+            raise OSError("Output write did not advance.")
+        remaining = remaining[count:]
+
+
+class StreamOutputFailure(OSError):
+    """Buffered stdout cannot be neutralized; CLI must avoid shutdown retry."""
+
 
 _STATES = {"off": ("base", "shift"), "on": ("caps", "capsShift"),
            "unknown": ("base", "shift", "caps", "capsShift")}
@@ -128,12 +221,16 @@ def create_profile_converter(custom=None):
     if custom is not None:
         data.update(_custom_tables(custom))
 
-    @lru_cache(maxsize=64)
-    def mappings(source, target, caps):
+    def candidate_table(source, target, caps):
         candidates = {}
         for state in _STATES[caps]:
             for char, result in zip(data[source][state], data[target][state]):
                 candidates.setdefault(char, set()).add(result)
+        return candidates
+
+    @lru_cache(maxsize=64)
+    def mappings(source, target, caps):
+        candidates = candidate_table(source, target, caps)
         return ({ord(char): next(iter(values)) for char, values in candidates.items() if len(values) == 1},
                 frozenset(char for char, values in candidates.items() if len(values) > 1))
 
@@ -145,6 +242,43 @@ def create_profile_converter(custom=None):
             raise ValueError("Unknown keyboard profile or Caps Lock state")
         mapping, ambiguous = mappings(source, target, caps)
         return {"text": text.translate(mapping), "ambiguous": sum(char in ambiguous for char in text)}
+    def fingerprint(source, target, caps="unknown"):
+        convert("", source, target, caps)
+        ordered_states = _STATES["unknown"]
+        def rows(ident):
+            return [[ord(ch) for ch in data[ident][state]] for state in ordered_states]
+        material = ["LF-PROFILE-1", source, target, caps, list(_KEYS),
+                    list(ordered_states), rows(source), rows(target)]
+        digest = hashlib.sha256(json.dumps(material, ensure_ascii=True,
+                               separators=(",", ":")).encode("ascii")).hexdigest()
+        return {"schema": "LF-PROFILE-1", "source": source, "target": target,
+                "caps": caps, "sha256": digest}
+    def inspect(source, target, caps="unknown"):
+        convert("", source, target, caps)
+        forward = candidate_table(source, target, caps)
+        backward = candidate_table(target, source, caps)
+        changed, unchanged, ambiguous, reverse_mismatch, changed_mismatch = [], [], [], [], []
+        for glyph, values in sorted(forward.items()):
+            result = convert(glyph, source, target, caps)["text"]
+            if len(values) > 1:
+                ambiguous.append({"glyph": glyph, "candidates": sorted(values)})
+            elif result == glyph:
+                unchanged.append(glyph)
+            else:
+                changed.append(glyph)
+            if convert(result, target, source, caps)["text"] != glyph:
+                reverse_mismatch.append(glyph)
+                if result != glyph:
+                    changed_mismatch.append(glyph)
+        reverse_only = [glyph for glyph in sorted(backward)
+                        if glyph not in forward and convert(glyph, target, source, caps)["text"] != glyph]
+        return {"schema":"layout-fixer-profile-pair-v1", "source":source, "target":target, "caps":caps,
+                "sourceGlyphs":len(forward), "changed":changed, "unchanged":unchanged,
+                "ambiguous":ambiguous, "reverseMismatch":reverse_mismatch,
+                "changedReverseMismatch":changed_mismatch, "reverseOnlyRisk":reverse_only}
+
+    convert.inspect = inspect
+    convert.fingerprint = fingerprint
     return convert
 
 
@@ -202,33 +336,148 @@ def parse_custom_profiles(raw):
 
 
 def _read_custom_file(path):
-    with Path(path).open("rb") as stream:
-        raw = stream.read(_MAX_CUSTOM_BYTES + 1)
-    if len(raw) > _MAX_CUSTOM_BYTES:
-        raise ValueError("Custom profile file exceeds 64 KiB")
+    raw = _read_regular_file(Path(path), _MAX_CUSTOM_BYTES)
     return parse_custom_profiles(raw.decode("utf-8", errors="strict"))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--source", required=True, help="Source profile ID")
     parser.add_argument("--target", required=True, help="Target profile ID")
     parser.add_argument("--profiles", type=Path, help="Optional local custom profile JSON file")
     parser.add_argument("--caps", choices=_STATES, default="unknown",
                         help="Original Caps Lock state (default: unknown, preserve ambiguous glyphs)")
-    args = parser.parse_args()
+    parser.add_argument("--input-file", type=Path, help="Read UTF-8 from this regular file")
+    parser.add_argument("--output-file", type=Path, help="Create a new file without overwriting")
+    parser.add_argument("--verify-output", type=Path, help="Compare an existing file without writing")
+    reports = parser.add_mutually_exclusive_group()
+    reports.add_argument("--fingerprint", action="store_true", help="Print selected mapping identity without reading text")
+    reports.add_argument("--inspect", action="store_true", help="Inspect selected mapping ambiguity and reverse risks without reading text")
+    parser.add_argument("--expect-fingerprint", help="Require an exact lowercase SHA-256 mapping identity")
+    args = parser.parse_args(argv)
+    if args.expect_fingerprint is not None and not re.fullmatch(r"[0-9a-f]{64}", args.expect_fingerprint):
+        parser.error("Expected fingerprint must contain 64 lowercase hex digits.")
+    if (args.fingerprint or args.inspect) and any(x is not None for x in (args.input_file, args.output_file, args.verify_output)):
+        parser.error("Metadata reports exclude document file arguments.")
+    if args.verify_output is not None:
+        if args.input_file is None or args.output_file is not None:
+            parser.error("--verify-output requires --input-file and excludes --output-file.")
+    elif (args.input_file is None) != (args.output_file is None):
+        parser.error("Specify both --input-file and --output-file or neither.")
+    # Freeze and validate the mapping before reading text or inspecting destinations.
     try:
         converter = create_profile_converter(_read_custom_file(args.profiles)) if args.profiles else _default_converter()
-        original = sys.stdin.buffer.read().decode("utf-8", errors="strict")
+        converter("", args.source, args.target, args.caps)
+        if args.fingerprint or args.inspect or args.expect_fingerprint is not None:
+            fingerprint = converter.fingerprint(args.source, args.target, args.caps)
+            if args.expect_fingerprint is not None and fingerprint["sha256"] != args.expect_fingerprint:
+                return _verify_report(1, "Selected profile fingerprint does not match.")
+            if args.fingerprint or args.inspect:
+                report = fingerprint if args.fingerprint else converter.inspect(args.source, args.target, args.caps)
+                try:
+                    if sys.stdout is None:
+                        raise OSError("Output not available.")
+                    fd = sys.stdout.fileno()
+                    if os.name == "nt" and not sys.stdout.isatty():
+                        import msvcrt
+                        msvcrt.setmode(fd, os.O_BINARY)
+                    _write_all(fd, (json.dumps(report, ensure_ascii=True,
+                                             separators=(",", ":")) + "\n").encode("ascii"))
+                except (AttributeError, OSError, ValueError):
+                    return _verify_report(2, "Fingerprint report could not be written." if args.fingerprint else "Profile inspection report could not be written.")
+                return 0
+    except (OSError, ValueError, RecursionError):
+        parser.error("Invalid input, profile file, profile ID or modifier state")
+    if args.output_file is not None:
+        try:
+            if os.path.lexists(args.output_file):
+                parser.error("Output already exists; no file overwritten.")
+            if not args.output_file.parent.is_dir():
+                parser.error("Output parent is unavailable.")
+            # Shared exclusive publication is an opt-in, repository-local helper.
+            from layout_file import publish_new_file, CleanupFailure, PublicationUncertain
+        except (OSError, ImportError):
+            parser.error("Output setup is unavailable.")
+    elif args.verify_output is None:
+        try:
+            if sys.stdin is None or sys.stdout is None:
+                raise OSError("Redirected stream unavailable.")
+            os.fstat(sys.stdin.fileno())
+            os.fstat(sys.stdout.fileno())
+        except (AttributeError, OSError, ValueError):
+            print("Input or output stream is unavailable.", file=sys.stderr)
+            return 2
+    try:
+        if args.verify_output is not None:
+            return _verify_saved_output(converter, args.input_file, args.verify_output,
+                                        args.source, args.target, args.caps)
+        if args.input_file is not None:
+            raw = _read_regular_file(args.input_file, PLAIN_LIMIT)
+        else:
+            fd = sys.stdin.fileno()
+            if os.name != "nt" and not os.get_blocking(fd):
+                raise ValueError("Input must be a blocking stream.")
+            if os.name == "nt" and not sys.stdin.isatty():
+                import msvcrt
+                msvcrt.setmode(fd, os.O_BINARY)
+            raw = sys.stdin.buffer.read(PLAIN_LIMIT + 1)
+        if not isinstance(raw, bytes) or len(raw) > PLAIN_LIMIT:
+            raise ValueError("Input exceeds the byte limit.")
+        original = raw.decode("utf-8", errors="strict")
         result = converter(original, args.source, args.target, args.caps)
-    except UnicodeDecodeError:
+        payload = result["text"].encode("utf-8", errors="strict")
+        if len(payload) > PLAIN_LIMIT * 4:
+            raise ValueError("Output exceeds the byte limit.")
+    except UnicodeError:
         parser.error("Input and profile file must be valid UTF-8")
     except (OSError, ValueError, RecursionError):
-        parser.error("Invalid profile file, profile ID or modifier state")
-    sys.stdout.buffer.write(result["text"].encode("utf-8"))
+        parser.error("Invalid input, profile file, profile ID or modifier state")
+
+    if args.output_file is not None:
+        try:
+            publish_new_file(args.output_file, payload)
+        except (CleanupFailure, PublicationUncertain):
+            print("Output or temporary cleanup could not be verified; check the selected directory.", file=sys.stderr)
+            return 2
+        except FileExistsError:
+            print("Output already exists; no file overwritten.", file=sys.stderr)
+            return 1
+        except (OSError, ValueError):
+            print("Output could not be safely created.", file=sys.stderr)
+            return 1
+    else:
+        try:
+            if sys.stdout.isatty():
+                if sys.stdout.buffer.write(payload) != len(payload):
+                    raise OSError("Incomplete output write.")
+                sys.stdout.buffer.flush()
+            else:
+                fd = sys.stdout.fileno()
+                if os.name == "nt":
+                    import msvcrt
+                    msvcrt.setmode(fd, os.O_BINARY)
+                _write_all(fd, payload)
+        except OSError:
+            # Suppress a second buffered failure during interpreter shutdown.
+            try:
+                with open(os.devnull, "wb") as sink:
+                    os.dup2(sink.fileno(), sys.stdout.fileno())
+            except (OSError, ValueError):
+                raise StreamOutputFailure("Output write failed; a partial result may remain.")
+            print("Output write failed; a partial result may remain.", file=sys.stderr)
+            return 2
     if result["ambiguous"]:
         print(f'{result["ambiguous"]} ambiguous character(s) preserved; review Caps Lock and layout.', file=sys.stderr)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        raise SystemExit(main())
+    except StreamOutputFailure:
+        # When an already failed buffered stdout cannot be redirected, avoid
+        # Python's second shutdown flush and preserve a truthful exit status.
+        try:
+            print("Output write failed; a partial result may remain.", file=sys.stderr, flush=True)
+        finally:
+            os._exit(2)

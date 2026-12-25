@@ -123,7 +123,7 @@ test("a stale add cannot overwrite a conversion from another tab", () => {
     assert.equal(b.get("result").value, "world");
     assert.deepEqual(b.labels(), ["цщкдв"]);
     assert.ok(b.hints().some(message => message.includes("reload")));
-    assert.ok(b.hints().some(message => message.includes("until it closes")));
+    assert.ok(b.hints().some(message => message.includes("this tab only")));
     b.remove(0);
     assert.equal(storage.writes(), writes);
     assert.ok(b.hints().some(message => message.includes("reload")));
@@ -140,12 +140,12 @@ test("a stale add does not restore a row deleted by another tab", () => {
     assert.equal(b.get("result").value, "world");
 });
 
-test("stale deletion retains the displayed row and never erases the other tab's addition", () => {
+test("stale deletion hides the retired displayed row and never erases the other tab's addition", () => {
     const storage = fakeStorage(), a = setup(storage), b = setup(storage, "tg");
     a.convert("цщкдв");
     b.remove(0);
     assert.equal(storage.writes(), 1);
-    assert.deepEqual(b.labels(), ["руддщ"]);
+    assert.deepEqual(b.labels(), []);
     assert.match(b.toast(), /нав кунед/);
     assert.ok(b.hints().some(message => message.includes("ҷадвали дигар")));
     assert.deepEqual(setup(storage).labels(), ["цщкдв", "руддщ"]);
@@ -157,7 +157,8 @@ test("storage read failure after startup is not reported as another tab's change
     f.convert("цщкдв");
     assert.equal(storage.writes(), 0);
     assert.equal(f.get("result").value, "world");
-    assert.ok(f.hints().some(message => message.includes("until it closes")));
+    assert.deepEqual(f.labels(), ["цщкдв"]);
+    assert.ok(f.hints().some(message => message.includes("this tab only")));
     assert.ok(!f.hints().some(message => message.includes("reload")));
 });
 

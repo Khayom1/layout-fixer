@@ -92,6 +92,8 @@ footer{text-align:center;color:var(--muted);font-size:11px;margin-top:25px;line-
  </div>
  <label for="physicalInput" id="physicalInputLabel">Text to preview</label>
  <textarea id="physicalInput" maxlength="65536" spellcheck="false" aria-describedby="physicalHelp"></textarea>
+ <div class="physical-actions"><button type="button" class="btn" id="physicalInspect" aria-describedby="physicalInspectStatus">Inspect mapping</button></div><p id="physicalInspectStatus" role="status" aria-live="polite"></p>
+ <div class="physical-actions"><button type="button" class="btn" id="physicalFingerprint" aria-disabled="false" aria-describedby="physicalFingerprintStatus">Show mapping fingerprint</button></div><label for="physicalFingerprintValue" id="physicalFingerprintLabel">Mapping fingerprint (read only)</label><input id="physicalFingerprintValue" readonly type="text" autocomplete="off" spellcheck="false" style="width:100%;max-width:100%;box-sizing:border-box"><p id="physicalFingerprintStatus" role="status" aria-live="polite"></p>
  <div class="physical-actions"><button type="button" class="btn primary" id="physicalPreview">Preview</button><button type="button" class="btn" id="physicalClear">Clear panel</button></div>
  <label for="physicalOutput" id="physicalOutputLabel">Preview (read only)</label>
  <textarea id="physicalOutput" readonly spellcheck="false" aria-describedby="physicalStatus"></textarea>
@@ -132,14 +134,14 @@ footer{text-align:center;color:var(--muted);font-size:11px;margin-top:25px;line-
 </details>
 
 <div class="bottom-grid">
- <section class="card"><h3 class="section-title" data-i18n="history">Recent conversions</h3><div class="history-settings"><label for="historyMode" data-i18n="historyModeLabel">History privacy</label><select id="historyMode" aria-label="History privacy" aria-describedby="historyPrivacyNotice"><option value="off" data-i18n="historyOff">Off — no new entries</option><option value="session" data-i18n="historyTab" selected>This tab only</option><option value="persistent" data-i18n="historyDevice">Save on this device</option></select><button class="btn small" id="clearHistoryBtn" type="button" data-i18n="clearAllHistory">Clear all history</button></div><p id="historyPrivacyNotice" class="history-privacy" role="status" aria-live="polite"></p><div id="history" class="history-list"><div class="empty" data-i18n="historyEmpty">Your recent conversions will appear here.</div></div></section>
+ <section class="card"><h3 class="section-title" data-i18n="history">Recent conversions</h3><div class="history-settings"><label for="historyMode" data-i18n="historyModeLabel">History privacy</label><select id="historyMode" aria-label="History privacy" aria-describedby="historyPrivacyNotice"><option value="off" data-i18n="historyOff" selected>Off — no new entries</option><option value="session" data-i18n="historyTab">This tab only</option><option value="persistent" data-i18n="historyDevice">Save on this device</option></select><button class="btn small" id="clearHistoryBtn" type="button" data-i18n="clearAllHistory">Clear all history</button></div><p id="historyPrivacyNotice" class="history-privacy" role="status" aria-live="polite"></p><div id="history" class="history-list"><div class="empty" data-i18n="historyEmpty">Your recent conversions will appear here.</div></div></section>
  <section class="card"><h3 class="section-title" data-i18n="guide">Quick guide</h3><ul class="tips"><li data-i18n="tip1">Choose a direction or use AUTO detection.</li><li data-i18n="tip2">Paste/type text, then press Convert.</li><li data-i18n="tip3">Swap exchanges input and result.</li><li data-i18n="tip4">Choose whether to save new history, keep it in this tab, or turn it off.</li><li data-i18n="tip5">The web app can work offline in a supported browser after its offline cache is prepared successfully. Saving only this HTML file is not enough.</li></ul></section>
 </div>
 <footer class="site-footer"><div class="footer-brand">Layout Fixer <strong>4.3</strong></div><div data-i18n="footer">Created by Khayom · Offline keyboard layout correction</div><div class="footer-meta"><span data-i18n="versionInfo">Version 4.3 · Updated December 2026</span><span>·</span><a href="README.md" target="_blank" rel="noopener">README.md</a></div></footer>
 </div><div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="layout_fixer_detection.js" defer></script>
 <script src="app.js" defer></script>
-<script src="physical-loader.3d0af01a809b070e.js" defer></script>
+<script src="physical-loader.9b814ef1c7cdb15c.js" defer></script>
 <script src="lossless-panel.879304d4153fccde.js" defer></script>
 <script>if ("serviceWorker" in navigator && location.protocol !== "file:") { window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {})); }</script>
 </body></html>

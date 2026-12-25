@@ -87,21 +87,33 @@ def choose_language(driver,lang):
 def assert_language(driver,lang):
     expected=[lang,lang,*LOCALES[lang][:3]]
     wait_for(lambda:driver.js("return [document.documentElement.lang,document.querySelector('#uiLang').value, document.querySelector('#uiLang').getAttribute('aria-label'), document.querySelector('#losslessFileTitle').textContent,document.querySelector('#openPhysicalPanel').textContent]")==expected,f"localized app and lazy panels: {lang}")
-    verify(driver.js("return document.querySelector('#auto').getAttribute('aria-pressed')==='true' && document.querySelector('#historyMode').value==='session'"),"AUTO and tab-only history unchanged")
+    verify(driver.js("return document.querySelector('#auto').getAttribute('aria-pressed')==='true' && document.querySelector('#historyMode').value==='off'"),"AUTO and Off history unchanged")
     marker={"en":"exact UTF-8 bytes","ru":"точных байтов UTF-8","tg":"байтҳои дақиқи UTF-8"}[lang]
     verify(driver.js("""const help=document.querySelector('#ordinaryTxtHelp');
       return !!help && help.getClientRects().length>0 && ['CRLF','CR','LF','BOM','LF-TJ1',arguments[0]].every(x=>help.textContent.includes(x))
       && ['#importBtn','#downloadBtn'].every(id=>document.querySelector(id).getAttribute('aria-describedby')===help.id)""",marker),"localized ordinary TXT byte boundary "+lang)
 
-def run(previous,legacy,upgrade_only):
+def run(previous,legacy,upgrade_only,previous_main=False):
     for key,digest in PINS.items():
         verify(sha((ROOT/(key[2:] or "index.html")).read_bytes())==digest,"candidate digest "+key)
     old_source=(previous/"sw.js").read_text()
-    verify(("layout-fixer-v4-3" in old_source) if legacy else ('SHELL_REVISION = "6"' in old_source),"expected previous worker")
+    if previous_main:
+        verify(not legacy and 'SHELL_REVISION = "prototype-15-recovered"' in old_source,"exact prior main worker revision")
+        verify(hashlib.sha1(b"blob "+str(len((previous/"sw.js").read_bytes())).encode()+b"\0"+(previous/"sw.js").read_bytes()).hexdigest()=="f622a58adbf5f3c433324375db947a64b22fbfd2","exact prior main worker bytes")
+        old_pins=json.loads(re.search(r"const SHELL_DIGESTS = new Map\(Object.entries\((\{[\s\S]*?\})\).map",old_source).group(1))
+        old_files=tuple(dict.fromkeys([path[2:] or "index.html" for path in old_pins]+["sw.js"]))
+        verify(len(old_pins)==11 and len(old_files)==11,"prior main shell closure")
+        for path,digest in old_pins.items():
+            verify(sha((previous/(path[2:] or "index.html")).read_bytes())==digest,"prior main exact digest "+path)
+        old_revision="prototype-15-recovered"
+    else:
+        verify(("layout-fixer-v4-3" in old_source) if legacy else ('SHELL_REVISION = "6"' in old_source),"expected previous worker")
+        old_files=LEGACY_FILES
+        old_revision="6"
     verify(sha((previous/"app.js").read_bytes())!=PINS["./app.js"],"previous app differs from candidate")
     with tempfile.TemporaryDirectory(prefix="layout-file-native-") as tmp:
         work=Path(tmp);site=work/"site";app=site/"app";app.mkdir(parents=True);(work/"downloads").mkdir()
-        copy_shell(previous,app,LEGACY_FILES)
+        copy_shell(previous,app,old_files)
         (site/"neutral.html").write_text("<!doctype html><title>Neutral</title>",encoding="utf-8")
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=site))
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
@@ -112,10 +124,13 @@ def run(previous,legacy,upgrade_only):
             verify(async_js(driver,"const done=arguments[arguments.length-1];navigator.serviceWorker.ready.then(r=>done(!!r.active));"),"old worker ready")
             if not controlled(driver):driver.goto(url)
             wait_for(lambda:controlled(driver),"old controller")
-            old_cache="layout-fixer-v4-3" if legacy else driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':6'")
-            new_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':prototype-15-recovered'")
+            old_cache="layout-fixer-v4-3" if legacy else driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':'+arguments[0]",old_revision)
+            new_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':prototype-19-safe-history-input'")
             old_hash=sha((previous/"index.html").read_bytes())
             verify(read_cache_digest(driver,url,old_cache)==old_hash,"old shell exact")
+            if previous_main:
+                for path,digest in old_pins.items():
+                    verify(read_cache_digest(driver,origin+"/app/"+path[2:],old_cache)==digest,"old main cache exact "+path)
             copy_shell(ROOT,app,NEW_FILES)
             # A missing entry and wrong HTTP 200 bodies must each fail independently.
             missing=app/"assets/layout-fixer-hero.svg"
@@ -236,6 +251,13 @@ def run(previous,legacy,upgrade_only):
             verify(driver.js("return performance.getEntriesByType('resource').some(e=>e.name.endsWith(arguments[0]))",PROFILE),"native lazy script resource observed")
             verify(driver.js("return document.activeElement.id === 'physicalHeading'"),"open focus on summary")
             driver.js("const source=document.querySelector('#physicalInput');source.value='wso-=m';source.dispatchEvent(new Event('input'));const caps=document.querySelector('#physicalCaps');caps.value='off';caps.dispatchEvent(new Event('change'));")
+            driver.click("#physicalInspect")
+            verify(driver.js("return document.querySelector('#physicalInspectStatus').textContent.includes('Ambiguous: 0') && document.querySelector('#physicalInspectStatus').textContent.includes('Reverse-only risks: 71') && window.fixtureCopy.length===0"),"offline mapping inspection exact known-Caps risks; no clipboard")
+            driver.click("#physicalFingerprint")
+            wait_for(lambda:driver.js("return document.querySelector('#physicalFingerprintValue').value==='7f11217707d3ebb6257a25e6600a4c67afcb9adef1381dccf7dc0c3bb229cf36'"),"offline explicit fingerprint")
+            verify(driver.js("return document.querySelector('#physicalFingerprintValue').readOnly && window.fixtureCopy.length===0"),"read-only fingerprint without clipboard")
+            driver.js("const caps=document.querySelector('#physicalCaps');caps.value='unknown';caps.dispatchEvent(new Event('change'));caps.value='off';caps.dispatchEvent(new Event('change'));")
+            verify(driver.js("return document.querySelector('#physicalFingerprintValue').value==='' && document.querySelector('#physicalInspectStatus').textContent===''"),"changed profile clears old fingerprint and inspection")
             driver.click("#physicalPreview")
             verify(driver.js("return document.querySelector('#physicalOutput').value")=="қҷҳғӯӣ","native Tajik physical preview")
             verify(driver.js("return window.fixtureCopy.length===0&&document.querySelector('#physicalCopy').getAttribute('aria-disabled')==='false'"),"preview did not use clipboard")
@@ -353,5 +375,6 @@ if __name__=="__main__":
     parser.add_argument("--previous-root",type=Path,required=True)
     parser.add_argument("--legacy",action="store_true")
     parser.add_argument("--upgrade-only",action="store_true")
+    parser.add_argument("--previous-main",action="store_true")
     args=parser.parse_args()
-    run(args.previous_root.resolve(),args.legacy,args.upgrade_only)
+    run(args.previous_root.resolve(),args.legacy,args.upgrade_only,args.previous_main)
