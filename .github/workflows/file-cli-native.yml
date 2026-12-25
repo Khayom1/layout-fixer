@@ -7,6 +7,7 @@ on:
       - 'layout_file.py'
       - 'layout_fixer.py'
       - 'tests/test_lossless_file_cli.py'
+      - 'tests/test_batch_cli.py'
       - '.github/workflows/file-cli-native.yml'
   push:
     branches: [main]
@@ -14,6 +15,7 @@ on:
       - 'layout_file.py'
       - 'layout_fixer.py'
       - 'tests/test_lossless_file_cli.py'
+      - 'tests/test_batch_cli.py'
       - '.github/workflows/file-cli-native.yml'
 
 permissions:
@@ -39,3 +41,5 @@ jobs:
           python -c "import platform, sys; print(platform.platform(), sys.version); assert sys.version_info >= (3,10)"
       - name: Verify native file CLI and byte-preservation contract
         run: python -m unittest discover -s tests -p test_lossless_file_cli.py -v
+      - name: Verify redirected legacy batch CLI on the actual platform
+        run: python -m unittest discover -s tests -p test_batch_cli.py -v

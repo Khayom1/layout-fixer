@@ -86,7 +86,7 @@ These escape sequences are Layout Fixer's legacy convention, not a complete phys
 
 ### Development-branch CLI and libraries
 
-The features below are present in the coordinated development candidate, not the current main browser build. The exact candidate has passed isolated desktop Chromium tests for the editor, file and profile panels, and staged offline updates. Native macOS file CLI and physical-device acceptance remain unverified.
+The features below are present in the coordinated development candidate, not the current main browser build. The previous digest-pinned development candidate passed isolated desktop Chromium tests for the editor, file and profile panels, and staged offline updates. The updated candidate requires fresh native validation; physical-device acceptance remains unverified.
 
 ### Lossless Tajik text (LF-TJ1)
 
@@ -101,7 +101,7 @@ When the original characters must be preserved exactly, choose the separate **LF
 
 The header identifies the format. `~~` represents `Ё`, ordinary Tajik escape pairs retain their letter values, and `~!` protects a following literal character from reinterpretation. Unknown or incomplete escapes and missing headers are rejected. The codec preserves mixed Unicode text, literal keyboard characters, and decomposed spellings without normalization. It is reversible text formatting, not encryption or a physical keyboard profile.
 
-This candidate includes two CLI modes, a parity-tested JavaScript library, and a separate lossless file panel in the served browser editor. The file panel validates UTF-8 locally, preserves the original bytes, offers explicit encode/decode and download actions, and does not change the editor or its history. A real desktop Chromium fixture verified explicit native browser file selection and download, strict malformed UTF-8 rejection, cancel/focus behavior, zero-byte output, and a 2 MiB round trip. Open the served app over HTTPS or localhost; the ordinary TXT editor is distinct from this file panel.
+This candidate includes two CLI modes, a parity-tested JavaScript library, and a separate lossless file panel in the served browser editor. The file panel validates UTF-8 locally, preserves the original bytes, offers explicit encode/decode and download actions, and does not change the editor or its history. On the predecessor candidate, a real desktop Chromium fixture verified explicit native browser file selection and download, strict malformed UTF-8 rejection, cancel/focus behavior, zero-byte output, and a 2 MiB round trip. Open the served app over HTTPS or localhost; the ordinary TXT editor is distinct from this file panel. Ordinary Import/Download edits text: the UTF-8 decoder removes a leading BOM, and the browser textarea normalizes CRLF and CR line endings to LF. A downloaded result is therefore not a byte-for-byte restoration of the original file. For exact UTF-8 restoration, use the separate LF-TJ1 encode/decode panel without editing its encoded bytes.
 
 ### Physical Windows keyboard profiles
 
@@ -114,7 +114,7 @@ printf '%s' 'wso-=m' | python3 layout_profiles.py --source us --target tg --caps
 
 Select `us`, `ru` or `tg` for each layout. The original Caps Lock state defaults to `unknown`: where multiple possible key/modifier states imply different target characters, the converter preserves the original character and reports how many were ambiguous on standard error. Set `--caps off` or `--caps on` if you know the original state. For example, US `-` maps to Tajik `ғ` with Caps Lock off and `Ғ` with it on. Unrecognized characters, spaces and raw line endings are preserved. This is not translation, automatic language detection, or a guaranteed lossless codec.
 
-The bundled profile table describes 47 main printable ANSI key positions and four modifier states (base, Shift, Caps Lock, Caps Lock + Shift). It excludes numpad, extra ISO keys, AltGr, dead keys and mobile keyboard variants. References: [Microsoft Tajik keyboard (00000428)](https://learn.microsoft.com/en-us/globalization/keyboards/kbdtajik), [Unicode CLDR Tajik](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/tg.html), [Russian](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/ru.html), and [US English](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/en.html). The shared profile table and JavaScript library are tested locally for parity. The candidate offers an explicit, separate browser preview, with custom JSON import and copy, without changing existing editor text. Desktop Chromium verified the separate preview and explicit import while offline. This does not certify native Windows hardware key input or physical mobile keyboards.
+The bundled profile table describes 47 main printable ANSI key positions and four modifier states (base, Shift, Caps Lock, Caps Lock + Shift). It excludes numpad, extra ISO keys, AltGr, dead keys and mobile keyboard variants. References: [Microsoft Tajik keyboard (00000428)](https://learn.microsoft.com/en-us/globalization/keyboards/kbdtajik), [Unicode CLDR Tajik](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/tg.html), [Russian](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/ru.html), and [US English](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/en.html). The shared profile table and JavaScript library are tested locally for parity. The candidate offers an explicit, separate browser preview, with custom JSON import and copy, without changing existing editor text. Desktop Chromium verified the separate preview and explicit import while offline on the predecessor candidate. This does not certify native Windows hardware key input or physical mobile keyboards.
 
 #### Custom physical profiles
 
@@ -219,6 +219,27 @@ Choose:
 
 AUTO does not infer a target layout for Latin or mixed-script input. Select a direction explicitly in those cases.
 
+### Explicit batch conversion (development follow-on)
+
+For local shell pipelines with redirected UTF-8 input and output, choose one legacy
+direction explicitly: `ru_en`, `en_ru`, `tj_en` or `en_tj`.
+
+```bash
+python3 layout_fixer.py --direction ru_en < source.txt > converted.txt
+```
+
+Use a **different, new output path**: shell redirection may overwrite or truncate
+existing files before Python starts. This command does not provide exclusive file
+publication; use a separate reviewed destination and check the exit status.
+Input is limited to 2 MiB of strict UTF-8. The command emits only converted bytes
+to stdout, without prompts, an added newline, trimming, or newline normalization.
+The legacy conversion still follows its documented mapping and ambiguity rules;
+it is not a lossless codec. A validation failure emits no result, while a write
+failure may leave partial output and exits nonzero. Running without arguments
+still opens the interactive menu. Linux subprocess tests cover this follow-on;
+native Windows and macOS acceptance is pending.
+
+
 ## Editor development branch
 
 The coordinated editor draft includes preview and apply for a selected range or
@@ -253,12 +274,12 @@ node --test tests/*.cjs
 
 The Python and Node suites cover explicit mappings, conservative AUTO behavior, the LF-TJ1 codec, profile parsing, selection/undo, local history and the offline shell. Cross-runtime fixtures require Python on PATH. Use Node 22 or newer for the development validation environment.
 
-| Acceptance | Exact development candidate |
+| Acceptance | Evidence and scope |
 |---|---|
-| Engine and fixtures | 57 Python and 189 Node tests passed in the isolated candidate |
-| Desktop Chromium 158 | Main editor keyboard/selection/undo, history privacy, English/Russian/Tajik 320/360 px reflow, actual 200% page zoom for the editor, and separate file/profile panel interactions |
-| Offline shell | Exact digest-pinned asset staging, invalid/missing asset rejection, previous worker retention, online/offline language reload and explicit file/profile use with the origin stopped |
-| Native file CLI | Linux 14/14; Windows Server 2025 13 passed, one FIFO case unavailable; macOS unverified (both jobs canceled before setup) |
+| Engine and fixtures | 71 Python and 194 Node tests passed locally in this updated candidate |
+| Desktop Chromium 158 (predecessor) | Main editor keyboard/selection/undo, history privacy, English/Russian/Tajik 320/360 px reflow, actual 200% page zoom for the editor, and separate file/profile panel interactions |
+| Offline shell | Current local digest-pin and cache fixtures; predecessor native staged upgrade, language reload and explicit offline file/profile use. Fresh native browser run pending. |
+| Native file CLI (predecessor) | Linux 14/14; Windows Server 2025 13 passed, one FIFO case unavailable; macOS unverified (both jobs canceled before setup). Fresh three-platform batch and file checks pending. |
 | Still to verify | Installed PWA and physical keyboard behavior on actual mobile hardware, screen readers, IME and OS clipboard integration, Firefox/WebKit, and wider filesystem compatibility |
 
 The browser clipboard adapter was synthetic in the native fixture; it was not an actual OS clipboard test. The desktop browser viewport is not a physical-phone test. These results establish the stated test scope only, not release or comparative superiority. See [browser acceptance](docs/browser-validation.md), [file CLI guide](docs/file-cli-proposed.md), and [performance measurements](docs/performance.md).

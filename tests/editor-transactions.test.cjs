@@ -15,7 +15,7 @@ function deferred() {
     return { promise, resolve, reject };
 }
 
-function setup(lang = "en", helper = detection, noReview = false) {
+function setup(lang = "en", helper = detection, noReview = false, modelTextarea = false) {
     const nodes = new Map(), copies = [], downloads = [];
     let history = [], historyRaw = null, historyWrites = 0;
     const root = { lang: "en" }, theme = new Set();
@@ -30,19 +30,26 @@ function setup(lang = "en", helper = detection, noReview = false) {
         setAttribute(name, value) { this.attributes.set(name, value); }, focus() {}, click() {}, select() {},
     });
     const get = id => { if(noReview && (id.startsWith("review") || id.startsWith("preview") || ["undoReviewBtn","applyReviewBtn","cancelReviewBtn"].includes(id)))return null; if (!nodes.has(id)) nodes.set(id, el()); return nodes.get(id); };
-    for (const id of ["uiLang", "themeBtn", "helpBtn", "clearInputBtn", "directionGroup"]) {
+    if (modelTextarea) for (const id of ["source", "result"]) {
+        let value = "";
+        Object.defineProperty(get(id), "value", { get: () => value, set: text => { value = String(text).replace(/\r\n?/g, "\n"); } });
+    }
+    for (const id of ["uiLang", "themeBtn", "helpBtn", "clearInputBtn", "directionGroup", "importBtn", "downloadBtn"]) {
         const tag = markup.match(new RegExp(`<[^>]+id="${id}"[^>]*>`))?.[0];
         const name = tag?.match(/aria-label="([^"]+)"/)?.[1];
         if (name) get(id).setAttribute("aria-label", name);
+        const describedBy = tag?.match(/aria-describedby="([^"]+)"/)?.[1];
+        if (describedBy) get(id).setAttribute("aria-describedby", describedBy);
         const title = tag?.match(/title="([^"]+)"/)?.[1];
         if (title) get(id).title = title;
     }
     const convertLabel = Object.assign(get("convertBtn"), { dataset: { i18n: "convert" } });
+    const txtHelp = Object.assign(get("ordinaryTxtHelp"), { dataset: { i18n: "ordinaryTxtHelp" } });
     const pending = [];
     const guide = Object.assign(el(), { dataset: { i18n: "tip2" } });
     vm.runInNewContext(app, {
         window: { LayoutFixerDetection: helper },
-        document: { documentElement: root, getElementById: get, createElement: el, querySelectorAll: selector => selector === "[data-i18n]" ? [guide, convertLabel] : [] },
+        document: { documentElement: root, getElementById: get, createElement: el, querySelectorAll: selector => selector === "[data-i18n]" ? [guide, convertLabel, txtHelp] : [] },
         navigator: { clipboard: {
             readText() { const next = deferred(); pending.push(next); return next.promise; },
             async writeText(value) { copies.push(value); },
@@ -617,4 +624,31 @@ test("range preview reads text, not markup, and refuses oversized ranges",()=>{
     f.type("р".repeat(16385)); selectRange(f,0,16385); f.click("previewSelectionBtn");
     assert.equal(f.get("reviewPanel").hidden,true);
     assert.match(f.toast(),/16,384/);
+});
+
+// Modeled HTML textarea API value normalization, not a native browser test.
+for (const [lang, marker] of [["en","exact UTF-8 bytes"],["ru","точных байтов UTF-8"],["tg","байтҳои дақиқи UTF-8"]]) {
+    test(lang+" ordinary TXT actions disclose normalized lines and BOM",()=>{
+        const f=setup(lang,detection,false,true);
+        const note=f.get("ordinaryTxtHelp");
+        assert.match(f.markup, /id="ordinaryTxtHelp"[^>]*data-i18n="ordinaryTxtHelp"/);
+        assert.equal(f.get("importBtn").attributes.get("aria-describedby"),"ordinaryTxtHelp");
+        assert.equal(f.get("downloadBtn").attributes.get("aria-describedby"),"ordinaryTxtHelp");
+        for (const token of ["CRLF","CR","LF","BOM","LF-TJ1",marker]) assert.ok(note.textContent.includes(token));
+    });
+}
+test("ordinary UTF-8 TXT is normalized text, distinct from byte-exact file codec",async()=>{
+    const f=setup("en",detection,false,true);
+    const original=Buffer.from("\ufeffруддщ\r\nцщкдв\rеуые\n😀~","utf8");
+    await f.choose(new File([original],"mixed.txt"));
+    assert.equal(f.get("source").value,"руддщ\nцщкдв\nеуые\n😀~");
+    f.click("ruEn"); f.click("convertBtn"); f.click("downloadBtn");
+    assert.equal(f.get("result").value,"hello\nworld\ntest\n😀~");
+    assert.deepEqual(Buffer.from(await f.downloads[0].arrayBuffer()),Buffer.from("hello\nworld\ntest\n😀~"));
+    const snapshot=[f.get("source").value, f.get("result").value];
+    await f.choose(new File([Uint8Array.of(255)],"bad.txt"));
+    assert.deepEqual([f.get("source").value,f.get("result").value],snapshot);
+    await f.choose(new File(["руддщ\nцщкдв\nеуые\n😀~"],"lf.txt"));
+    f.click("convertBtn"); f.click("downloadBtn");
+    assert.deepEqual(Buffer.from(await f.downloads[1].arrayBuffer()),Buffer.from("hello\nworld\ntest\n😀~"));
 });

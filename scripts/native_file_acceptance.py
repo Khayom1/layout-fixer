@@ -88,6 +88,10 @@ def assert_language(driver,lang):
     expected=[lang,lang,*LOCALES[lang][:3]]
     wait_for(lambda:driver.js("return [document.documentElement.lang,document.querySelector('#uiLang').value, document.querySelector('#uiLang').getAttribute('aria-label'), document.querySelector('#losslessFileTitle').textContent,document.querySelector('#openPhysicalPanel').textContent]")==expected,f"localized app and lazy panels: {lang}")
     verify(driver.js("return document.querySelector('#auto').getAttribute('aria-pressed')==='true' && document.querySelector('#historyMode').value==='session'"),"AUTO and tab-only history unchanged")
+    marker={"en":"exact UTF-8 bytes","ru":"точных байтов UTF-8","tg":"байтҳои дақиқи UTF-8"}[lang]
+    verify(driver.js("""const help=document.querySelector('#ordinaryTxtHelp');
+      return !!help && help.getClientRects().length>0 && ['CRLF','CR','LF','BOM','LF-TJ1',arguments[0]].every(x=>help.textContent.includes(x))
+      && ['#importBtn','#downloadBtn'].every(id=>document.querySelector(id).getAttribute('aria-describedby')===help.id)""",marker),"localized ordinary TXT byte boundary "+lang)
 
 def run(previous,legacy,upgrade_only):
     for key,digest in PINS.items():
@@ -109,7 +113,7 @@ def run(previous,legacy,upgrade_only):
             if not controlled(driver):driver.goto(url)
             wait_for(lambda:controlled(driver),"old controller")
             old_cache="layout-fixer-v4-3" if legacy else driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':6'")
-            new_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':prototype-14'")
+            new_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':prototype-15-recovered'")
             old_hash=sha((previous/"index.html").read_bytes())
             verify(read_cache_digest(driver,url,old_cache)==old_hash,"old shell exact")
             copy_shell(ROOT,app,NEW_FILES)
@@ -190,6 +194,32 @@ def run(previous,legacy,upgrade_only):
             # Actual offline relaunch, then return to English for the existing exact text tests.
             driver.goto(url);assert_language(driver,"ru")
             choose_language(driver,"en");driver.goto(url);assert_language(driver,"en")
+            # Ordinary TXT inputs use the browser's native textarea value model,
+            # unlike the separate byte-exact codec. Use a disposable local file.
+            ordinary_original=work/"ordinary-mixed.txt"
+            ordinary_bytes="\ufeffруддщ\r\nцщкдв\rеуые\n😀~".encode("utf-8")
+            ordinary_normalized="руддщ\nцщкдв\nеуые\n😀~"
+            expected_ordinary="hello\nworld\ntest\n😀~".encode("utf-8")
+            ordinary_original.write_bytes(ordinary_bytes)
+            ordinary_lf=work/"ordinary-lf.txt";ordinary_lf.write_bytes(ordinary_normalized.encode("utf-8"))
+            ordinary_output=work/"downloads"/"layout-fixed.txt"
+            storage_before=driver.js("return JSON.stringify(localStorage)")
+            for source_path in (ordinary_original,ordinary_lf):
+                driver.type_keys("#fileInput",str(source_path))
+                wait_for(lambda:driver.js("return document.querySelector('#source').value===arguments[0] && document.querySelector('#result').value===''",ordinary_normalized),"ordinary native TXT input normalizes line endings")
+                verify(not ordinary_output.exists(),"ordinary file selection does not download")
+                driver.click("#ruEn");driver.click("#convertBtn")
+                verify(driver.js("return document.querySelector('#result').value===arguments[0]",expected_ordinary.decode("utf-8")),"ordinary exact normalized result")
+                driver.click("#downloadBtn")
+                wait_for(lambda:ordinary_output.exists() and not list((work/"downloads").glob("*.crdownload")),"ordinary completed download")
+                verify(ordinary_output.read_bytes()==expected_ordinary,"ordinary downloaded UTF-8 without original BOM/CR")
+                ordinary_output.unlink()
+            malformed=work/"ordinary-invalid.txt";malformed.write_bytes(b"\xff")
+            driver.type_keys("#fileInput",str(malformed))
+            wait_for(lambda:driver.js("return document.querySelector('#toast').textContent.includes('not valid UTF-8')"),"ordinary invalid UTF-8 rejected")
+            verify(driver.js("return [document.querySelector('#source').value,document.querySelector('#result').value]")==[ordinary_normalized,expected_ordinary.decode("utf-8")],"malformed ordinary file preserves editor")
+            verify(driver.js("return JSON.stringify(localStorage)")==storage_before,"ordinary file actions leave device history unchanged")
+            driver.goto(url);assert_language(driver,"en")
             # No profile script requested by the page until the explicit open.
             verify(driver.js("return !document.querySelector('#openPhysicalPanel').hidden && document.querySelector('#physicalPanel').hidden && !performance.getEntriesByType('resource').some(e=>e.name.endsWith(arguments[0]))",PROFILE),"profile script not eagerly evaluated/requested")
             before=driver.js("return [document.querySelector('#source').value, document.querySelector('#result').value, JSON.stringify(localStorage)]")
@@ -261,7 +291,7 @@ def run(previous,legacy,upgrade_only):
                 clear.click();return moved&&document.activeElement.id==='losslessFile'&&document.querySelector('#losslessDownload').disabled;"""),"focused Start moves to Cancel and explicit Cancel returns to File")
             verify(driver.js("return document.querySelector('#losslessFile').value==='' && document.querySelector('#losslessDownload').disabled"),"cancel clears native selection; no stale download")
             # Native keyboard Enter invokes Start; later completion must not steal focus.
-            mixed=work/"mixed.txt";mixed_bytes="\ufeff\r\n\r😀\n~".encode("utf-8")
+            mixed=work/"mixed.txt";mixed_bytes=ordinary_bytes
             mixed.write_bytes(mixed_bytes);choose_file(driver,mixed)
             driver.type_keys("#losslessStart","\ue007")
             verify(driver.js("return document.activeElement.id==='losslessClear'"),"keyboard Enter focus moves to Cancel")
@@ -284,7 +314,7 @@ def run(previous,legacy,upgrade_only):
             driver.click("#losslessDownload")
             mixed_encoded=work/"downloads"/"layout-fixer.lf-tj1"
             wait_for(lambda:mixed_encoded.exists() and not list((work/"downloads").glob("*.crdownload")),"mixed encoded download")
-            verify(mixed_encoded.read_bytes()==b"LF-TJ1:"+mixed_bytes[:-1]+b"~!~","BOM mixed newline and emoji preserved on encoding")
+            verify(mixed_encoded.read_bytes()=="LF-TJ1:\ufeffhello\r\nworld\rtest\n😀~!~".encode("utf-8"),"BOM mixed newline and emoji preserved on encoding")
             driver.js("const e=document.querySelector('#losslessMode');e.value='decode';e.dispatchEvent(new Event('change'))")
             choose_file(driver,mixed_encoded)
             mixed_output=convert_download(driver,work,"layout-fixer.txt",mixed_bytes)
@@ -312,7 +342,7 @@ def run(previous,legacy,upgrade_only):
                     driver.js("const e=document.querySelector('#uiLang');e.value=arguments[0];e.dispatchEvent(new Event('change'));",lang)
                     wait_for(lambda:driver.js("return document.documentElement.lang") == lang,"language switch")
                     verify(driver.js("return document.documentElement.scrollWidth<=innerWidth"),f"no horizontal overflow {width} {lang}")
-                    for css in ("#physicalFrom","#physicalTo","#physicalProfileFile","#physicalImport","#physicalPreview","#physicalCopy","#losslessStart"):
+                    for css in ("#ordinaryTxtHelp","#importBtn","#downloadBtn","#physicalFrom","#physicalTo","#physicalProfileFile","#physicalImport","#physicalPreview","#physicalCopy","#losslessStart"):
                         verify(driver.js("const el=document.querySelector(arguments[0]);el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();return r.width>0 && r.left>=0 && r.right<=innerWidth+1;",css),f"control fits {css} {width} {lang}")
         finally:
             if driver:driver.close()

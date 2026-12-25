@@ -1,6 +1,6 @@
 "use strict";
 // Bump this whenever the deployed shell files change.
-const SHELL_REVISION = "prototype-14";
+const SHELL_REVISION = "prototype-15-recovered";
 const SCOPE = new URL(self.registration.scope);
 const SCOPE_CACHE_PREFIX = "layout-fixer-shell:" + encodeURIComponent(SCOPE.href) + ":";
 const CACHE_NAME = SCOPE_CACHE_PREFIX + SHELL_REVISION;
@@ -20,9 +20,9 @@ const APP_SHELL = [
 const SHELL_DOCUMENT = new URL("./index.html", SCOPE).href;
 const SHELL_URLS = new Set(APP_SHELL);
 const SHELL_DIGESTS = new Map(Object.entries({
-  "./": "bcf0a06b13695bf8de5af8d809ecf2ae322b4790acb2857e2e7007e411a95be0",
-  "./index.html": "bcf0a06b13695bf8de5af8d809ecf2ae322b4790acb2857e2e7007e411a95be0",
-  "./app.js": "4330e80472b1e5ab26a64c45644926ffaa52442c4ed2114738befb2d9f955c7f",
+  "./": "94e50f23c0cc360a22e7c1f3c18b6d7f0e58dd4f548897d8a15cf64d7cebe66c",
+  "./index.html": "94e50f23c0cc360a22e7c1f3c18b6d7f0e58dd4f548897d8a15cf64d7cebe66c",
+  "./app.js": "1e6bd358a521b282a7493648a6d360723b772153eb004e843243f853e7d0aefc",
   "./layout_fixer_detection.js": "1ac62dd595cb5fd641014504c3443f9d278cfe30c22f4ee39689576a746fe266",
   "./lossless-worker.d47dea7070e50e09.js": "d47dea7070e50e09e74488c8d6d1f67d859c787fae22ee106d6aae39e8e8d29b",
   "./lossless-panel.879304d4153fccde.js": "879304d4153fccdedb48d807b5100332c35904f1c08175803c01b2935107ce78",

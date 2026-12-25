@@ -77,3 +77,16 @@ test("download backpressure remains localized through language switch until expl
  n("File").files=[new Blob(["B"])];f.fire("File","change");assert.match(n("Status").textContent,/Файл интихоб шуд/);
  f.events.pagehide();await Promise.all(f.workers.map(w=>w.terminate()));
 });
+
+test("same ordinary editor fixture restores original BOM and mixed newlines through lossless file panel",async()=>{
+ const f=fixture(),n=f.n,original=Buffer.from("\ufeffруддщ\r\nцщкдв\rеуые\n😀~");
+ try{
+  n("Panel").open=true;f.fire("Panel","toggle");n("File").files=[new Blob([original])];f.fire("File","change");
+  f.fire("Start","click");await f.waitReady();assert.equal(f.downloads.length,0);f.fire("Download","click");
+  const encoded=f.downloads[0].blob;
+  assert.deepEqual(Buffer.from(await encoded.arrayBuffer()),Buffer.from("LF-TJ1:\ufeffhello\r\nworld\rtest\n😀~!~"));
+  n("Mode").value="decode";f.fire("Mode","change");n("File").files=[encoded];f.fire("File","change");
+  f.fire("Start","click");await f.waitReady();assert.equal(f.downloads.length,1);f.fire("Download","click");
+  assert.deepEqual(Buffer.from(await f.downloads[1].blob.arrayBuffer()),original);
+ }finally{f.events.pagehide();await Promise.all(f.workers.map(w=>w.terminate()));}
+});

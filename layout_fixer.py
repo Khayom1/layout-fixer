@@ -6,7 +6,10 @@ An explicit versioned codec preserves exact text without changing legacy layout 
 """
 from __future__ import annotations
 
+import argparse
+import os
 import re
+import sys
 from io import StringIO
 
 RU_TO_EN = {
@@ -205,5 +208,68 @@ def main() -> None:
         print("\nInput closed. Goodbye!")
 
 
+# The batch CLI is intentionally separate from the interactive menu and
+# from the versioned, reversible file codec. It never guesses a direction.
+BATCH_INPUT_LIMIT = 2 * 1024 * 1024
+BATCH_DIRECTIONS = ("ru_en", "en_ru", "tj_en", "en_tj")
+
+
+def _write_all(fd: int, payload: bytes) -> None:
+    remaining = memoryview(payload)
+    while remaining:
+        step = remaining[:65536]
+        count = os.write(fd, step)
+        if not 0 < count <= len(step):
+            raise OSError("Output write did not advance.")
+        remaining = remaining[count:]
+
+
+def batch_cli(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        description="Explicit legacy layout conversion of redirected UTF-8 bytes.",
+        allow_abbrev=False,
+    )
+    parser.add_argument("--direction", required=True, choices=BATCH_DIRECTIONS, action="append")
+    options = parser.parse_args(argv)
+    if len(options.direction) != 1:
+        parser.error("Specify one direction exactly once.")
+    # Do not read an interactive console or send raw UTF-8 to a Windows
+    # console handle. No text-mode newline or locale-encoding translation.
+    try:
+        if sys.stdin is None or sys.stdout is None or sys.stdin.isatty() or sys.stdout.isatty():
+            raise ValueError("Redirect both stdin and stdout.")
+        source_fd = sys.stdin.fileno()
+        target_fd = sys.stdout.fileno()
+        os.fstat(source_fd)
+        os.fstat(target_fd)
+        if os.name != "nt" and not os.get_blocking(source_fd):
+            raise ValueError("Input must be blocking to establish end of stream.")
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.setmode(source_fd, os.O_BINARY)
+            msvcrt.setmode(target_fd, os.O_BINARY)
+        data = sys.stdin.buffer.read(BATCH_INPUT_LIMIT + 1)
+        if not isinstance(data, bytes) or len(data) > BATCH_INPUT_LIMIT:
+            raise ValueError("Input exceeds 2 MiB.")
+        text = data.decode("utf-8", errors="strict")
+        payload = convert(text, options.direction[0]).encode("utf-8", errors="strict")
+    except (AttributeError, OSError, ValueError):
+        print("Batch conversion failed: check redirected streams, UTF-8 and 2 MiB limit.",
+              file=sys.stderr)
+        return 2
+    # Do not use the buffered text stdout: failing flushes can otherwise
+    # recur at interpreter shutdown or manufacture a successful exit.
+    try:
+        _write_all(target_fd, payload)
+    except OSError:
+        print("Batch output failed; the destination may contain a partial result.",
+              file=sys.stderr)
+        return 2
+    return 0
+
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 1:
+        main()
+    else:
+        raise SystemExit(batch_cli(sys.argv[1:]))
