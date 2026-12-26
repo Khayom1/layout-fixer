@@ -138,7 +138,7 @@ def run(previous,legacy,upgrade_only,previous_main=False):
             if not controlled(driver):driver.goto(url)
             wait_for(lambda:controlled(driver),"old controller")
             old_cache="layout-fixer-v4-3" if legacy else driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':'+arguments[0]",old_revision)
-            new_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':prototype-27-ime-events'")
+            new_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':prototype-29-review-undo'")
             old_hash=sha((previous/"index.html").read_bytes())
             verify(read_cache_digest(driver,url,old_cache)==old_hash,"old shell exact")
             if previous_main:

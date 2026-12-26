@@ -71,6 +71,23 @@ def check_review(driver):
     verify(driver.js("""const s=document.querySelector('#source');return s.value==='prefix руддщ suffix'
        && s.selectionStart===7 && s.selectionEnd===12 && s.selectionDirection==='backward'"""),
            "native undo restores source, offsets and direction")
+    input_text(driver,"руддщ цщкдв")
+    driver.js("document.querySelector('#source').setSelectionRange(0,5,'backward')")
+    driver.click("#previewSelectionBtn")
+    driver.click("#applyReviewBtn")
+    driver.js("document.querySelector('#source').setSelectionRange(6,11)")
+    driver.click("#previewSelectionBtn")
+    verify(driver.js("return document.querySelector('#reviewAfter').textContent==='world' && !document.querySelector('#undoReviewBtn').disabled"),
+           "second preview retains last actual correction undo")
+    driver.click("#cancelReviewBtn")
+    driver.js("document.querySelector('#source').setSelectionRange(5,5)")
+    driver.click("#previewSelectionBtn")
+    verify(driver.js("return document.querySelector('#reviewPanel').hidden && !document.querySelector('#undoReviewBtn').disabled"),
+           "refused empty preview retains last actual correction undo")
+    driver.click("#undoReviewBtn")
+    verify(driver.js("""const s=document.querySelector('#source');return s.value==='руддщ цщкдв' &&
+        s.selectionStart===0 && s.selectionEnd===5 && s.selectionDirection==='backward'"""),
+           "native second preview and refusal preserve original exact undo")
     input_text(driver,"keep руддщ  tail")
     driver.js("const e=document.querySelector('#source');e.focus();e.setSelectionRange(12,12)")
     driver.click("#previewLastWordBtn")
@@ -84,6 +101,36 @@ def check_review(driver):
     driver.click("#previewSelectionBtn")
     verify(driver.js("return document.querySelector('#reviewPanel').hidden"),"native partial grapheme is refused")
     verify(storage(driver,HISTORY) is None,"selection and undo create no persistent history")
+
+
+def check_history_focus(driver):
+    choose(driver,"uiLang","en")
+    choose(driver,"historyMode","session")
+    driver.click("#ruEn")
+    for text in ("руддщ","цщкдв"):
+        input_text(driver,text)
+        driver.click("#convertBtn")
+    verify(driver.js("""const rows=[...document.querySelectorAll('.history-item')];return rows.length===2&&
+      rows.every((r,i)=>{const [label,open,del]=r.children;return open.getAttribute('aria-label')==='Open history item '+(i+1)&&
+        del.getAttribute('aria-label')==='Delete history item '+(i+1)&&open.getAttribute('aria-describedby')===label.id&&
+        del.getAttribute('aria-describedby')===label.id&&open.getBoundingClientRect().height>=40&&del.getBoundingClientRect().width>=40;});"""),
+        "native history actions have distinct labels, matching descriptions and usable target sizes")
+    driver.js("window.staleHistoryDelete=document.querySelector('.history-item button:nth-of-type(2)');window.staleHistoryDelete.focus()")
+    choose(driver,"uiLang","ru")
+    verify(driver.js("""return document.activeElement===document.querySelector('.history-item button:nth-of-type(2)')&&
+      document.activeElement.getAttribute('aria-label')==='Удалить запись истории 1'"""),"native focused history action survives locale rerender")
+    driver.js("window.staleHistoryDelete.click();delete window.staleHistoryDelete")
+    verify(driver.js("return document.querySelectorAll('.history-item').length===2"),"detached old history action cannot delete a current row")
+    choose(driver,"uiLang","tg")
+    verify(driver.js("return document.activeElement.getAttribute('aria-label')==='Ҳазфи сабти таърихи 1'"),"Tajik focused action label localized")
+    choose(driver,"uiLang","en")
+    driver.type_keys(".history-item button:nth-of-type(2)","\ue007")
+    verify(driver.js("""return document.querySelectorAll('.history-item').length===1&&
+       document.activeElement===document.querySelector('.history-item button:first-of-type')"""),"native keyboard deletion focuses next non-destructive Open")
+    driver.type_keys(".history-item button:nth-of-type(2)","\ue007")
+    verify(driver.js("""return !document.querySelector('.history-item')&&document.activeElement.id==='historyMode'"""),"native final deletion focuses privacy selector")
+    verify(driver.js("return JSON.parse(localStorage.getItem(arguments[0])||'[]').length===0",HISTORY),"session navigation and deletion do not persist raw text")
+    choose(driver,"historyMode","off")
 
 
 def check_file_and_privacy(driver,origin):
@@ -279,6 +326,7 @@ def run(root):
             check_keyboard(driver)
             check_review(driver)
             check_file_and_privacy(driver,origin)
+            check_history_focus(driver)
             check_ingest_lifecycle(driver)
             check_viewports(driver)
             driver.close();driver=None

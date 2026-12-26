@@ -802,3 +802,61 @@ test("opening a new picker supersedes an older pending clipboard operation even 
  assert.equal(f.get("source").value,"руддщ");
  await f.deliver(p,new File(["new file"],"new.txt"));assert.equal(f.get("source").value,"new file");
 });
+
+function correctedTwoWords(){
+    const f=setup();
+    f.type("руддщ цщкдв");f.click("ruEn");selectRange(f,0,5,"backward");
+    f.click("previewSelectionBtn");f.click("applyReviewBtn");
+    assert.equal(f.get("source").value,"hello цщкдв");
+    assert.equal(f.get("undoReviewBtn").disabled,false);
+    return f;
+}
+test("a second preview and cancel retain the previous exact correction undo",()=>{
+    const f=correctedTwoWords();
+    selectRange(f,6,11);f.click("previewSelectionBtn");
+    assert.equal(f.get("reviewAfter").textContent,"world");
+    assert.equal(f.get("undoReviewBtn").disabled,false);
+    f.click("cancelReviewBtn");f.click("undoReviewBtn");
+    assert.equal(f.get("source").value,"руддщ цщкдв");
+    assert.deepEqual([f.get("source").selectionStart,f.get("source").selectionEnd,f.get("source").selectionDirection],[0,5,"backward"]);
+});
+test("failed empty or unchanged preview does not consume a prior undo",()=>{
+    for(const range of [[5,5],[0,5]]){
+        const f=correctedTwoWords();
+        selectRange(f,...range);f.click("previewSelectionBtn");
+        assert.equal(f.get("reviewPanel").hidden,true);
+        assert.equal(f.get("undoReviewBtn").disabled,false);
+        f.click("undoReviewBtn");assert.equal(f.get("source").value,"руддщ цщкдв");
+    }
+});
+test("refused stale selection apply retains the last actual edit's undo",()=>{
+    const f=correctedTwoWords();
+    selectRange(f,6,11);f.click("previewSelectionBtn");
+    selectRange(f,0,5);f.click("applyReviewBtn");
+    assert.equal(f.get("reviewPanel").hidden,true);
+    assert.equal(f.get("source").value,"hello цщкдв");
+    assert.equal(f.get("undoReviewBtn").disabled,false);
+    f.click("undoReviewBtn");assert.equal(f.get("source").value,"руддщ цщкдв");
+});
+test("a second correction replaces rather than stacking the one undo",()=>{
+    const f=correctedTwoWords();
+    selectRange(f,6,11);f.click("previewSelectionBtn");f.click("applyReviewBtn");
+    assert.equal(f.get("source").value,"hello world");
+    f.click("undoReviewBtn");assert.equal(f.get("source").value,"hello цщкдв");
+    assert.equal(f.get("undoReviewBtn").disabled,true);
+});
+test("non-mutating second preview supersedes pending paste but retains undo",async()=>{
+    const f=correctedTwoWords();const p=f.click("pasteBtn");
+    selectRange(f,6,11);f.click("previewSelectionBtn");f.click("cancelReviewBtn");
+    f.pending[0].resolve("stale replacement");await p;
+    assert.equal(f.get("source").value,"hello цщкдв");
+    f.click("undoReviewBtn");assert.equal(f.get("source").value,"руддщ цщкдв");
+});
+test("a nested editor action during second preview admission cannot be overwritten",()=>{
+    const f=correctedTwoWords(),panel=f.get("reviewPanel");let hidden=panel.hidden,armed=true;
+    Object.defineProperty(panel,"hidden",{get:()=>hidden,set(value){hidden=value;if(armed&&value){armed=false;f.type("руддщ цщкдв");selectRange(f,6,11);}}});
+    selectRange(f,6,11);f.click("previewSelectionBtn");
+    assert.equal(f.get("source").value,"руддщ цщкдв");
+    assert.equal(panel.hidden,true);
+    assert.equal(f.get("undoReviewBtn").disabled,true);
+});

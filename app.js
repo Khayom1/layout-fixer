@@ -36,6 +36,9 @@
  Object.assign(words.en,{pasteTooLarge:"Clipboard text exceeds 2 MiB. Paste a smaller part.",pasteInvalid:"Could not read clipboard text. Try again."});
  Object.assign(words.ru,{pasteTooLarge:"Текст в буфере обмена превышает 2 МиБ. Вставьте меньшую часть.",pasteInvalid:"Не удалось прочитать текст из буфера обмена. Повторите попытку."});
  Object.assign(words.tg,{pasteTooLarge:"Матни ҳофизаи муваққатӣ аз 2 МиБ зиёд аст. Қисми хурдтарро гузоред.",pasteInvalid:"Матни ҳофизаи муваққатӣ хонда нашуд. Боз кӯшиш кунед."});
+ Object.assign(words.en,{historyOpenItem:"Open history item {n}",historyDeleteItem:"Delete history item {n}"});
+ Object.assign(words.ru,{historyOpenItem:"Открыть запись истории {n}",historyDeleteItem:"Удалить запись истории {n}"});
+ Object.assign(words.tg,{historyOpenItem:"Кушодани сабти таърихи {n}",historyDeleteItem:"Ҳазфи сабти таърихи {n}"});
  const languageKey="layout-fixer-interface-language-v1";
  const validLanguage=value=>["en","ru","tg"].includes(value);
  let lang="en",mode="auto",last="ruEn",history=[];
@@ -46,7 +49,7 @@
  const validHistoryMode=value=>["off","session","persistent"].includes(value);
  let historyReadable=false,persistedHistory=new Set(),persistedRaw=null,historyChanged=false;
  let editorRevision=0,ingestAttempt=0,resultDirection=null,resultStatusKey="ready",autoHintKey=null;
- let historyRenderEpoch=0,historyOpenActive=false,historyDirectionEpoch=0;
+ let historyRenderEpoch=0,historyOpenActive=false,historyDirectionEpoch=0,historyRowRefs=[];
  let review=null,reviewUndo=null,composing=false;
  const reviewIds=["reviewControls","previewSelectionBtn","previewLastWordBtn","undoReviewBtn","reviewPanel","reviewTitle","reviewBefore","reviewAfter","reviewDirection","applyReviewBtn","cancelReviewBtn"];
  const reviewAvailable=reviewIds.every(id=>$(id))&&typeof Intl.Segmenter==="function"&&typeof source.setSelectionRange==="function";
@@ -71,22 +74,48 @@
   $("resultStatus").textContent=t(resultStatusKey);
  }
  function selectMode(next){if(mode!==next){historyDirectionEpoch++;autoHintKey=null;clearReview();}mode=next;modeUI();}
+ // Keep keyboard focus bound to the exact rendered row, never its text
+ // or a reused ordinal. A deleted row moves to a non-destructive Open action.
  function renderHistory(){
   const renderEpoch=++historyRenderEpoch;
-  const h=$("history");h.replaceChildren();
+  const active=document.activeElement,priorIndex=historyRowRefs.findIndex(row=>row.open===active||row.del===active);
+  const prior=priorIndex<0?null:historyRowRefs[priorIndex],wasDelete=prior?.del===active;
+  const h=$("history");historyRowRefs=[];h.replaceChildren();
+  if(renderEpoch!==historyRenderEpoch)return;
   const selector=$("historyMode"),notice=$("historyPrivacyNotice");
+  function restoreHistoryFocus(){
+   if(!pageActive||!prior||renderEpoch!==historyRenderEpoch)return;
+   // A synchronous blur/focus listener may have chosen another control.
+   if(document.activeElement!==active&&document.activeElement!==document.body&&document.activeElement!=null)return;
+   const same=historyRowRefs.find(row=>row.entry===prior.entry);
+   const target=same?(wasDelete?same.del:same.open):
+     historyRowRefs[Math.min(priorIndex,historyRowRefs.length-1)]?.open||selector;
+   if(target&&typeof target.focus==="function")target.focus();
+  }
   // Old cached markup may lack these controls; conversion must still work.
   if(selector)selector.value=historyMode;
   if(notice)notice.textContent=t(historyModeFailed?"historyModeFailed":historyModeChanged?"historyModeChanged":historyModeLegacy?"historyModeLegacy":({off:"historyOffNote",session:"historyTabNote",persistent:"historyDeviceNote"})[historyMode]);
-  if(historyMode==="off")return;
-  if(!history.length&&historyReadable&&!historyChanged){const d=document.createElement("div");d.className="empty";d.textContent=t("historyEmpty");h.append(d);return;}
-  history.forEach(x=>{const row=document.createElement("div");row.className="history-item";const label=document.createElement("div");label.className="history-text";label.textContent=x.input.replace(/\s+/g," ").slice(0,90);const open=document.createElement("button");open.textContent=lang==="tg"?"Кушодан":lang==="ru"?"Открыть":"Open";open.onclick=()=>openHistoryItem(x,renderEpoch);const del=document.createElement("button");del.textContent="×";del.setAttribute("aria-label",t("deleteHistory"));del.onclick=()=>removeHistoryItem(x);row.append(label,open,del);h.append(row);});
+  if(historyMode==="off"){restoreHistoryFocus();return;}
+  if(!history.length&&historyReadable&&!historyChanged){const d=document.createElement("div");d.className="empty";d.textContent=t("historyEmpty");h.append(d);restoreHistoryFocus();return;}
+  history.forEach((x,index)=>{
+   const row=document.createElement("div");row.className="history-item";
+   const label=document.createElement("div");label.className="history-text";label.id="history-preview-"+(index+1);
+   label.textContent=x.input.replace(/\s+/g," ").slice(0,90);
+   const open=document.createElement("button");open.type="button";open.textContent=lang==="tg"?"Кушодан":lang==="ru"?"Открыть":"Open";
+   open.setAttribute("aria-label",t("historyOpenItem").replace("{n}",String(index+1)));
+   open.setAttribute("aria-describedby",label.id);open.onclick=()=>openHistoryItem(x,renderEpoch);
+   const del=document.createElement("button");del.type="button";del.textContent="×";
+   del.setAttribute("aria-label",t("historyDeleteItem").replace("{n}",String(index+1)));
+   del.setAttribute("aria-describedby",label.id);del.onclick=()=>removeHistoryItem(x,renderEpoch);
+   historyRowRefs.push({entry:x,open,del});row.append(label,open,del);h.append(row);
+  });
   if(historyChanged){
    const notice=document.createElement("div");notice.className="empty";notice.textContent=t("historyChanged");h.append(notice);
   }
   if(!historyReadable||history.some(entry=>!persistedHistory.has(entry))){
    const notice=document.createElement("div");notice.className="empty";notice.textContent=t(historyReadable?"historySessionOnly":"historyUnavailable");h.append(notice);
   }
+  restoreHistoryFocus();
  }
  // Observe changes to privacy preferences before saving; never adopt another
  // tab's permission to persist automatically.
@@ -176,7 +205,8 @@
   persistedHistory=new Set(entries);
   return true;
  }
- function removeHistoryItem(entry){
+ function removeHistoryItem(entry,renderEpoch){
+  if(!pageActive||renderEpoch!==historyRenderEpoch)return;
   if(!historyEntryAvailable(entry)){toast(t(historyModeChanged?"historyModeChanged":"historyChanged"));return;}
   const next=history.filter(item=>item!==entry),wasPersisted=persistedHistory.has(entry);
   if(wasPersisted&&!saveHistory([...persistedHistory].filter(item=>item!==entry))){
@@ -218,7 +248,16 @@
   return offset===0||offset===length||segments.containing(offset)?.index===offset;
  }
  function previewRange(lastWord){
-  advanceEditor();
+  if(!pageActive)return;
+  // A new preview invalidates pending editor operations without discarding
+  // the single undo of the last actual correction. Rebind only an exact
+  // current snapshot; a failed or cancelled preview is not an edit.
+  const priorUndo=reviewUndo?.revision===editorRevision&&reviewUndo.value===source.value?reviewUndo:null;
+  const revision=++editorRevision,epoch=copyPageEpoch;
+  review=null;
+  reviewUndo=priorUndo?{...priorUndo,revision}:null;
+  reviewUI();
+  if(!pageActive||editorRevision!==revision||copyPageEpoch!==epoch)return;
   if(composing){toast(t("reviewComposition"));return;}
   if(!reviewAvailable){toast(t("reviewUnsupported"));return;}
   const text=source.value,selection=rangeSelection();
@@ -262,7 +301,9 @@
   const r=review,selection=rangeSelection();
   if(composing||r.revision!==editorRevision||r.text!==source.value||r.mode!==mode||
      !selection||selection.start!==r.selection.start||selection.end!==r.selection.end){
-   clearReview();source.focus();toast(t("reviewStale"));return;
+   review=null;
+   if(reviewUndo&&(composing||reviewUndo.revision!==editorRevision||reviewUndo.value!==source.value))reviewUndo=null;
+   reviewUI();source.focus();toast(t("reviewStale"));return;
   }
   const snapshot={source:source.value,result:result.value,resultDirection,resultStatusKey,autoHintKey,last,
    selection:r.selection,scrollTop:source.scrollTop,scrollLeft:source.scrollLeft};

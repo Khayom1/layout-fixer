@@ -64,3 +64,21 @@ stay unchanged during composition, confirms the input node and editor state
 are retained, and requires a new chooser after composition ends. It uses
 synthetic composition events, not a real OS keyboard IME. Fresh native
 Chromium acceptance of this exact candidate remains required.
+
+### History keyboard and accessible actions (local candidate)
+
+History row actions carry localized, distinct ordinal names and refer to the
+already visible preview, without adding the document text to action labels or
+storage. The row controls have 40-pixel minimum hit targets. Keyboard focus
+stays on the same surviving row and action when the list is rerendered; after
+a successful deletion it moves to a non-destructive Open action (or to the
+privacy selector when no row remains). A failed removal retains the exact
+surviving row and focus, and a detached action cannot delete a newer rendered
+row. Turning history Off hides the rows and does not enable storage.
+
+The local tests exercise deletion, failed storage, language rerender,
+detached controls, cross-tab Off and focus transfer. The separate native
+Chromium fixture additionally exercises actual keyboard Enter, active
+elements, accessible names/descriptions and target rectangles. It requires
+a fresh exact hosted run; no screen-reader speech, mobile touch, OS-level
+input, or physical-device result is claimed.
