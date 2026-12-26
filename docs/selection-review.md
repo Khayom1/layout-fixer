@@ -52,3 +52,47 @@ no multi-step history or new persistence is introduced. Local transaction
 fixtures cover this behavior; the native Chromium selection fixture includes
 a prepared second-preview, empty-preview and exact-undo sequence. Native
 execution and physical-device selection remain to be verified.
+
+
+### Ordinary TXT download startup (local follow-on)
+
+Ordinary Download continues to export the current normalized UTF-8 result,
+not a lossless byte restoration. It now retains at most four temporary Blob
+URLs while a browser starts a download, each for up to a one-second scheduled
+window, with exact revocation on page exit. A later deliberate click may
+retry after the window; repeated clicks do not accumulate unbounded URL
+leases or create a queue. Allocation, anchor activation or scheduler failure
+gives a localized English, Russian or Tajik uncertainty notice rather than
+an uncaught exception or unverified saved-file claim. The editor, selection,
+history and existing confirmed download bytes are unchanged. The bound is
+on URL leases, not total memory or browser scheduling accuracy. A download
+already handed to the browser cannot be undone by revoking a URL.
+
+Local fixtures exercise denial, bounded repeated clicks, exact old timer
+invalidation, page exit and fresh explicit retry. Prepared native Chromium
+acceptance uses actual Blob URLs with synthetic anchor activation to count
+the leases, in addition to earlier native exact-byte download verification.
+Actual browser and device execution are still required.
+
+
+### Ordinary text reader lifetime (local candidate)
+
+The explicit Paste and ordinary TXT Import actions share a bound of four
+unresolved clipboard/file read leases per mounted document. The most recent
+admitted editor action still owns the right to replace the text. A rejected
+fifth request does not consume a preview/undo, open another picker, or
+supersede an admitted reader; it reports a localized wait status. A logical
+cancellation, page exit or restoration does not release an operation until
+its actual promise settles. No retry or new permission is added.
+
+An observed hidden-document transition revokes pending read authority even
+if the document becomes visible again before the promise settles. Fresh
+hidden reads are refused. An explicitly opened picker may still return a
+file when the same editor is visible again, provided its exact admission
+has not otherwise been replaced; a hidden file change cannot start reading.
+The existing two-MiB admission, fatal UTF-8 decode, newline/BOM handling,
+history and undo behavior are unchanged. These bounds limit pending
+application read requests, not browser/provider allocations or cancellation
+capabilities. Synthetic DOM/clipboard/File adapter tests do not establish
+physical picker behavior, OS clipboard access, actual BFCache restoration
+or Galaxy A35 results.

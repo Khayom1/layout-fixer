@@ -1,4 +1,5 @@
 import copy
+import io
 import json
 import subprocess
 import sys
@@ -68,7 +69,7 @@ class PairInspection(unittest.TestCase):
         for opts in [["--inspect","--fingerprint"],["--inspect","--input-file","private"],["--inspect","--verify-output","private"],["--inspect","--output-file","private"]]:
             r=subprocess.run(ARGS+opts,capture_output=True,timeout=10)
             self.assertEqual((r.returncode,r.stdout),(2,b""))
-        with patch.object(profiles,"_read_regular_file",side_effect=AssertionError("No document read")),patch.object(profiles.os.path,"lexists",side_effect=AssertionError("No destination read")):
+        with patch.object(profiles,"_read_regular_file",side_effect=AssertionError("No document read")),patch.object(profiles.os.path,"lexists",side_effect=AssertionError("No destination read")),patch("sys.stdout",io.StringIO()):
             self.assertEqual(profiles.main(["--source","us","--target","tg","--inspect","--expect-fingerprint","0"*64]),1)
     def test_closed_report_reader(self):
         import os

@@ -53,8 +53,23 @@ def _selected_identity(path):
         os.close(fd)
 
 
-def _read_verified_file(path, limit):
+def _preflight_verified_file(path, limit):
+    """Observe bounded regular-file path identity without reading bytes."""
+    selected = os.stat(path)
+    if (not stat.S_ISREG(selected.st_mode) or not selected.st_ino or
+            selected.st_size < 0 or selected.st_size > limit):
+        raise ValueError("Invalid verification file.")
+    return _file_identity(selected)
+
+
+def _read_verified_file(path, limit, selected_at_admission=None):
     """Read one stable regular-file observation, without creating or altering files."""
+    # A paired verification retains its original path observation across the
+    # other file's read/conversion. Reject an observed replacement before
+    # open, then match the actual handle before any content read.
+    selected_identity = _preflight_verified_file(path, limit)
+    if selected_at_admission is not None and selected_identity != selected_at_admission:
+        raise ValueError("Verification file changed.")
     fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) |
                  getattr(os, "O_BINARY", 0))
     try:
@@ -62,6 +77,10 @@ def _read_verified_file(path, limit):
         if not stat.S_ISREG(before.st_mode) or before.st_size > limit or before.st_ino == 0:
             raise ValueError("Invalid verification file.")
         identity = _file_identity(before)
+        # Windows path ctime may be creation time, unlike descriptor
+        # change time. Preserve the full same-handle/post-read checks.
+        if (selected_identity[:4] if _WINDOWS else selected_identity) != (identity[:4] if _WINDOWS else identity):
+            raise ValueError("Verification file changed.")
         with os.fdopen(fd, "rb", closefd=False) as stream:
             data = stream.read(limit + 1)
         if (len(data) != before.st_size or len(data) > limit or
@@ -71,6 +90,51 @@ def _read_verified_file(path, limit):
         return data, identity
     finally:
         os.close(fd)
+
+
+def _redirected_diagnostic_alias(streams):
+    """Check observed regular-file identity without reading any stream."""
+    try:
+        diagnostic_fd = sys.stderr.fileno()
+        diagnostic = os.fstat(diagnostic_fd)
+    except (AttributeError, OSError, ValueError):
+        return False
+    if not stat.S_ISREG(diagnostic.st_mode):
+        return False
+    for stream in streams:
+        try:
+            selected_fd = stream.fileno()
+            selected = os.fstat(selected_fd)
+        except (AttributeError, OSError, ValueError):
+            continue
+        if (stat.S_ISREG(selected.st_mode) and
+                (diagnostic_fd == selected_fd or
+                 (diagnostic.st_ino > 0 and selected.st_ino > 0 and
+                  (diagnostic.st_dev, diagnostic.st_ino) ==
+                  (selected.st_dev, selected.st_ino)))):
+            return True
+    return False
+
+
+def _named_stream_alias(stream, paths):
+    """Return true only for an observed regular stream/selected-file alias."""
+    try:
+        diagnostic = os.fstat(stream.fileno())
+    except (AttributeError, OSError, ValueError):
+        return False  # In-process capture or unavailable diagnostic; existing reporting handles it.
+    if not stat.S_ISREG(diagnostic.st_mode) or diagnostic.st_ino <= 0:
+        return False
+    for path in paths:
+        if path is None:
+            continue
+        try:
+            selected = os.stat(path)
+        except (OSError, ValueError):
+            continue  # The selected path will be checked separately.
+        if (stat.S_ISREG(selected.st_mode) and selected.st_ino > 0 and
+                (selected.st_dev, selected.st_ino) == (diagnostic.st_dev, diagnostic.st_ino)):
+            return True
+    return False
 
 
 def _verify_report(status, message, ambiguity=0):
@@ -97,12 +161,16 @@ def _verify_report(status, message, ambiguity=0):
 
 def _verify_saved_output(converter, source, candidate, source_profile, target_profile, caps):
     try:
-        raw, source_identity = _read_verified_file(source, PLAIN_LIMIT)
+        # Admit both selected paths before any private document content is
+        # read. Carry those exact path observations until each bounded open.
+        selected_source = _preflight_verified_file(source, PLAIN_LIMIT)
+        selected_candidate = _preflight_verified_file(candidate, PLAIN_LIMIT * 4)
+        raw, source_identity = _read_verified_file(source, PLAIN_LIMIT, selected_source)
         result = converter(raw.decode("utf-8", errors="strict"), source_profile, target_profile, caps)
         expected = result["text"].encode("utf-8", errors="strict")
         if len(expected) > PLAIN_LIMIT * 4:
             raise ValueError("Output exceeds verification limit.")
-        actual, candidate_identity = _read_verified_file(candidate, PLAIN_LIMIT * 4)
+        actual, candidate_identity = _read_verified_file(candidate, PLAIN_LIMIT * 4, selected_candidate)
         actual.decode("utf-8", errors="strict")
         if (_selected_identity(source) != source_identity or
                 _selected_identity(candidate) != candidate_identity):
@@ -406,21 +474,44 @@ def _read_custom_file(path):
     return parse_custom_profiles(raw.decode("utf-8", errors="strict"))
 
 
+class _StoreOnce(argparse.Action):
+    """A selected value is explicit; a repeated option cannot change it."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest, None) is not None:
+            parser.error("Specify each physical profile option at most once.")
+        setattr(namespace, self.dest, values)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--source", required=True, help="Source profile ID")
-    parser.add_argument("--target", required=True, help="Target profile ID")
-    parser.add_argument("--profiles", type=Path, help="Optional local custom profile JSON file")
-    parser.add_argument("--caps", choices=_STATES, default="unknown",
+    parser.add_argument("--source", required=True, action=_StoreOnce, help="Source profile ID")
+    parser.add_argument("--target", required=True, action=_StoreOnce, help="Target profile ID")
+    parser.add_argument("--profiles", type=Path, action=_StoreOnce, help="Optional local custom profile JSON file")
+    parser.add_argument("--caps", choices=_STATES, action=_StoreOnce,
                         help="Original Caps Lock state (default: unknown, preserve ambiguous glyphs)")
-    parser.add_argument("--input-file", type=Path, help="Read UTF-8 from this regular file")
-    parser.add_argument("--output-file", type=Path, help="Create a new file without overwriting")
-    parser.add_argument("--verify-output", type=Path, help="Compare an existing file without writing")
+    parser.add_argument("--input-file", type=Path, action=_StoreOnce, help="Read UTF-8 from this regular file")
+    parser.add_argument("--output-file", type=Path, action=_StoreOnce, help="Create a new file without overwriting")
+    parser.add_argument("--verify-output", type=Path, action=_StoreOnce, help="Compare an existing file without writing")
     reports = parser.add_mutually_exclusive_group()
-    reports.add_argument("--fingerprint", action="store_true", help="Print selected mapping identity without reading text")
-    reports.add_argument("--inspect", action="store_true", help="Inspect selected mapping ambiguity and reverse risks without reading text")
-    parser.add_argument("--expect-fingerprint", help="Require an exact lowercase SHA-256 mapping identity")
+    reports.add_argument("--fingerprint", action="count", default=0, help="Print selected mapping identity without reading text")
+    reports.add_argument("--inspect", action="count", default=0, help="Inspect selected mapping ambiguity and reverse risks without reading text")
+    parser.add_argument("--expect-fingerprint", action=_StoreOnce, help="Require an exact lowercase SHA-256 mapping identity")
     args = parser.parse_args(argv)
+    # Refuse silently before reading any selected document or custom profile
+    # if a non-truncating diagnostic redirect aliases a selected regular file.
+    if _named_stream_alias(sys.stderr, (args.input_file, args.output_file, args.verify_output, args.profiles)):
+        return 2
+    if args.fingerprint or args.inspect:
+        if _redirected_diagnostic_alias((sys.stdout,)) or _named_stream_alias(sys.stdout, (args.profiles,)):
+            return 2
+    elif args.input_file is None and args.output_file is None and args.verify_output is None:
+        if _redirected_diagnostic_alias((sys.stdin, sys.stdout)) or _named_stream_alias(sys.stdout, (args.profiles,)):
+            return 2
+    if args.fingerprint > 1 or args.inspect > 1:
+        parser.error("Specify each physical profile option at most once.")
+    if args.caps is None:
+        args.caps = "unknown"
     if args.expect_fingerprint is not None and not re.fullmatch(r"[0-9a-f]{64}", args.expect_fingerprint):
         parser.error("Expected fingerprint must contain 64 lowercase hex digits.")
     if (args.fingerprint or args.inspect) and any(x is not None for x in (args.input_file, args.output_file, args.verify_output)):
@@ -456,20 +547,44 @@ def main(argv=None):
         parser.error("Invalid input, profile file, profile ID or modifier state")
     if args.output_file is not None:
         try:
-            if os.path.lexists(args.output_file):
-                parser.error("Output already exists; no file overwritten.")
-            if not args.output_file.parent.is_dir():
-                parser.error("Output parent is unavailable.")
-            # Shared exclusive publication is an opt-in, repository-local helper.
-            from layout_file import publish_new_file, CleanupFailure, PublicationUncertain
+            # Share the same absence/parent admission and exclusive publication
+            # as legacy and lossless named-file modes. Metadata failure is not
+            # proof of absence, and no document is read on setup rejection.
+            from layout_file import (preflight_new_output, publish_new_file,
+                                     CleanupFailure, PublicationUncertain)
+            preflight_new_output(args.output_file)
+        except FileExistsError:
+            parser.error("Output already exists; no file overwritten.")
         except (OSError, ImportError):
             parser.error("Output setup is unavailable.")
     elif args.verify_output is None:
         try:
             if sys.stdin is None or sys.stdout is None:
                 raise OSError("Redirected stream unavailable.")
-            os.fstat(sys.stdin.fileno())
-            os.fstat(sys.stdout.fileno())
+            source_fd, target_fd = sys.stdin.fileno(), sys.stdout.fileno()
+            source_info, target_info = os.fstat(source_fd), os.fstat(target_fd)
+            # A shared regular file can append or overwrite its own input even
+            # if the shell did not truncate it. Compare observed open-file
+            # identity, not paths, offsets or access modes. Unknown inode
+            # metadata is not evidence of an alias (notably on Windows).
+            if (stat.S_ISREG(source_info.st_mode) and stat.S_ISREG(target_info.st_mode) and
+                    (source_fd == target_fd or
+                     (source_info.st_ino > 0 and target_info.st_ino > 0 and
+                      (source_info.st_dev, source_info.st_ino) ==
+                      (target_info.st_dev, target_info.st_ino)))):
+                raise ValueError("Input and output refer to the same regular file.")
+            # POSIX descriptors can have valid metadata without the needed
+            # access. Reject known invalid redirection before reading stdin.
+            # Keep this standalone for the isolated (-I) CLI.
+            if os.name == "posix":
+                import fcntl
+                source_flags = fcntl.fcntl(source_fd, fcntl.F_GETFL)
+                target_flags = fcntl.fcntl(target_fd, fcntl.F_GETFL)
+                if ((source_flags & os.O_ACCMODE) not in (os.O_RDONLY, os.O_RDWR) or
+                        (target_flags & os.O_ACCMODE) not in (os.O_WRONLY, os.O_RDWR) or
+                        source_flags & getattr(os, "O_PATH", 0) or
+                        stat.S_ISDIR(source_info.st_mode) or stat.S_ISDIR(target_info.st_mode)):
+                    raise ValueError("Redirected stream access is unavailable.")
         except (AttributeError, OSError, ValueError):
             print("Input or output stream is unavailable.", file=sys.stderr)
             return 2
