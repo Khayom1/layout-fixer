@@ -9,7 +9,7 @@ whether new successful conversions are recorded:
 | This tab only | Memory, until the tab closes | Still available locally |
 | Save on this device | Browser local storage | Preserved |
 
-In this development follow-on, new installations start with history Off; the merged predecessor uses tab-only history by default. Existing valid, nonempty legacy history
+New installations start with history Off. Existing valid, nonempty legacy history
 without a saved preference remains visible in tab-only mode; device storage for
 new entries requires an explicit valid setting. An invalid stored preference
 defaults to Off. No stored row is deleted by
@@ -41,6 +41,4 @@ guarantee against all simultaneous races. Older cached app versions that predate
 the feature do not enforce its new setting. Reload other open tabs after an
 update or privacy change.
 
-Automated tests exercise the editor handlers using synthetic storage,
-conversion and tab fixtures. Native browser and PWA update acceptance is still
-required before shipping.
+Automated tests exercise editor handlers using synthetic storage, conversion and tab fixtures. The December 26 merged source passed [desktop Chromium editor validation](https://github.com/Khayom1/layout-fixer/actions/runs/51895167555) and [composed browser validation](https://github.com/Khayom1/layout-fixer/actions/runs/51895167353). Physical-device, system clipboard and real-world multi-tab race behavior remain separate acceptance scopes.
