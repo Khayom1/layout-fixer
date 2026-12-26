@@ -260,3 +260,39 @@ test("history Open admitted before a page transition cannot restore stale text",
     assert.equal(a.get("source").value,"new draft");
     assert.equal(a.get("result").value,"");
 });
+
+test("nested Clear cannot erase saved history when the original confirmation is cancelled",()=>{
+ const s=storage({[key]:JSON.stringify([seed]),[pref]:"session"}),a=setup(s);
+ let prompts=0;a.onConfirm(()=>{if(++prompts===1){a.clear();a.cancel();}});
+ a.clear();assert.equal(a.dialogs.length,1);assert.deepEqual(JSON.parse(s.map.get(key)),[seed]);
+ assert.equal(s.writes.filter(([k])=>k===key).length,0);
+ a.onConfirm(null);a.accept();a.clear();assert.deepEqual(JSON.parse(s.map.get(key)),[]);
+});
+test("Clear confirmation cancels on page restoration or observed privacy choice ABA",()=>{
+ for(const outcome of ["page","mode"]){
+  const s=storage({[key]:JSON.stringify([seed]),[pref]:"session"}),a=setup(s);
+  a.onConfirm(()=>{if(outcome==="page"){a.page("pagehide");a.page("pageshow");}
+    else{a.choose("off");a.choose("session");}});
+  a.clear();assert.deepEqual(JSON.parse(s.map.get(key)),[seed]);
+  assert.equal(s.writes.filter(([k])=>k===key).length,0);
+ }
+});
+test("hidden page Clear and a throwing confirmation cannot delete or lock future deliberate Clear",()=>{
+ const s=storage({[key]:JSON.stringify([seed]),[pref]:"session"}),a=setup(s);
+ a.page("pagehide");a.clear();assert.equal(a.dialogs.length,0);a.page("pageshow");
+ a.onConfirm(()=>{throw Error("unavailable");});assert.doesNotThrow(()=>a.clear());
+ assert.deepEqual(JSON.parse(s.map.get(key)),[seed]);
+ a.onConfirm(null);a.clear();assert.deepEqual(JSON.parse(s.map.get(key)),[]);
+});
+test("new conversion during Clear is preserved, including editor and saved row",()=>{
+ const s=storage({[key]:JSON.stringify([seed]),[pref]:"persistent"}),a=setup(s);
+ a.onConfirm(()=>a.convert("цщкдв"));a.clear();
+ assert.deepEqual(JSON.parse(s.map.get(key)).map(x=>x.input),["цщкдв",seed.input]);
+ assert.equal(a.get("source").value,"цщкдв");assert.equal(a.get("result").value,"world");
+});
+test("prepublication storage read cannot bypass clear confirmation after observed preference ABA",()=>{
+ const s=storage({[key]:JSON.stringify([seed]),[pref]:"session"}),a=setup(s);
+ a.onConfirm(()=>{s.onRead=k=>{if(k===key){s.onRead=null;a.choose("off");a.choose("session");}};});
+ a.clear();assert.deepEqual(JSON.parse(s.map.get(key)),[seed]);
+ assert.equal(s.writes.filter(([k])=>k===key).length,0);
+});

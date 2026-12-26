@@ -49,7 +49,7 @@
  const validHistoryMode=value=>["off","session","persistent"].includes(value);
  let historyReadable=false,persistedHistory=new Set(),persistedRaw=null,historyChanged=false;
  let editorRevision=0,ingestAttempt=0,resultDirection=null,resultStatusKey="ready",autoHintKey=null;
- let historyRenderEpoch=0,historyOpenActive=false,historyDirectionEpoch=0,historyRowRefs=[];
+ let historyRenderEpoch=0,historyOpenActive=false,historyClearActive=false,historyDirectionEpoch=0,historyRowRefs=[];
  let review=null,reviewUndo=null,composing=false;
  const reviewIds=["reviewControls","previewSelectionBtn","previewLastWordBtn","undoReviewBtn","reviewPanel","reviewTitle","reviewBefore","reviewAfter","reviewDirection","applyReviewBtn","cancelReviewBtn"];
  const reviewAvailable=reviewIds.every(id=>$(id))&&typeof Intl.Segmenter==="function"&&typeof source.setSelectionRange==="function";
@@ -152,7 +152,7 @@
  // A history click is a deliberate recovery action, not permission to drop a
  // newer unsaved editor value. The current row and editor must survive the prompt.
  function openHistoryItem(entry,renderEpoch){
-  if(!pageActive||historyOpenActive||composing)return;
+  if(!pageActive||historyOpenActive||historyClearActive||composing)return;
   historyOpenActive=true;
   try{
    if(!historyEntryAvailable(entry)||renderEpoch!==historyRenderEpoch)return;
@@ -189,8 +189,8 @@
   }
   renderHistory();
  }
- function saveHistory(entries,allowOff=false){
-  if(!syncHistoryMode()||(!allowOff&&historyMode==="off")||!historyReadable||historyChanged)return false;
+ function saveHistory(entries,allowOff=false,isCurrent=()=>true){
+  if(!isCurrent()||!syncHistoryMode()||(!allowOff&&historyMode==="off")||!historyReadable||historyChanged||!isCurrent())return false;
   try{
    if(localStorage.getItem(historyKey)!==persistedRaw){
     historyChanged=true;hidePersistedHistory();return false;
@@ -198,7 +198,7 @@
   }catch{hidePersistedHistory();return false;}
   try{
    const nextRaw=JSON.stringify(entries);
-   if(!syncHistoryMode()||(!allowOff&&historyMode==="off"))return false;
+   if(!isCurrent()||!syncHistoryMode()||(!allowOff&&historyMode==="off")||!isCurrent())return false;
    localStorage.setItem(historyKey,nextRaw);
    persistedRaw=nextRaw;
   }catch{return false;}
@@ -216,14 +216,28 @@
   history=next;renderHistory();toast(t(wasPersisted?"removed":"historySessionRemoved"));
  }
  function clearAllHistory(){
-  if(!syncHistoryMode()){renderHistory();toast(t("historyModeChanged"));return;}
-  const previousHistory=history,previousMode=historyMode,previousRaw=historyModeRaw;
-  if(!window.confirm(t("clearAllConfirm")))return;
-  if(!syncHistoryMode()||history!==previousHistory||historyMode!==previousMode||historyModeRaw!==previousRaw){
-   renderHistory();toast(t("historyChanged"));return;
-  }
-  if(!saveHistory([],true)){renderHistory();toast(t(historyChanged?"historyChanged":"historyClearFailed"));return;}
-  history=[];renderHistory();toast(t("historyCleared"));
+  if(!pageActive||historyClearActive||historyOpenActive)return;
+  historyClearActive=true;
+  try{
+   if(!syncHistoryMode()){renderHistory();toast(t("historyModeChanged"));return;}
+   const before={history,mode:historyMode,raw:historyModeRaw,persistedRaw,readable:historyReadable,
+     renderEpoch:historyRenderEpoch,pageEpoch:copyPageEpoch};
+   const samePage=()=>pageActive&&copyPageEpoch===before.pageEpoch;
+   const current=()=>samePage()&&historyRenderEpoch===before.renderEpoch&&history===before.history&&
+     historyMode===before.mode&&historyModeRaw===before.raw&&persistedRaw===before.persistedRaw&&
+     historyReadable===before.readable;
+   let accepted=false;
+   try{accepted=typeof window.confirm==="function"&&window.confirm(t("clearAllConfirm"))===true;}catch{}
+   if(!accepted||!samePage())return;
+   if(!current()||!syncHistoryMode()||!current()){
+    renderHistory();toast(t("historyChanged"));return;
+   }
+   if(!saveHistory([],true,current)){
+    if(samePage()){renderHistory();toast(t(historyChanged?"historyChanged":"historyClearFailed"));}
+    return;
+   }
+   history=[];renderHistory();toast(t("historyCleared"));
+  }finally{historyClearActive=false;}
  }
  function detect(s){const detected=window.LayoutFixerDetection.detect(s);const messageKey=detected.kind==="tajik"?"autoUsesTj":detected.kind==="russian"?"autoUsesRu":detected.kind==="latin"?"detectedEn":detected.kind==="mixed"?"mixedInput":"unsupportedInput";return {d:detected.direction,key:messageKey};}
  function convertText(s,d){const m={ruEn:ruMap,enRu:enRu,tgEn:tjMap,enTj:enTj}[d],detector=window.LayoutFixerDetection;if((d==="ruEn"||d==="tgEn")&&typeof detector?.convertCyrillic==="function")return detector.convertCyrillic(s,m);if(d==="enTj"){let out="";for(let i=0;i<s.length;){const pair=s.slice(i,i+2);if(Object.prototype.hasOwnProperty.call(m,pair)){out+=m[pair];i+=2;}else{const ch=s[i];out+=m[ch]??ch;i++;}}return out;}return Array.from(s,c=>m[c]??c).join("");}

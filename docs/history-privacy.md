@@ -20,7 +20,10 @@ to device storage does not upload or copy earlier tab-only entries to storage.
 Opening a different saved conversion while the current editor contains text now requires explicit confirmation. The row and editor state are checked again before replacement; canceling, an observed history or privacy change, or new input preserves the current editor. Opening a valid entry into an empty editor does not need the replacement prompt. No additional history row is created.
 
 Use **Clear all history** to delete saved history and the current tab's history
-after confirmation. The current source and result remain unchanged. If the
+after confirmation. The current source and result remain unchanged. The
+current page, history snapshot and privacy choice must still match the
+confirmation; a nested clear, observed preference change (including a change
+back), page restoration or unavailable dialog cannot reuse an old approval. If the
 saved-storage operation fails or another tab changes the stored snapshot, the UI
 does not report a successful deletion. Other open tabs can still retain earlier
 text in memory until they are reloaded or closed. This control does not erase

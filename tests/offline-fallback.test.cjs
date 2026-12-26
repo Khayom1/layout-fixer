@@ -355,7 +355,7 @@ test("oversized cached body is refused before returning a script",async()=>{
 });
 
 test("activation preserves later staged and unknown scoped caches, sibling and unscoped caches",async()=>{
-    const store=createStorage(),old=worker(store,"/layout-fixer/","prototype-15-recovered",actualFile),prior=worker(store,"/layout-fixer/","prototype-28-history-focus",actualFile),candidate=worker(store,"/layout-fixer/","prototype-29-review-undo",actualFile),future=worker(store,"/layout-fixer/","future-unknown",actualFile),sibling=worker(store,"/other/","prototype-15-recovered",actualFile);
+    const store=createStorage(),old=worker(store,"/layout-fixer/","prototype-15-recovered",actualFile),prior=worker(store,"/layout-fixer/","prototype-29-review-undo",actualFile),candidate=worker(store,"/layout-fixer/","prototype-30-clear-confirm",actualFile),future=worker(store,"/layout-fixer/","future-unknown",actualFile),sibling=worker(store,"/other/","prototype-15-recovered",actualFile);
     await old.install();await prior.install();await candidate.install();await future.install();await sibling.install();
     store.entries.set("layout-fixer-v4-3",new Map());await candidate.activate();
     const keys=[...store.entries.keys()];

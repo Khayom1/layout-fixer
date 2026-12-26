@@ -162,6 +162,21 @@ def check_file_and_privacy(driver,origin):
     driver.call("POST","/alert/accept",{})
     verify(value(driver,"source")=="цщкдв" and value(driver,"result")=="world" and storage(driver,HISTORY)==saved
            and driver.js("return document.activeElement.id==='source'"),"confirmed history Open restores exact input/result and focus without recording another entry")
+    verify(driver.js("""const original=window.confirm,button=document.querySelector('#clearHistoryBtn'),
+      key=arguments[0],before=localStorage.getItem(key);let calls=0;
+      try{window.confirm=()=>{if(++calls===1){button.click();return false;}return true;};button.click();}
+      finally{window.confirm=original;}
+      return calls===1&&localStorage.getItem(key)===before;""",HISTORY),
+           "native DOM nested Clear cannot erase data when original confirmation is cancelled")
+    verify(driver.js("""const original=window.confirm,button=document.querySelector('#clearHistoryBtn'),
+      control=document.querySelector('#historyMode'),key=arguments[0],before=localStorage.getItem(key),mode=control.value;
+      try{window.confirm=()=>{control.value='off';control.dispatchEvent(new Event('change',{bubbles:true}));
+        control.value=mode;control.dispatchEvent(new Event('change',{bubbles:true}));return true;};button.click();}
+      finally{window.confirm=original;}
+      return control.value===mode&&localStorage.getItem(key)===before;""",HISTORY),
+           "native DOM privacy choice ABA invalidates earlier Clear confirmation")
+    verify(value(driver,"source")=="цщкдв" and value(driver,"result")=="world",
+           "stale clear confirmations preserve current editor")
     driver.click("#clearHistoryBtn")
     driver.call("POST","/alert/dismiss",{})
     verify(storage(driver,HISTORY) is not None,"native clear confirmation cancellation preserves data")

@@ -11,6 +11,7 @@ import os
 import re
 import sys
 from io import StringIO
+from pathlib import Path
 
 RU_TO_EN = {
     "ё": "\u0060", "й": "q", "ц": "w", "у": "e", "к": "r", "е": "t",
@@ -347,15 +348,64 @@ def _write_all(fd: int, payload: bytes) -> None:
         remaining = remaining[count:]
 
 
+def _batch_file_cli(direction: str, source: Path, target: Path) -> int:
+    """Explicit named-file legacy conversion with the shared exclusive writer."""
+    try:
+        from layout_file import (read_regular_file, publish_new_file, CleanupFailure,
+                                 PublicationUncertain)
+    except ImportError:
+        print("Named-file conversion is unavailable.", file=sys.stderr)
+        return 2
+    # Don't access document contents when the selected destination is already
+    # known to be unusable. Exclusive publication still handles later races.
+    try:
+        if os.path.lexists(target):
+            print("Output already exists; no file overwritten.", file=sys.stderr)
+            return 1
+        if not target.parent.is_dir():
+            print("Output parent is unavailable.", file=sys.stderr)
+            return 1
+        raw = read_regular_file(source, BATCH_INPUT_LIMIT)
+        original = raw.decode("utf-8", errors="strict")
+        payload = convert(original, direction).encode("utf-8", errors="strict")
+    except (OSError, ValueError):
+        print("Batch file conversion failed: check input, UTF-8 and 2 MiB limit.",
+              file=sys.stderr)
+        return 2
+    try:
+        publish_new_file(target, payload)
+    except PublicationUncertain:
+        print("Output or temporary cleanup could not be verified; check the selected directory.",
+              file=sys.stderr)
+        return 2
+    except CleanupFailure as error:
+        print("Output created, but temporary-file cleanup failed." if error.published else
+              "Output not created; temporary-file cleanup failed.", file=sys.stderr)
+        return 2
+    except FileExistsError:
+        print("Output already exists; no file overwritten.", file=sys.stderr)
+        return 1
+    except (OSError, ValueError):
+        print("Output could not be safely created.", file=sys.stderr)
+        return 1
+    return 0
+
+
 def batch_cli(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
-        description="Explicit legacy layout conversion of redirected UTF-8 bytes.",
+        description="Explicit legacy layout conversion of redirected UTF-8 bytes or new named files.",
         allow_abbrev=False,
     )
     parser.add_argument("--direction", required=True, choices=BATCH_DIRECTIONS, action="append")
+    parser.add_argument("--input-file", type=Path, action="append", help="Read UTF-8 from this regular file")
+    parser.add_argument("--output-file", type=Path, action="append", help="Create a new file without overwriting")
     options = parser.parse_args(argv)
     if len(options.direction) != 1:
         parser.error("Specify one direction exactly once.")
+    if options.input_file is not None or options.output_file is not None:
+        if len(options.input_file or []) != 1 or len(options.output_file or []) != 1:
+            parser.error("Specify both --input-file and --output-file exactly once.")
+        return _batch_file_cli(options.direction[0], options.input_file[0], options.output_file[0])
     # Do not read an interactive console or send raw UTF-8 to a Windows
     # console handle. No text-mode newline or locale-encoding translation.
     try:
