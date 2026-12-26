@@ -15,9 +15,10 @@
    return gate;
   }catch{return null;}
  })();
- let copyPageEpoch=0,copyFocusEpoch=0;
+ let copyPageEpoch=0,copyFocusEpoch=0,pageActive=true;
  document.addEventListener?.("focusin",()=>{copyFocusEpoch++;});
- window.addEventListener?.("pagehide",()=>{copyPageEpoch++;});
+ window.addEventListener?.("pagehide",()=>{pageActive=false;copyPageEpoch++;});
+ window.addEventListener?.("pageshow",()=>{pageActive=true;});
 
  const ru={"ё":"\u0060","й":"q","ц":"w","у":"e","к":"r","е":"t","н":"y","г":"u","ш":"i","щ":"o","з":"p","х":"[","ъ":"]","ф":"a","ы":"s","в":"d","а":"f","п":"g","р":"h","о":"j","л":"k","д":"l","ж":";","э":"'","я":"z","ч":"x","с":"c","м":"v","и":"b","т":"n","ь":"m","б":",","ю":"."};
  const ruMap={...ru}; Object.entries(ru).forEach(([c,k])=>ruMap[c.toUpperCase()]=k.toUpperCase());
@@ -32,6 +33,9 @@
  words.en.copyEarlier="Another copy request is still pending. Copy manually or wait.";
  words.ru.copyEarlier="Другой запрос копирования ещё выполняется. Скопируйте вручную или подождите.";
  words.tg.copyEarlier="Дархости дигари нусхабардорӣ ҳанӯз иҷро мешавад. Дастӣ нусха гиред ё интизор шавед.";
+ Object.assign(words.en,{pasteTooLarge:"Clipboard text exceeds 2 MiB. Paste a smaller part.",pasteInvalid:"Could not read clipboard text. Try again."});
+ Object.assign(words.ru,{pasteTooLarge:"Текст в буфере обмена превышает 2 МиБ. Вставьте меньшую часть.",pasteInvalid:"Не удалось прочитать текст из буфера обмена. Повторите попытку."});
+ Object.assign(words.tg,{pasteTooLarge:"Матни ҳофизаи муваққатӣ аз 2 МиБ зиёд аст. Қисми хурдтарро гузоред.",pasteInvalid:"Матни ҳофизаи муваққатӣ хонда нашуд. Боз кӯшиш кунед."});
  const languageKey="layout-fixer-interface-language-v1";
  const validLanguage=value=>["en","ru","tg"].includes(value);
  let lang="en",mode="auto",last="ruEn",history=[];
@@ -41,7 +45,7 @@
  let historyMode="off",historyModeRaw=null,historyModeFailed=false,historyModeChanged=false,historyModeLegacy=false;
  const validHistoryMode=value=>["off","session","persistent"].includes(value);
  let historyReadable=false,persistedHistory=new Set(),persistedRaw=null,historyChanged=false;
- let editorRevision=0,resultDirection=null,resultStatusKey="ready",autoHintKey=null;
+ let editorRevision=0,ingestAttempt=0,resultDirection=null,resultStatusKey="ready",autoHintKey=null;
  let historyRenderEpoch=0,historyOpenActive=false,historyDirectionEpoch=0;
  let review=null,reviewUndo=null,composing=false;
  const reviewIds=["reviewControls","previewSelectionBtn","previewLastWordBtn","undoReviewBtn","reviewPanel","reviewTitle","reviewBefore","reviewAfter","reviewDirection","applyReviewBtn","cancelReviewBtn"];
@@ -119,12 +123,13 @@
  // A history click is a deliberate recovery action, not permission to drop a
  // newer unsaved editor value. The current row and editor must survive the prompt.
  function openHistoryItem(entry,renderEpoch){
-  if(historyOpenActive||composing)return;
+  if(!pageActive||historyOpenActive||composing)return;
   historyOpenActive=true;
   try{
    if(!historyEntryAvailable(entry)||renderEpoch!==historyRenderEpoch)return;
-   const before={revision:editorRevision,source:source.value,result:result.value,mode,lang,historyMode,historyModeRaw,directionEpoch:historyDirectionEpoch};
-   const stillCurrent=()=>!composing&&renderEpoch===historyRenderEpoch&&before.revision===editorRevision&&
+   const before={revision:editorRevision,ingestAttempt,pageEpoch:copyPageEpoch,source:source.value,result:result.value,mode,lang,historyMode,historyModeRaw,directionEpoch:historyDirectionEpoch};
+   const stillCurrent=()=>pageActive&&!composing&&renderEpoch===historyRenderEpoch&&before.revision===editorRevision&&
+     before.ingestAttempt===ingestAttempt&&before.pageEpoch===copyPageEpoch&&
      before.source===source.value&&before.result===result.value&&before.mode===mode&&before.lang===lang&&
      before.historyMode===historyMode&&before.historyModeRaw===historyModeRaw&&before.directionEpoch===historyDirectionEpoch;
    const replaces=!!(before.source||before.result)&&(before.source!==entry.input||before.result!==entry.output);
@@ -339,7 +344,7 @@
  $("swapBtn").onclick=()=>{advanceEditor();if(!result.value){toast(t("nothing"));return;}const rev={ruEn:"enRu",enRu:"ruEn",tgEn:"enTj",enTj:"tgEn"}[last];source.value=result.value;result.value="";mode=rev;last=rev;invalidateResult();};
  $("clearInputBtn").onclick=clear;$("clearBtn").onclick=clear;
  $("copyBtn").onclick=async()=>{
-  if(!result.value)return;
+  if(!pageActive||!result.value)return;
   if(!copyFlight){toast(t("copyFailed"));return;}
   const token=copyFlight.claim();
   if(!token){toast(t("copyEarlier"));return;}
@@ -370,25 +375,68 @@
    if(current())toast(t(copied?"copied":"copyFailed"));
   }finally{copyFlight.release(token);}
  };
+ const maxIngestBytes=2*1024*1024;
+ // Match UTF-8 byte length without encoding or allocating a second document.
+ function withinIngestLimit(value){
+  if(value.length>maxIngestBytes)return false;
+  let bytes=0;
+  for(const char of value){
+   const cp=char.codePointAt(0);
+   bytes+=cp<0x80?1:cp<0x800?2:cp<0x10000?3:4;
+   if(bytes>maxIngestBytes)return false;
+  }
+  return true;
+ }
+ function beginIngest(){
+  if(!pageActive)return null;
+  if(composing){toast(t("reviewComposition"));return null;}
+  // Admission orders async readers without consuming an existing preview or
+  // undo snapshot. Only a successful replacement is an editor mutation.
+  const attempt=++ingestAttempt,revision=editorRevision,epoch=copyPageEpoch;
+  return ()=>pageActive&&!composing&&attempt===ingestAttempt&&revision===editorRevision&&epoch===copyPageEpoch;
+ }
  $("pasteBtn").onclick=async()=>{
-  const revision=advanceEditor();
-  try{const value=await navigator.clipboard.readText();if(revision!==editorRevision)return;applySource(value);toast(t("pasted"));}
-  catch{if(revision===editorRevision)toast(t("pasteFail"));}
+  const current=beginIngest();if(!current)return;
+  try{
+   const value=await navigator.clipboard.readText();if(!current())return;
+   if(typeof value!=="string"){toast(t("pasteInvalid"));return;}
+   if(!withinIngestLimit(value)){toast(t("pasteTooLarge"));return;}
+   advanceEditor();applySource(value);toast(t("pasted"));
+  }
+  catch{if(current())toast(t("pasteFail"));}
  };
- $("importBtn").onclick=()=>$("fileInput").click();
- $("fileInput").onchange=async e=>{
-  const f=e.target.files[0];if(!f)return;
-  const revision=advanceEditor();
-  e.target.value="";
-  if(f.size>2097152){toast(t("tooLarge"));return;}
-  let bytes;
-  try{bytes=await f.arrayBuffer();}
-  catch{if(revision===editorRevision)toast(t("importFailed"));return;}
-  if(revision!==editorRevision)return;
-  let value;
-  try{value=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}
-  catch{toast(t("invalidUtf8"));return;}
-  applySource(value);toast(t("imported"));
+ $("importBtn").onclick=()=>{
+  const current=beginIngest();if(!current)return;
+  // One fresh hidden input per chooser. A late change/cancel from an older
+  // dialog cannot borrow a newer admission or reset the current picker.
+  let picker,settled=false;
+  try{
+   const old=$("fileInput");
+   picker=old.cloneNode(false);picker.value="";
+   picker.oncancel=()=>{settled=true;};
+   picker.onchange=async e=>{
+    if(settled||e.target!==picker)return;
+    settled=true;
+    const f=picker.files?.[0];picker.value="";
+    if(!f||!current()||$("fileInput")!==picker)return;
+    if(!Number.isSafeInteger(f.size)||f.size<0||f.size>maxIngestBytes){toast(t("tooLarge"));return;}
+    let bytes;
+    try{bytes=await f.arrayBuffer();}
+    catch{if(current())toast(t("importFailed"));return;}
+    if(!current())return;
+    if(Object.prototype.toString.call(bytes)!=="[object ArrayBuffer]"){toast(t("importFailed"));return;}
+    if(bytes.byteLength>maxIngestBytes){toast(t("tooLarge"));return;}
+    let value;
+    try{value=new TextDecoder("utf-8",{fatal:true}).decode(bytes);}
+    catch{toast(t("invalidUtf8"));return;}
+    advanceEditor();applySource(value);toast(t("imported"));
+   };
+   old.replaceWith(picker);
+   picker.click();
+  }catch{
+   settled=true;
+   if(current())toast(t("importFailed"));
+  }
  };
  $("downloadBtn").onclick=()=>{if(!result.value){toast(t("noResult"));return;}const u=URL.createObjectURL(new Blob([result.value],{type:"text/plain;charset=utf-8"})),a=document.createElement("a");a.href=u;a.download="layout-fixed.txt";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
  $("themeBtn").onclick=()=>{const l=document.documentElement.classList.toggle("light");try{localStorage.setItem("layout-fixer-theme",l?"light":"dark");}catch{}};

@@ -91,7 +91,8 @@ def check_file_and_privacy(driver,origin):
     driver.click("#ruEn")
     input_text(driver,"руддщ")
     driver.click("#convertBtn")
-    driver.js("""const p=document.querySelector('#fileInput');const dt=new DataTransfer();
+    driver.js("""const real=HTMLInputElement.prototype.click;HTMLInputElement.prototype.click=function(){};try{document.querySelector('#importBtn').click()}finally{HTMLInputElement.prototype.click=real;}
+      const p=document.querySelector('#fileInput');const dt=new DataTransfer();
       dt.items.add(new File([new Uint8Array([255,254])],'invalid.txt'));p.files=dt.files;
       p.dispatchEvent(new Event('change',{bubbles:true}));""")
     wait_for(lambda:driver.js("return document.querySelector('#toast').textContent.includes('not valid UTF-8')"),"invalid File diagnostic")
@@ -125,6 +126,71 @@ def check_file_and_privacy(driver,origin):
     driver.click("#convertBtn")
     verify(driver.js("return JSON.parse(localStorage.getItem(arguments[0])||'[]').length===0",HISTORY)
            and storage(driver,PREFERENCE)=="off","off mode does not record later conversion")
+
+
+
+def check_ingest_lifecycle(driver):
+    # Synthetic lifecycle events and clipboard adapter on the disposable native
+    # DOM only; no OS clipboard permission, data or actual BFCache claim.
+    choose(driver,"uiLang","en")
+    driver.click("#ruEn")
+    input_text(driver,"руддщ")
+    driver.click("#convertBtn")
+    before=[value(driver,"source"),value(driver,"result")]
+    driver.js("""window.fixtureReads=0;window.fixturePicker=0;window.fixturePayload=null;
+      Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText(){
+        window.fixtureReads++;if(window.fixturePayload!==null)return Promise.resolve(window.fixturePayload);
+        return new Promise(resolve=>window.fixtureResolve=resolve);
+      }}});
+      window.fixturePickerClick=HTMLInputElement.prototype.click;
+      HTMLInputElement.prototype.click=function(){if(this.id==='fileInput')window.fixturePicker++;else window.fixturePickerClick.call(this);};""")
+    try:
+        driver.click("#pasteBtn")
+        verify(driver.js("return window.fixtureReads===1"),"deliberate paste starts one synthetic clipboard read")
+        driver.js("""window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
+          document.querySelector('#pasteBtn').click();document.querySelector('#importBtn').click();
+          window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+          window.fixtureResolve('old page text');""")
+        verify(driver.js("return window.fixtureReads===1 && window.fixturePicker===0"),"hidden document admits no synthetic clipboard or picker action")
+        verify([value(driver,"source"),value(driver,"result")]==before,"old pending paste cannot overwrite restored DOM editor")
+        driver.js("""const source=document.querySelector('#source');
+          source.dispatchEvent(new CompositionEvent('compositionstart'));
+          document.querySelector('#pasteBtn').click();document.querySelector('#importBtn').click();
+          source.dispatchEvent(new CompositionEvent('compositionend'));""")
+        verify(driver.js("return window.fixtureReads===1 && window.fixturePicker===0"),"composition blocks both ingest actions")
+        # Two dialog admissions, actual detached/native input nodes and
+        # synthetic File/changed events; no operating-system picker opens.
+        driver.js("""document.querySelector('#importBtn').click();window.oldPicker=document.querySelector('#fileInput');
+          document.querySelector('#importBtn').click();window.latestPicker=document.querySelector('#fileInput');
+          const d=new DataTransfer();d.items.add(new File(['old dialog text'],'old.txt'));
+          window.oldPicker.files=d.files;window.fixtureOldFileReads=0;const read=File.prototype.arrayBuffer;
+          File.prototype.arrayBuffer=function(){window.fixtureOldFileReads++;return read.call(this);};
+          try{window.oldPicker.dispatchEvent(new Event('change',{bubbles:true}));}finally{File.prototype.arrayBuffer=read;}""")
+        verify(driver.js("return window.oldPicker!==window.latestPicker&&!window.oldPicker.isConnected&&window.fixturePicker===2&&window.fixtureOldFileReads===0"),"each explicit chooser owns a distinct native input")
+        verify([value(driver,"source"),value(driver,"result")]==before,"older dialog event cannot replace editor")
+        driver.js("""const d=new DataTransfer();d.items.add(new File(['fresh picker text'],'new.txt'));
+          window.latestPicker.files=d.files;window.latestPicker.dispatchEvent(new Event('change',{bubbles:true}));""")
+        wait_for(lambda:value(driver,"source")=="fresh picker text","latest explicit chooser accepts exact file")
+        input_text(driver,"руддщ");driver.click("#convertBtn")
+        verify([value(driver,"source"),value(driver,"result")]==before,"restore synthetic editor for paste acceptance")
+        driver.js("window.fixturePayload='😀'.repeat(524288)+'x';document.querySelector('#pasteBtn').click()")
+        wait_for(lambda:driver.js("return document.querySelector('#toast').textContent.includes('Clipboard text exceeds 2 MiB')"),"oversized UTF-8 paste reports local limit")
+        verify([value(driver,"source"),value(driver,"result")]==before,"oversized paste preserves existing editor")
+        # A failed read must not discard the sole undo of an explicit correction.
+        driver.js("document.querySelector('#source').setSelectionRange(0,5)")
+        driver.click("#previewSelectionBtn")
+        driver.click("#applyReviewBtn")
+        verify(value(driver,"source")=="hello" and driver.js("return !document.querySelector('#undoReviewBtn').disabled"),"selection correction creates undo before failed ingest")
+        driver.js("window.fixturePayload='😀'.repeat(524288)+'x';document.querySelector('#pasteBtn').click()")
+        wait_for(lambda:driver.js("return document.querySelector('#toast').textContent.includes('Clipboard text exceeds 2 MiB')"),"failed paste while correction undo exists")
+        verify(value(driver,"source")=="hello" and driver.js("return !document.querySelector('#undoReviewBtn').disabled"),"failed paste retains exact undo")
+        driver.click("#undoReviewBtn")
+        verify([value(driver,"source"),value(driver,"result")]==before,"undo after failed paste restores exact editor and result")
+        driver.js("window.fixturePayload='fresh synthetic text';document.querySelector('#pasteBtn').click()")
+        wait_for(lambda:value(driver,"source")=="fresh synthetic text","explicit fresh paste succeeds after invalidation")
+        verify(value(driver,"result")=="" and driver.js("return document.querySelector('#copyBtn').disabled"),"fresh paste invalidates the old result")
+    finally:
+        driver.js("HTMLInputElement.prototype.click=window.fixturePickerClick;delete navigator.clipboard;")
 
 
 def check_viewports(driver):
@@ -206,6 +272,7 @@ def run(root):
             check_keyboard(driver)
             check_review(driver)
             check_file_and_privacy(driver,origin)
+            check_ingest_lifecycle(driver)
             check_viewports(driver)
             driver.close();driver=None
             zoom_work=work/"zoom-profile";zoom_work.mkdir();(zoom_work/"downloads").mkdir()

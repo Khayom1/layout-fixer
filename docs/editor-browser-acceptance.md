@@ -33,3 +33,19 @@ clipboard: it exercises cross-panel admission in both directions, stale denial
 and focus preservation. Unit fixtures include delayed copies, no coordinator,
 and observed focus ABA. Actual browser execution remains pending for this
 candidate; no OS clipboard or mobile device result is claimed.
+
+## Proposed guarded editor ingest
+
+Explicit clipboard paste and ordinary TXT import accept at most 2 MiB of
+UTF-8 text. A rejected size, invalid UTF-8 file, missing buffer or delayed
+read from a prior page session does not replace the current editor. Intake
+does not start while the page is inactive or an input method is composing.
+A new deliberate paste or file selection remains available after restoration.
+The clipboard API may deliver a large string before the limit can be checked;
+this is a processing limit, not a guarantee about OS clipboard allocation.
+
+The native editor fixture uses synthetic page-transition and composition
+events and a fake clipboard adapter, exercises rejected oversized UTF-8 paste
+and explicit retry on the actual DOM. It does not access the system clipboard
+or simulate complete native back/forward cache behavior. Native acceptance is
+pending for this follow-on.

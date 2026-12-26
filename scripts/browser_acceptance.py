@@ -198,7 +198,8 @@ def browser_checks(driver, origin, work, expect_review):
            "undo restores exact source and selection")
     verify(driver.js("return localStorage.getItem('layout-fixer-history-v41')===null"), "review writes no raw history")
     # File API in a real browser, not an OS picker. No personal content.
-    driver.js("""const p=document.getElementById('fileInput');const d=new DataTransfer();
+    driver.js("""const real=HTMLInputElement.prototype.click;HTMLInputElement.prototype.click=function(){};try{document.querySelector('#importBtn').click()}finally{HTMLInputElement.prototype.click=real;}
+      const p=document.getElementById('fileInput');const d=new DataTransfer();
         d.items.add(new File([new Uint8Array([0xff,0xfe])],'invalid.txt'));p.files=d.files;
         p.dispatchEvent(new Event('change',{bubbles:true}));""")
     wait_for(lambda: driver.js("return document.getElementById('toast').textContent.includes('not valid UTF-8')"), "strict byte rejection")

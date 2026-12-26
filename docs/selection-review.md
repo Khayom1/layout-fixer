@@ -14,3 +14,30 @@ The preview and undo snapshot remain in this tab's memory. Neither preview, appl
 Review supports documents up to 2,097,152 UTF-16 units and review ranges up to 16,384 UTF-16 units. A selection cannot split a grapheme cluster (including combined letters and emoji). During an active IME composition the conversion shortcut and review actions do not convert unfinished text. AUTO uses the existing detector on the range alone, rather than inferring the language of the entire document. Nothing is automatically replaced.
 
 These controls require a browser with `Intl.Segmenter`, textarea selection APIs, and matching editor markup. Older cached markup and browsers without these capabilities keep the ordinary whole-text workflow. The implementation has passing isolated Node editor-transaction fixtures; physical mobile selection handles, touch input, keyboard focus, screen-reader announcement, IME composition and offline upgrade must still be tested in actual browsers before release.
+
+### Pending and unsuccessful ordinary imports (next candidate)
+
+Starting an explicit clipboard paste or ordinary TXT read does not itself
+change the editor. The existing selection preview and its single undo remain
+available while a read is pending or if it fails. Newer ingest attempts
+supersede older reads; an intervening editor edit, correction, undo or page
+transition prevents a stale read from overwriting newer text. Only an accepted
+replacement clears the preview and undo. This does not make an already
+initiated OS clipboard or file read cancellable.
+
+The next candidate adds four local transaction regressions and a synthetic
+clipboard case in the native Chromium editor fixture. The latter is prepared
+but not yet run on native Chromium or physical Android hardware.
+
+### Ordinary TXT chooser admission (next candidate)
+
+Opening Import admits a single chooser transaction before the platform file
+selection. Each explicit opening owns a fresh hidden file input and an exact
+editor/page/ingest generation. An older dialog's eventual change or cancel
+cannot borrow a later dialog's authority, read a stale File, reset the newer
+input or overwrite a newer draft. Cancel, page restoration and composition
+retain the existing editor and undo. Only a still-current, validated file
+read replaces the source. OS dialog cancellation and mobile browser lifecycle
+still require native validation. Prepared Chromium fixtures intercept the picker
+opening (no OS dialog) and use actual native input nodes, synthetic File data
+or WebDriver disposable file selection; they are not physical picker evidence.

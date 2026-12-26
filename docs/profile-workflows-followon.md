@@ -111,3 +111,30 @@ ordinary editor permits legacy fallback only with its original focus context;
 the manual selection route remains available. Clipboard permission
 and OS behavior depend on the browser. Synthetic clipboard fixtures do not
 certify actual hardware clipboard access.
+
+## Proposed Python physical conversion performance
+
+The next CLI engine candidate compiles effective changed or ambiguous glyphs
+per profile pair (64 cached mapping metadata entries, no document or result
+cache). Identical mappings return the exact unchanged text. Large text uses
+three bounded samples to select a potential sparse path, then verifies the
+match density before substitution using at most 32,769 match observations.
+A deceptive sample falls back to the dense translation path. Small ambiguity
+sets use bounded repeated native string counts; pathological larger custom
+sets use one direct scan. These choices change only the implementation, not
+the mapping, ambiguity definition, custom-profile validation or UTF-8
+file/verification contract. Unpaired surrogate code points are preserved by
+the in-memory API and still rejected by strict UTF-8 file boundaries.
+
+On this desktop Python environment, nine paired 2 MiB synthetic measurements
+per case showed median reductions for dense English-to-Tajik (146.5 to
+60.1 ms), mixed unknown Caps Lock (185.9 to 116.0 ms), sparse English
+(125.5 to 13.6 ms), sparse Tajik (148.8 to 13.6 ms), and a deliberately
+deceptive sample with dense unsampled regions (155.4 to 90.3 ms).
+An exact same-profile no-op avoided a full scan. The 10 KiB p95 observations
+were noisy, including a dense-ambiguity regression, so no universal latency
+claim is made. Every measured output and ambiguity count matched the exact
+previous engine. Independent key-table fixtures cover all built-in pairs,
+custom astral glyphs, large ambiguity sets, thresholds and deceptive samples.
+Windows/macOS revalidation, actual device performance, browser/UI latency and
+overall product superiority remain unverified for this candidate.

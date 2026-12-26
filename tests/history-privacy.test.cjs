@@ -17,15 +17,16 @@ function storage(initial={}) {
     };
 }
 function setup(store,lang="en") {
-    const nodes=new Map(), events={}, dialogs=[]; let confirm=true, confirmHook=null, focused=null;
+    const nodes=new Map(), events={}, dialogs=[]; let confirm=true, confirmHook=null, focused=null;const pending=[];
     const el=()=>({value:"",textContent:"",children:[],classList:{add(){},remove(){},toggle(){}},
         setAttribute(){},focus(){focused=this;},append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}});
     const get=id=>{if(!nodes.has(id))nodes.set(id,el());return nodes.get(id);};
     vm.runInNewContext(app,{document:{getElementById:get,documentElement:el(),createElement:el,querySelectorAll:()=>[]},
         window:{LayoutFixerDetection:detection,confirm:message=>{dialogs.push(message);if(confirmHook)confirmHook();return confirm;},addEventListener:(name,fn)=>events[name]=fn},
+        navigator:{clipboard:{readText(){return new Promise(resolve=>pending.push(resolve));}}},
         localStorage:store,setTimeout:()=>0,clearTimeout(){}});
     get("uiLang").onchange({target:{value:lang}});
-    return {get,choose:value=>get("historyMode").onchange({target:{value}}),mode:()=>get("historyMode").value,
+    return {get,pending,page:name=>events[name]?.({persisted:true}),choose:value=>get("historyMode").onchange({target:{value}}),mode:()=>get("historyMode").value,
         convert(value){get("source").value=value;get("source").oninput();get("convertBtn").onclick();},
         rows:()=>get("history").children.filter(x=>x.children.length===3).map(x=>x.children[0].textContent),
         notice:()=>get("historyPrivacyNotice").textContent,clear:()=>get("clearHistoryBtn").onclick(),
@@ -237,4 +238,25 @@ test("a failed confirmation and mode ABA cannot discard current text",()=>{
   a.get("history").children[0].children[1].onclick();
   assert.equal(a.dialogs.length,1);assert.equal(a.get("source").value,"current");assert.equal(s.writes.length,0);
  }
+});
+
+
+test("newer pending paste during history Open confirmation supersedes old recovery",async()=>{
+    const s=storage({[key]:JSON.stringify([seed]),[pref]:"session"}),a=setup(s);
+    a.get("source").value="new draft";a.get("source").oninput();
+    let paste;a.onConfirm(()=>{paste=a.get("pasteBtn").onclick();});
+    a.get("history").children[0].children[1].onclick();
+    assert.equal(a.get("source").value,"new draft");
+    a.pending[0]("new pasted text");await paste;
+    assert.equal(a.get("source").value,"new pasted text");
+    assert.equal(a.get("result").value,"");
+    assert.equal(s.writes.length,0);
+});
+test("history Open admitted before a page transition cannot restore stale text",()=>{
+    const s=storage({[key]:JSON.stringify([seed]),[pref]:"session"}),a=setup(s);
+    a.get("source").value="new draft";a.get("source").oninput();
+    a.onConfirm(()=>{a.page("pagehide");a.page("pageshow");});
+    a.get("history").children[0].children[1].onclick();
+    assert.equal(a.get("source").value,"new draft");
+    assert.equal(a.get("result").value,"");
 });

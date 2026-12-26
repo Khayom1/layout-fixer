@@ -71,6 +71,19 @@ def convert_download(driver,work,filename,expected):
     return out
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    fault=None
+    def do_GET(self):
+        # Only the disposable local app.js is touched; exact file bytes with
+        # deliberately invalid metadata or a same-origin redirect.
+        if self.path.split("?",1)[0]=="/app/app.js" and self.fault:
+            if self.fault=="redirect":
+                self.send_response(302);self.send_header("Location","/app/layout_fixer_detection.js")
+                self.send_header("Content-Length","0");self.end_headers();return
+            body=(ROOT/"app.js").read_bytes()
+            self.send_response(206 if self.fault=="partial" else 200)
+            self.send_header("Content-Type","text/html" if self.fault=="mime" else "text/javascript")
+            self.send_header("Content-Length",str(len(body)));self.end_headers();self.wfile.write(body);return
+        super().do_GET()
     def log_message(self,*args):pass
     def end_headers(self):
         self.send_header("Cache-Control","no-store")
@@ -125,7 +138,7 @@ def run(previous,legacy,upgrade_only,previous_main=False):
             if not controlled(driver):driver.goto(url)
             wait_for(lambda:controlled(driver),"old controller")
             old_cache="layout-fixer-v4-3" if legacy else driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':'+arguments[0]",old_revision)
-            new_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':prototype-21-compiled-clipboard'")
+            new_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':prototype-26-picker-admission'")
             old_hash=sha((previous/"index.html").read_bytes())
             verify(read_cache_digest(driver,url,old_cache)==old_hash,"old shell exact")
             if previous_main:
@@ -148,15 +161,26 @@ def run(previous,legacy,upgrade_only,previous_main=False):
                 wait_for(lambda:async_js(driver,"const [key]=arguments,done=arguments[arguments.length-1];caches.keys().then(k=>done(!k.includes(key)));",new_cache),"failed cache removed")
                 verify(read_cache_digest(driver,url,old_cache)==old_hash,"old revision retained")
                 shutil.copyfile(ROOT/filename,app/filename)
+            for fault in ("partial","mime","redirect"):
+                Handler.fault=fault
+                try:
+                    update(driver)
+                    wait_for(lambda:"redundant" in install_states(driver),"incorrect response metadata rejected: "+fault)
+                    wait_for(lambda:async_js(driver,"const [key]=arguments,done=arguments[arguments.length-1];caches.keys().then(k=>done(!k.includes(key)));",new_cache),"metadata-failed cache removed")
+                    verify(read_cache_digest(driver,url,old_cache)==old_hash,"old revision retained after metadata rejection")
+                finally: Handler.fault=None
             update(driver)
             wait_for(lambda:async_js(driver,"const done=arguments[arguments.length-1];navigator.serviceWorker.getRegistration().then(r=>done(!!r.waiting&&r.waiting.state==='installed'));"),"correct revision installed/waiting")
             verify(read_cache_digest(driver,url,old_cache)==old_hash,"old tab waits")
             for path,digest in PINS.items():
                 verify(read_cache_digest(driver,origin+"/app/"+path[2:],new_cache)==digest,"staged correct "+path)
+            future_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':future-fixture-unknown'")
+            verify(async_js(driver,"const done=arguments[arguments.length-1];caches.open(arguments[0]).then(()=>done(true)).catch(()=>done(false));",future_cache),"synthetic future scoped cache prepared")
             driver.goto(origin+"/neutral.html")
             # A neutral page is outside scope; wait until the new revision is active
             # and its activation has removed only the previous scoped cache.
             wait_for(lambda:async_js(driver,"const [url,oldKey,newKey,legacy]=arguments,done=arguments[arguments.length-1];(async()=>{const r=await navigator.serviceWorker.getRegistration(url),keys=await caches.keys();done(!!r?.active&&!r.waiting&&keys.includes(newKey)&&(legacy?keys.includes(oldKey):!keys.includes(oldKey)));})().catch(()=>done(false));",url,old_cache,new_cache,legacy),"new revision activated after last old tab closes; legacy cache retained only when unscoped")
+            verify(async_js(driver,"const done=arguments[arguments.length-1];caches.keys().then(k=>done(k.includes(arguments[0])));",future_cache),"activation preserves unknown future scoped cache")
             driver.goto(url)
             wait_for(lambda:driver.js("return !!document.querySelector('#losslessPanel')&&!document.querySelector('#losslessPanel').hidden"),"new panel is enabled")
             wait_for(lambda:controlled(driver),"new controlling worker")
@@ -194,6 +218,25 @@ def run(previous,legacy,upgrade_only,previous_main=False):
             finally:
                 driver.call("POST","/goog/cdp/execute",{"cmd":"Page.removeScriptToEvaluateOnNewDocument","params":{"identifier":hook["identifier"]}})
             driver.goto(url);assert_language(driver,"tg")
+            # Explicit recovery on the real loopback origin: a missing script
+            # must not borrow deployed bytes from a different revision.
+            verify(async_js(driver,"const done=arguments[arguments.length-1];caches.open(arguments[0]).then(c=>c.delete(new URL('app.js',location.href))).then(done).catch(()=>done(false));",new_cache),"remove one synthetic cached dependency")
+            driver.goto(url)
+            wait_for(lambda:driver.js("return document.body?.textContent.includes('The saved editor is incomplete')"),"ordinary navigation does not repair missing dependency")
+            verify(read_cache_digest(driver,origin+"/app/app.js",new_cache) is None,"normal navigation leaves missing dependency unchanged")
+            verify(driver.js("return document.querySelector('a').href===location.origin+'/app/index.html?lf-repair=1'&&!document.querySelector('script,textarea')"),"recovery provides explicit same-origin pinned repair link")
+            (app/"app.js").write_bytes((previous/"app.js").read_bytes())
+            try:
+                driver.click("a")
+                wait_for(lambda:driver.js("return document.body?.textContent.includes('The saved editor is incomplete')"),"repair refuses different deployed revision")
+                verify(read_cache_digest(driver,origin+"/app/app.js",new_cache) is None,"wrong release was not cached")
+            finally: shutil.copyfile(ROOT/"app.js",app/"app.js")
+            driver.click("a")
+            wait_for(lambda:driver.js("return !!document.querySelector('#source')"),"explicit repair recovers editor from correct origin")
+            for path,digest in PINS.items():
+                verify(read_cache_digest(driver,origin+"/app/"+path[2:],new_cache)==digest,"repaired exact "+path)
+            verify(async_js(driver,"const done=arguments[arguments.length-1];caches.keys().then(k=>done(k.includes(arguments[0])));",future_cache),"repair preserves unrelated staged cache")
+            driver.goto(url);assert_language(driver,"tg")
             # Actual origin offline; all assets and worker must be pinned.
             server.shutdown();server.server_close();server_stopped=True
             try:
@@ -220,6 +263,7 @@ def run(previous,legacy,upgrade_only,previous_main=False):
             ordinary_output=work/"downloads"/"layout-fixed.txt"
             storage_before=driver.js("return JSON.stringify(localStorage)")
             for source_path in (ordinary_original,ordinary_lf):
+                driver.js("const real=HTMLInputElement.prototype.click;HTMLInputElement.prototype.click=function(){};try{document.querySelector('#importBtn').click()}finally{HTMLInputElement.prototype.click=real;}")
                 driver.type_keys("#fileInput",str(source_path))
                 wait_for(lambda:driver.js("return document.querySelector('#source').value===arguments[0] && document.querySelector('#result').value===''",ordinary_normalized),"ordinary native TXT input normalizes line endings")
                 verify(not ordinary_output.exists(),"ordinary file selection does not download")
@@ -230,6 +274,7 @@ def run(previous,legacy,upgrade_only,previous_main=False):
                 verify(ordinary_output.read_bytes()==expected_ordinary,"ordinary downloaded UTF-8 without original BOM/CR")
                 ordinary_output.unlink()
             malformed=work/"ordinary-invalid.txt";malformed.write_bytes(b"\xff")
+            driver.js("const real=HTMLInputElement.prototype.click;HTMLInputElement.prototype.click=function(){};try{document.querySelector('#importBtn').click()}finally{HTMLInputElement.prototype.click=real;}")
             driver.type_keys("#fileInput",str(malformed))
             wait_for(lambda:driver.js("return document.querySelector('#toast').textContent.includes('not valid UTF-8')"),"ordinary invalid UTF-8 rejected")
             verify(driver.js("return [document.querySelector('#source').value,document.querySelector('#result').value]")==[ordinary_normalized,expected_ordinary.decode("utf-8")],"malformed ordinary file preserves editor")
@@ -418,6 +463,25 @@ def run(previous,legacy,upgrade_only,previous_main=False):
                     verify(driver.js("return document.documentElement.scrollWidth<=innerWidth"),f"no horizontal overflow {width} {lang}")
                     for css in ("#ordinaryTxtHelp","#importBtn","#downloadBtn","#physicalFrom","#physicalTo","#physicalProfileFile","#physicalImport","#physicalPreview","#physicalCopy","#losslessStart"):
                         verify(driver.js("const el=document.querySelector(arguments[0]);el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();return r.width>0 && r.left>=0 && r.right<=innerWidth+1;",css),f"control fits {css} {width} {lang}")
+            # Informational desktop native timing for full graph verification.
+            # Every fetch must return the exact pinned entry; 12 sequential
+            # observations are not an A35/mobile/UI latency claim.
+            timing=async_js(driver,"""const done=arguments[arguments.length-1];(async()=>{const times=[];
+              for(let i=0;i<12;i++){const t=performance.now(),r=await fetch('index.html',{cache:'no-store'}),b=await r.arrayBuffer();
+                const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].map(x=>x.toString(16).padStart(2,'0')).join('');
+                if(r.status!==200||hash!==arguments[0])return done(null);times.push(performance.now()-t);}
+              done(times);})().catch(()=>done(null));""",PINS["./index.html"])
+            verify(isinstance(timing,list) and len(timing)==12 and all(isinstance(v,(int,float)) and v>=0 for v in timing),"12 sequential exact offline full-graph fetch timings")
+            ordered=sorted(timing);print(f"INFO desktop offline full-graph fetch + client digest: median {(ordered[5]+ordered[6])/2:.2f} ms, p95 {ordered[-1]:.2f} ms (12 observations)",flush=True)
+            # Last test only: corruption/partial eviction in disposable cache.
+            verify(async_js(driver,"""const done=arguments[arguments.length-1];(async()=>{const c=await caches.open(arguments[0]),u=new URL('app.js',location.href);
+              const original=await c.match(u);await c.put(u,new Response('synthetic corrupt script',{headers:{'Content-Type':'text/javascript'}}));
+              let rejected=false;try{await fetch(u)}catch{rejected=true}
+              await c.put(u,original);done(rejected);})().catch(()=>done(false));""",new_cache),"corrupt saved script fails closed; exact original restored")
+            verify(async_js(driver,"const done=arguments[arguments.length-1];caches.open(arguments[0]).then(c=>c.delete(new URL(arguments[1],location.href))).then(done).catch(()=>done(false));",new_cache,PROFILE),"synthetic missing dependency")
+            driver.goto(url)
+            wait_for(lambda:driver.js("return document.body?.textContent.includes('The saved editor is incomplete')"),"incomplete shell shows recovery page")
+            verify(driver.js("return !document.querySelector('script,textarea')&&document.querySelector('[lang=tg]')&&!!document.querySelector('[lang=ru]')"),"no mixed editor and multilingual recovery")
         finally:
             if driver:driver.close()
             if not server_stopped:server.shutdown();server.server_close()

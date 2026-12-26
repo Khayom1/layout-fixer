@@ -10,6 +10,7 @@ import stat
 import re
 from bisect import bisect_right
 from functools import lru_cache
+from itertools import islice
 
 # Keep the original independent redirected CLI usable in Python isolated mode.
 PLAIN_LIMIT = 2 * 1024 * 1024
@@ -258,8 +259,15 @@ def create_profile_converter(custom=None):
     @lru_cache(maxsize=64)
     def mappings(source, target, caps):
         candidates = candidate_table(source, target, caps)
-        return ({ord(char): next(iter(values)) for char, values in candidates.items() if len(values) == 1},
-                frozenset(char for char, values in candidates.items() if len(values) > 1))
+        changes = {char: next(iter(values)) for char, values in candidates.items()
+                   if len(values) == 1 and char not in values}
+        ambiguous = frozenset(char for char, values in candidates.items() if len(values) > 1)
+        # A bounded compiled pattern visits only effective glyphs on sparse text.
+        # Cache profile-pair metadata only, never text or conversion results.
+        effective = changes.keys() | ambiguous
+        pattern = re.compile("[" + re.escape("".join(sorted(effective))) + "]") if effective else None
+        mapping = {ord(char): result for char, result in changes.items()}
+        return changes, mapping, ambiguous, pattern
 
     def convert(text, source, target, caps="unknown"):
         if not isinstance(text, str):
@@ -267,8 +275,39 @@ def create_profile_converter(custom=None):
         if (not all(isinstance(x, str) for x in (source, target, caps)) or
                 source not in data or target not in data or caps not in _STATES):
             raise ValueError("Unknown keyboard profile or Caps Lock state")
-        mapping, ambiguous = mappings(source, target, caps)
-        return {"text": text.translate(mapping), "ambiguous": sum(char in ambiguous for char in text)}
+        changes, mapping, ambiguous, pattern = mappings(source, target, caps)
+        # Normalize str subclasses to ordinary immutable str semantics.
+        text = str.__str__(text)
+        if pattern is None:
+            return {"text": text, "ambiguous": 0}
+        if len(text) >= 4096:
+            # Bounded samples from three positions choose a sparse regex path.
+            # Sampling changes performance only, never conversion semantics.
+            middle = len(text) // 2
+            sample = text[:1024] + text[middle:middle + 1024] + text[-1024:]
+            if len(pattern.findall(sample)) * 8 <= len(sample):
+                # Confirm sparsity without retaining match objects. A misleading
+                # sample cannot force millions of Python substitution callbacks.
+                budget = min(32_768, len(text) // 8)
+                hits = sum(1 for _ in islice(pattern.finditer(text), budget + 1))
+            else:
+                hits = 1
+                budget = 0
+            if hits <= budget:
+                count = 0
+                def replace(match):
+                    nonlocal count
+                    glyph = match.group(0)
+                    if glyph in ambiguous:
+                        count += 1
+                        return glyph
+                    return changes[glyph]
+                return {"text": pattern.sub(replace, text), "ambiguous": count}
+        converted = str.translate(text, mapping) if mapping else text
+        # Count frequent ambiguous glyphs in C for the usual small builtin
+        # tables; cap repeated full scans on pathological custom tables.
+        count = sum(text.count(glyph) for glyph in ambiguous) if len(ambiguous) <= 24 else sum(glyph in ambiguous for glyph in text)
+        return {"text": converted, "ambiguous": count}
     def fingerprint(source, target, caps="unknown"):
         convert("", source, target, caps)
         ordered_states = _STATES["unknown"]
