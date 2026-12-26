@@ -10,7 +10,7 @@ function storage(initial={}){
 }
 function launch(store){
  const nodes=new Map(),sets=new Set(),events={};
- const el=()=>({value:"",textContent:"",children:[],attributes:new Map(),classList:{add(v){sets.add(v);},remove(){},toggle(){return false;}},
+ const el=()=>Object.assign(new EventTarget(), {value:"",textContent:"",children:[],attributes:new Map(),classList:{add(v){sets.add(v);},remove(){},toggle(){return false;}},
  setAttribute(k,v){this.attributes.set(k,v);},focus(){},append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}});
  const get=id=>{if(!nodes.has(id))nodes.set(id,el());return nodes.get(id);};
  const root=el();root.lang="en";

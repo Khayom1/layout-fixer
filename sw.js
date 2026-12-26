@@ -1,12 +1,12 @@
 "use strict";
 // Bump this whenever the deployed shell files change.
-const SHELL_REVISION = "prototype-26-picker-admission";
+const SHELL_REVISION = "prototype-27-ime-events";
 const SCOPE = new URL(self.registration.scope);
 const SCOPE_CACHE_PREFIX = "layout-fixer-shell:" + encodeURIComponent(SCOPE.href) + ":";
 const CACHE_NAME = SCOPE_CACHE_PREFIX + SHELL_REVISION;
 // Retire only explicit known predecessor revisions. An installing/waiting
 // future worker may already have staged its own cache during activation.
-const RETIRED_REVISIONS = ["6","prototype-15-recovered","prototype-21-compiled-clipboard","prototype-22-ingest-lifecycle","prototype-23-shell-integrity","prototype-24-ingest-undo","prototype-25-explicit-repair"];
+const RETIRED_REVISIONS = ["6","prototype-15-recovered","prototype-21-compiled-clipboard","prototype-22-ingest-lifecycle","prototype-23-shell-integrity","prototype-24-ingest-undo","prototype-25-explicit-repair","prototype-26-picker-admission"];
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -25,7 +25,7 @@ const SHELL_URLS = new Set(APP_SHELL);
 const SHELL_DIGESTS = new Map(Object.entries({
   "./": "34bff351e3897db6e64d25c604fcc8138a497fae799146168c366784651e2b7b",
   "./index.html": "34bff351e3897db6e64d25c604fcc8138a497fae799146168c366784651e2b7b",
-  "./app.js": "a50de2535c8ac3baca40fe56288a829818b9c880dbfe7cbafa9ceb60949e8adf",
+  "./app.js": "ada32738f1a79fc6a5095ec1bd043432f07e86d1cd0884bd5b480b9c681056ec",
   "./layout_fixer_detection.js": "1ac62dd595cb5fd641014504c3443f9d278cfe30c22f4ee39689576a746fe266",
   "./lossless-worker.d47dea7070e50e09.js": "d47dea7070e50e09e74488c8d6d1f67d859c787fae22ee106d6aae39e8e8d29b",
   "./lossless-panel.879304d4153fccde.js": "879304d4153fccdedb48d807b5100332c35904f1c08175803c01b2935107ce78",

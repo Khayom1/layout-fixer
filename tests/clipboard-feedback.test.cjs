@@ -19,7 +19,7 @@ function editor(language, mode, writer) {
     const writes = [];
     let fallback = 0, selections = 0;
     const events=new Map(),doc={activeElement:null,addEventListener(n,fn){events.set(n,fn)}};
-    const element = () => ({
+    const element = () => Object.assign(new EventTarget(), {
         value: "", textContent: "", selectionStart:1,selectionEnd:3,selectionDirection:"backward",scrollTop:4,scrollLeft:5,
         classList: { add() {}, remove() {}, toggle() {} },
         setAttribute() {}, append() {}, replaceChildren() {},

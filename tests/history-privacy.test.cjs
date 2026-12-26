@@ -18,7 +18,7 @@ function storage(initial={}) {
 }
 function setup(store,lang="en") {
     const nodes=new Map(), events={}, dialogs=[]; let confirm=true, confirmHook=null, focused=null;const pending=[];
-    const el=()=>({value:"",textContent:"",children:[],classList:{add(){},remove(){},toggle(){}},
+    const el=()=>Object.assign(new EventTarget(), {value:"",textContent:"",children:[],classList:{add(){},remove(){},toggle(){}},
         setAttribute(){},focus(){focused=this;},append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}});
     const get=id=>{if(!nodes.has(id))nodes.set(id,el());return nodes.get(id);};
     vm.runInNewContext(app,{document:{getElementById:get,documentElement:el(),createElement:el,querySelectorAll:()=>[]},
@@ -209,7 +209,7 @@ test("history deletion or Off while confirmation is open never restores old text
 });
 test("history Open is blocked during IME composition",()=>{
  const s=storage({[key]:JSON.stringify([seed]),[pref]:"session"}),a=setup(s);
- a.get("source").value="composing";a.get("source").oncompositionstart();
+ a.get("source").value="composing";a.get("source").dispatchEvent(new Event("compositionstart"));
  a.get("history").children[0].children[1].onclick();
  assert.equal(a.dialogs.length,0);assert.equal(a.get("source").value,"composing");
 });

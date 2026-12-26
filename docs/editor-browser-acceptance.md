@@ -49,3 +49,18 @@ events and a fake clipboard adapter, exercises rejected oversized UTF-8 paste
 and explicit retry on the actual DOM. It does not access the system clipboard
 or simulate complete native back/forward cache behavior. Native acceptance is
 pending for this follow-on.
+
+### Dispatched composition lifecycle correction (candidate)
+
+The prior exact native editor run failed at the composition admission assertion
+during a synthetic CompositionEvent sequence. The editor now subscribes to
+compositionstart and compositionend using actual DOM event listeners instead
+of depending on assignment to oncomposition properties. No ingest or review
+guard is relaxed. The unit fixture uses EventTarget dispatch (not direct
+invocation of a handler property); five checks failed on the old source and
+all pass on the corrected source. The native fixture additionally witnesses
+start/end separately, verifies both clipboard-read and chooser-open counters
+stay unchanged during composition, confirms the input node and editor state
+are retained, and requires a new chooser after composition ends. It uses
+synthetic composition events, not a real OS keyboard IME. Fresh native
+Chromium acceptance of this exact candidate remains required.

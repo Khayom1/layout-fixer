@@ -32,7 +32,7 @@ function fakeStorage(value = JSON.stringify([seed])) {
 
 function setup(storage, lang = "en") {
     const nodes = new Map();
-    const element = () => ({
+    const element = () => Object.assign(new EventTarget(), {
         value: "", textContent: "", children: [],
         classList: { add() {}, remove() {}, toggle() {} },
         setAttribute() {}, focus() {}, append(...items) { this.children.push(...items); },

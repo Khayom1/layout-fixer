@@ -154,10 +154,17 @@ def check_ingest_lifecycle(driver):
         verify(driver.js("return window.fixtureReads===1 && window.fixturePicker===0"),"hidden document admits no synthetic clipboard or picker action")
         verify([value(driver,"source"),value(driver,"result")]==before,"old pending paste cannot overwrite restored DOM editor")
         driver.js("""const source=document.querySelector('#source');
-          source.dispatchEvent(new CompositionEvent('compositionstart'));
-          document.querySelector('#pasteBtn').click();document.querySelector('#importBtn').click();
-          source.dispatchEvent(new CompositionEvent('compositionend'));""")
-        verify(driver.js("return window.fixtureReads===1 && window.fixturePicker===0"),"composition blocks both ingest actions")
+          window.fixtureCompositionStart=0;window.fixtureCompositionEnd=0;
+          source.addEventListener('compositionstart',()=>window.fixtureCompositionStart++,{once:true});
+          source.addEventListener('compositionend',()=>window.fixtureCompositionEnd++,{once:true});
+          window.fixtureBeforeIMEPicker=document.querySelector('#fileInput');
+          source.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:'synthetic'}));
+          document.querySelector('#pasteBtn').click();document.querySelector('#importBtn').click();""")
+        verify(driver.js("return window.fixtureCompositionStart===1 && window.fixtureCompositionEnd===0"),"actual DOM start event received before composition ends")
+        verify(driver.js("return window.fixtureReads===1 && window.fixturePicker===0 && document.querySelector('#fileInput')===window.fixtureBeforeIMEPicker"),"composition blocks both ingest actions")
+        verify([value(driver,"source"),value(driver,"result")]==before,"composition retains existing editor text and result")
+        driver.js("document.querySelector('#source').dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'synthetic'}))")
+        verify(driver.js("return window.fixtureCompositionEnd===1"),"actual DOM end event received before new chooser")
         # Two dialog admissions, actual detached/native input nodes and
         # synthetic File/changed events; no operating-system picker opens.
         driver.js("""document.querySelector('#importBtn').click();window.oldPicker=document.querySelector('#fileInput');

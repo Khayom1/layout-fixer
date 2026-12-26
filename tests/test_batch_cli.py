@@ -83,14 +83,28 @@ class BatchCliTests(unittest.TestCase):
         self.assertNotIn(b"sample", result.stderr)
 
     def test_closed_reader_fails_without_traceback(self):
-        with subprocess.Popen([sys.executable, str(CLI), "--direction", "ru_en"],
-                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE) as proc:
-            proc.stdout.close()
-            _, error = proc.communicate(input=b"private-fixture", timeout=5)
-            self.assertEqual(proc.returncode, 2)
-            self.assertNotIn(b"Traceback", error)
-            self.assertNotIn(b"private-fixture", error)
+        # Provide an OS pipe with no reader instead of closing Popen.stdout
+        # and asking communicate() to read it. Windows communicate() uses a
+        # reader thread for that closed object, creating a parent traceback
+        # unrelated to the child CLI and obscuring the acceptance result.
+        read_fd, write_fd = os.pipe()
+        try:
+            os.close(read_fd)
+            read_fd = None
+            result = subprocess.run(
+                [sys.executable, str(CLI), "--direction", "ru_en"],
+                input=b"private-fixture", stdout=write_fd, stderr=subprocess.PIPE,
+                timeout=5,
+            )
+            self.assertIsNone(result.stdout)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(b"Batch output failed", result.stderr)
+            self.assertNotIn(b"Traceback", result.stderr)
+            self.assertNotIn(b"private-fixture", result.stderr)
+        finally:
+            if read_fd is not None:
+                os.close(read_fd)
+            os.close(write_fd)
 
     def test_partial_writes_are_completed(self):
         collected = bytearray()

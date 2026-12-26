@@ -21,7 +21,7 @@ function setup(lang = "en", helper = detection, noReview = false, modelTextarea 
     const root = { lang: "en" }, theme = new Set();
     root.classList = { add: value => theme.add(value), toggle(value) { if (theme.delete(value)) return false; theme.add(value); return true; } };
     const markup = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-    const el = () => ({
+    const el = () => Object.assign(new EventTarget(), {
         value: "", textContent: "", children: [], attributes: new Map(), selectionStart: 0, selectionEnd: 0, selectionDirection: "none",
         setSelectionRange(start,end,direction="none") { this.selectionStart=start; this.selectionEnd=end; this.selectionDirection=direction; },
         classList: { add() {}, remove() {}, toggle() {} },
@@ -561,7 +561,7 @@ for(const action of ["edit","mode","selection","compose","cancel","clear"]) {
         if(action==="edit") f.type("new draft");
         if(action==="mode") f.click("enRu");
         if(action==="selection") selectRange(f,6,11);
-        if(action==="compose") f.get("source").oncompositionstart();
+        if(action==="compose") f.get("source").dispatchEvent(new Event("compositionstart"));
         if(action==="cancel") f.click("cancelReviewBtn");
         if(action==="clear") f.click("clearBtn");
         const before=f.get("source").value,writes=f.historyWrites();
@@ -581,12 +581,12 @@ test("partial grapheme and ambiguous AUTO selection do not produce a replacement
 });
 test("IME composition blocks keyboard and explicit preview; later edit invalidates undo",()=>{
     const f=setup(); f.type("руддщ"); f.click("ruEn"); selectRange(f,0,5);
-    f.get("source").oncompositionstart();
+    f.get("source").dispatchEvent(new Event("compositionstart"));
     let prevented=false;
     f.get("source").onkeydown({ctrlKey:true,key:"Enter",isComposing:true,preventDefault(){prevented=true;}});
     assert.equal(prevented,false);
     f.click("previewSelectionBtn"); assert.equal(f.get("reviewPanel").hidden,true);
-    f.get("source").oncompositionend();
+    f.get("source").dispatchEvent(new Event("compositionend"));
     f.click("previewSelectionBtn"); f.click("applyReviewBtn");
     f.type("new draft"); f.click("undoReviewBtn");
     assert.equal(f.get("source").value,"new draft");
@@ -682,7 +682,7 @@ test("stale failure on restore is silent; hidden page starts no new clipboard re
     assert.deepEqual([f.get("source").value,f.get("result").value,f.toast()],before);
 });
 test("explicit ingest is blocked during composition without touching clipboard or file",async()=>{
-    const f=setup("tg");f.get("source").oncompositionstart();
+    const f=setup("tg");f.get("source").dispatchEvent(new Event("compositionstart"));
     let reads=0,opens=0;f.get("fileInput").click=()=>opens++;
     const composingPaste=f.click("pasteBtn");if(f.pending.length)f.pending.at(-1).resolve("unexpected IME read");await composingPaste;f.click("importBtn");
     await f.choose({size:1,arrayBuffer(){reads++;return Promise.resolve(new ArrayBuffer(1));}});
@@ -690,7 +690,7 @@ test("explicit ingest is blocked during composition without touching clipboard o
     assert.equal(f.get("source").value,"руддщ");
     assert.equal(f.get("result").value,"hello");
     assert.equal(f.toast(),"Пеш аз табдил навиштанро ба анҷом расонед.");
-    f.get("source").oncompositionend();
+    f.get("source").dispatchEvent(new Event("compositionend"));
     const accepted=f.click("pasteBtn");f.pending[0].resolve("fresh after IME");await accepted;
     assert.equal(f.get("source").value,"fresh after IME");
 });
@@ -773,7 +773,7 @@ test("file chooser opened before a newer edit or page restoration cannot read or
     const f=setup(),picker=f.openPicker();let reads=0;
     if(change==="edit")f.type("new draft");
     if(change==="restore"){f.page("pagehide");f.page("pageshow");}
-    if(change==="composition"){f.get("source").oncompositionstart();f.get("source").oncompositionend();}
+    if(change==="composition"){f.get("source").dispatchEvent(new Event("compositionstart"));f.get("source").dispatchEvent(new Event("compositionend"));}
     const before=[f.get("source").value,f.get("result").value,f.toast()];
     await f.deliver(picker,{size:1,arrayBuffer(){reads++;return Promise.resolve(new TextEncoder().encode("old file").buffer);}});
     assert.equal(reads,0);assert.deepEqual([f.get("source").value,f.get("result").value,f.toast()],before);

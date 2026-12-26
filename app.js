@@ -440,8 +440,11 @@
  };
  $("downloadBtn").onclick=()=>{if(!result.value){toast(t("noResult"));return;}const u=URL.createObjectURL(new Blob([result.value],{type:"text/plain;charset=utf-8"})),a=document.createElement("a");a.href=u;a.download="layout-fixed.txt";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
  $("themeBtn").onclick=()=>{const l=document.documentElement.classList.toggle("light");try{localStorage.setItem("layout-fixer-theme",l?"light":"dark");}catch{}};
- $("helpBtn").onclick=()=>toast(t("help"));source.oninput=()=>{advanceEditor();invalidateResult();};source.oncompositionstart=()=>{composing=true;advanceEditor();};
- source.oncompositionend=()=>{composing=false;};
+ $("helpBtn").onclick=()=>toast(t("help"));source.oninput=()=>{advanceEditor();invalidateResult();};
+ // Composition events are dispatched on the textarea; use DOM listeners
+ // rather than relying on nonportable oncomposition* expando properties.
+ source.addEventListener("compositionstart",()=>{composing=true;advanceEditor();});
+ source.addEventListener("compositionend",()=>{composing=false;});
  source.onkeydown=e=>{if(!composing&&!e.isComposing&&e.keyCode!==229&&(e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();convert();}};
  if(reviewAvailable){
   $("previewSelectionBtn").onclick=()=>previewRange(false);
