@@ -10,7 +10,7 @@ function storage(initial={}){
 }
 function launch(store){
  const nodes=new Map(),sets=new Set(),events={};
- const el=()=>({value:"",textContent:"",children:[],attributes:new Map(),classList:{add(v){sets.add(v);},remove(){},toggle(){return false;}},
+ const el=()=>Object.assign(new EventTarget(), {value:"",textContent:"",children:[],attributes:new Map(),classList:{add(v){sets.add(v);},remove(){},toggle(){return false;}},
  setAttribute(k,v){this.attributes.set(k,v);},focus(){},append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}});
  const get=id=>{if(!nodes.has(id))nodes.set(id,el());return nodes.get(id);};
  const root=el();root.lang="en";
@@ -22,12 +22,12 @@ function launch(store){
 }
 const labels={en:"Interface language",ru:"Язык интерфейса",tg:"Забони интерфейс"};
 function assertLocale(a,l){assert.equal(a.root.lang,l);assert.equal(a.get("uiLang").value,l);assert.equal(a.get("uiLang").attributes.get("aria-label"),labels[l]);}
-test("no browser locale inference or startup write; defaults remain English, AUTO and tab-only",()=>{
- const s=storage(),a=launch(s);assertLocale(a,"en");assert.equal(a.get("auto").attributes.get("aria-pressed"),"true");assert.equal(a.get("historyMode").value,"session");assert.deepEqual(s.writes,[]);
+test("no browser locale inference or startup write; defaults remain English, AUTO and Off",()=>{
+ const s=storage(),a=launch(s);assertLocale(a,"en");assert.equal(a.get("auto").attributes.get("aria-pressed"),"true");assert.equal(a.get("historyMode").value,"off");assert.deepEqual(s.writes,[]);
 });
 test("explicit Tajik, Russian and English persist across fresh launches with localized accessible label",()=>{
  const s=storage();
- for(const l of ["tg","ru","en"]){const a=launch(s);a.choose(l);assertLocale(a,l);assert.equal(s.map.get(key),l);const b=launch(s);assertLocale(b,l);assert.equal(b.get("auto").attributes.get("aria-pressed"),"true");assert.equal(b.get("historyMode").value,"session");}
+ for(const l of ["tg","ru","en"]){const a=launch(s);a.choose(l);assertLocale(a,l);assert.equal(s.map.get(key),l);const b=launch(s);assertLocale(b,l);assert.equal(b.get("auto").attributes.get("aria-pressed"),"true");assert.equal(b.get("historyMode").value,"off");}
  assert.deepEqual(s.writes,[[key,"tg"],[key,"ru"],[key,"en"]]);
 });
 test("language choice preserves editor, manual direction, theme and history policy",()=>{

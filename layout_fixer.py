@@ -11,6 +11,7 @@ import os
 import re
 import sys
 from io import StringIO
+from pathlib import Path
 
 RU_TO_EN = {
     "ё": "\u0060", "й": "q", "ц": "w", "у": "e", "к": "r", "е": "t",
@@ -51,18 +52,35 @@ _LOSSLESS_SINGLE_KEYS = frozenset(
 )
 
 
+# Compile only fixed codec metadata; no converted document is retained.
+_LOSSLESS_ENCODE_TABLE = str.maketrans({
+    **{key: "~!" + key for key in _LOSSLESS_SINGLE_KEYS | {"~"}},
+    **_LOSSLESS_TJ_TO_KEYS,
+})
+_LOSSLESS_ENCODE_RE = re.compile("[" + re.escape("".join(chr(cp) for cp in _LOSSLESS_ENCODE_TABLE)) + "]")
+
+
 def encode_lossless_tajik(text: str) -> str:
+    if type(text) is str:
+        if not _LOSSLESS_ENCODE_RE.search(text):
+            return LOSSLESS_TJ_HEADER + text
+        return LOSSLESS_TJ_HEADER + text.translate(_LOSSLESS_ENCODE_TABLE)
+    # Preserve historical iterable/subclass behavior for non-exact strings.
     result = StringIO()
-    append = result.write
-    append(LOSSLESS_TJ_HEADER)
+    result.write(LOSSLESS_TJ_HEADER)
     for char in text:
         if char in _LOSSLESS_TJ_TO_KEYS:
-            append(_LOSSLESS_TJ_TO_KEYS[char])
+            result.write(_LOSSLESS_TJ_TO_KEYS[char])
         elif char == "~" or char in _LOSSLESS_SINGLE_KEYS:
-            append("~!" + char)
+            result.write("~!" + char)
         else:
-            append(char)
+            result.write(char)
     return result.getvalue()
+
+
+_LOSSLESS_DECODE_SINGLE_TABLE = str.maketrans({
+    key: target for key, target in _LOSSLESS_KEYS_TO_TJ.items() if len(key) == 1
+})
 
 
 def decode_lossless_tajik(text: str, *, max_utf8_bytes: int | None = None) -> str:
@@ -78,6 +96,16 @@ def decode_lossless_tajik(text: str, *, max_utf8_bytes: int | None = None) -> st
         type(max_utf8_bytes) is not int or not 0 <= max_utf8_bytes <= 2**53 - 1
     ):
         raise TypeError("Invalid UTF-8 output limit.")
+    if (type(text) is str and len(text) >= 4096
+            and (max_utf8_bytes is None or max_utf8_bytes >= 4096)):
+        # Dense escape input still favors the original single-pass iterator.
+        # Select the chunked run path only for ordinary-text-rich documents.
+        if text.count("~") * 32 <= len(text):
+            return _decode_lossless_runs(text, max_utf8_bytes)
+    return _decode_lossless_reference(text, max_utf8_bytes)
+
+
+def _decode_lossless_reference(text: str, max_utf8_bytes: int | None) -> str:
     result = StringIO()
     append = result.write
     count = 0
@@ -112,6 +140,62 @@ def decode_lossless_tajik(text: str, *, max_utf8_bytes: int | None = None) -> st
     return result.getvalue()
 
 
+def _decode_lossless_runs(text: str, max_utf8_bytes: int | None) -> str:
+    """Translate ordinary runs in bounded blocks, never retaining over-budget text."""
+    result = StringIO()
+    count = 0
+
+    def emit_block(block: str) -> None:
+        nonlocal count
+        if max_utf8_bytes is not None:
+            try:
+                width = len(block.encode("utf-8"))
+            except UnicodeEncodeError:
+                width = None
+            if width is None or count + width > max_utf8_bytes:
+                # Preserve the decoder's first-failure ordering when a block
+                # contains both invalid scalars and an exhausted byte budget.
+                for char in block:
+                    cp = ord(char)
+                    if 0xD800 <= cp <= 0xDFFF:
+                        raise ValueError("Invalid Unicode scalar.")
+                    size = 1 if cp <= 0x7F else 2 if cp <= 0x7FF else 3 if cp <= 0xFFFF else 4
+                    if count + size > max_utf8_bytes:
+                        raise ValueError("Decoded UTF-8 limit exceeded.")
+                    count += size
+            else:
+                count += width
+        result.write(block)
+
+    index = len(LOSSLESS_TJ_HEADER)
+    end = len(text)
+    while index < end:
+        # Limit even the speculative translation to a fixed-size block.
+        stop = min(index + 4096, end)
+        tilde = text.find("~", index, stop)
+        plain_end = stop if tilde < 0 else tilde
+        if plain_end > index:
+            emit_block(text[index:plain_end].translate(_LOSSLESS_DECODE_SINGLE_TABLE))
+            index = plain_end
+        if tilde < 0:
+            continue
+        if index + 1 >= end:
+            raise ValueError("Invalid LF-TJ1 escape.")
+        suffix = text[index + 1]
+        if suffix == "!":
+            if index + 2 >= end:
+                raise ValueError("Incomplete LF-TJ1 literal escape.")
+            emit_block(text[index + 2])
+            index += 3
+        else:
+            token = "~" + suffix
+            if token not in _LOSSLESS_KEYS_TO_TJ:
+                raise ValueError("Invalid LF-TJ1 escape.")
+            emit_block(_LOSSLESS_KEYS_TO_TJ[token])
+            index += 2
+    return result.getvalue()
+
+
 DIRECTIONS = {
     "1": ("RU → EN", RU_TO_EN),
     "2": ("EN → RU", EN_TO_RU),
@@ -129,18 +213,21 @@ _CYRILLIC_PAIR_PATTERN = re.compile(
     "(" + "|".join(map(re.escape, _CYRILLIC_CANONICAL_PAIRS)) + ")"
 )
 
-def convert(text: str, direction: str) -> str:
-    """Convert text using a legacy layout direction or an explicit LF-TJ1 mode."""
-    key = {"ru_en": "1", "en_ru": "2", "tj_en": "3", "en_tj": "4",
-           "tj_lossless_encode": "5", "tj_lossless_decode": "6"}.get(direction, direction)
-    if key == "5":
-        return encode_lossless_tajik(text)
-    if key == "6":
-        return decode_lossless_tajik(text)
-    if key not in DIRECTIONS:
-        raise ValueError("Direction must be 1–6 or a supported descriptive direction")
-    mapping = DIRECTIONS[key][1]
-    # Preserve the documented legacy Tajik longest-token precedence.
+# Legacy tables are constant product metadata. Select the fast path only
+# when the current mapping is still the fixed original mapping; external
+# callers that intentionally modify the exported tables retain old semantics.
+_LEGACY_SNAPSHOTS = {key: dict(value[1]) for key, value in DIRECTIONS.items()}
+_LEGACY_SINGLE_TABLES = {
+    key: str.maketrans({token: target for token, target in mapping.items() if len(token) == 1})
+    for key, mapping in _LEGACY_SNAPSHOTS.items()
+}
+_LEGACY_TJ_MULTIPLE = {token: target for token, target in EN_TO_TJ.items() if len(token) > 1}
+_LEGACY_TJ_ESCAPE_RE = re.compile("|".join(re.escape(token) for token in
+                                             sorted(_LEGACY_TJ_MULTIPLE, key=len, reverse=True)))
+
+
+def _convert_legacy_reference(text: str, key: str, mapping: dict[str, str]) -> str:
+    # Compatibility path for non-exact strings and modified exported tables.
     if key == "4":
         tokens = sorted(mapping, key=len, reverse=True)
         pattern = re.compile("|".join(re.escape(token) for token in tokens))
@@ -154,6 +241,43 @@ def convert(text: str, direction: str) -> str:
                 for index, part in enumerate(parts)
             )
     return "".join(mapping.get(char, char) for char in text)
+
+
+def convert(text: str, direction: str) -> str:
+    """Convert text using a legacy layout direction or an explicit LF-TJ1 mode."""
+    key = {"ru_en": "1", "en_ru": "2", "tj_en": "3", "en_tj": "4",
+           "tj_lossless_encode": "5", "tj_lossless_decode": "6"}.get(direction, direction)
+    if key == "5":
+        return encode_lossless_tajik(text)
+    if key == "6":
+        return decode_lossless_tajik(text)
+    if key not in DIRECTIONS:
+        raise ValueError("Direction must be 1–6 or a supported descriptive direction")
+    mapping = DIRECTIONS[key][1]
+    if type(text) is not str or type(mapping) is not dict or mapping != _LEGACY_SNAPSHOTS.get(key):
+        return _convert_legacy_reference(text, key, mapping)
+    table = _LEGACY_SINGLE_TABLES[key]
+    if key == "4":
+        # Replace only the recognized longest two-key tokens. Their output is
+        # Cyrillic, never another key in the Latin single-key table.
+        if "~" in text:
+            # For tilde-dense input, avoid allocating and then scanning another
+            # full-size intermediate. The original longest-token pass is exact.
+            if text.count("~") * 4 > len(text):
+                return _convert_legacy_reference(text, key, mapping)
+            text = _LEGACY_TJ_ESCAPE_RE.sub(lambda m: _LEGACY_TJ_MULTIPLE[m.group()], text)
+        return text.translate(table)
+    if key in {"1", "3"} and _CYRILLIC_PAIR_PATTERN.search(text):
+        # Preserve a pair not supported by this layout as a whole (e.g. RU
+        # with decomposed Tajik letters), exactly as the historical path.
+        parts = _CYRILLIC_PAIR_PATTERN.split(text)
+        return "".join(
+            mapping.get(_CYRILLIC_CANONICAL_PAIRS[part], part) if index % 2
+            else part.translate(table)
+            for index, part in enumerate(parts)
+        )
+    return text.translate(table)
+
 
 def detect_direction(text: str) -> str | None:
     """Detect Cyrillic source scripts; Latin text is ambiguous without a target."""
@@ -224,15 +348,64 @@ def _write_all(fd: int, payload: bytes) -> None:
         remaining = remaining[count:]
 
 
+def _batch_file_cli(direction: str, source: Path, target: Path) -> int:
+    """Explicit named-file legacy conversion with the shared exclusive writer."""
+    try:
+        from layout_file import (read_regular_file, publish_new_file, CleanupFailure,
+                                 PublicationUncertain)
+    except ImportError:
+        print("Named-file conversion is unavailable.", file=sys.stderr)
+        return 2
+    # Don't access document contents when the selected destination is already
+    # known to be unusable. Exclusive publication still handles later races.
+    try:
+        if os.path.lexists(target):
+            print("Output already exists; no file overwritten.", file=sys.stderr)
+            return 1
+        if not target.parent.is_dir():
+            print("Output parent is unavailable.", file=sys.stderr)
+            return 1
+        raw = read_regular_file(source, BATCH_INPUT_LIMIT)
+        original = raw.decode("utf-8", errors="strict")
+        payload = convert(original, direction).encode("utf-8", errors="strict")
+    except (OSError, ValueError):
+        print("Batch file conversion failed: check input, UTF-8 and 2 MiB limit.",
+              file=sys.stderr)
+        return 2
+    try:
+        publish_new_file(target, payload)
+    except PublicationUncertain:
+        print("Output or temporary cleanup could not be verified; check the selected directory.",
+              file=sys.stderr)
+        return 2
+    except CleanupFailure as error:
+        print("Output created, but temporary-file cleanup failed." if error.published else
+              "Output not created; temporary-file cleanup failed.", file=sys.stderr)
+        return 2
+    except FileExistsError:
+        print("Output already exists; no file overwritten.", file=sys.stderr)
+        return 1
+    except (OSError, ValueError):
+        print("Output could not be safely created.", file=sys.stderr)
+        return 1
+    return 0
+
+
 def batch_cli(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
-        description="Explicit legacy layout conversion of redirected UTF-8 bytes.",
+        description="Explicit legacy layout conversion of redirected UTF-8 bytes or new named files.",
         allow_abbrev=False,
     )
     parser.add_argument("--direction", required=True, choices=BATCH_DIRECTIONS, action="append")
+    parser.add_argument("--input-file", type=Path, action="append", help="Read UTF-8 from this regular file")
+    parser.add_argument("--output-file", type=Path, action="append", help="Create a new file without overwriting")
     options = parser.parse_args(argv)
     if len(options.direction) != 1:
         parser.error("Specify one direction exactly once.")
+    if options.input_file is not None or options.output_file is not None:
+        if len(options.input_file or []) != 1 or len(options.output_file or []) != 1:
+            parser.error("Specify both --input-file and --output-file exactly once.")
+        return _batch_file_cli(options.direction[0], options.input_file[0], options.output_file[0])
     # Do not read an interactive console or send raw UTF-8 to a Windows
     # console handle. No text-mode newline or locale-encoding translation.
     try:

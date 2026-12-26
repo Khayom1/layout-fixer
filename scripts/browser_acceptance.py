@@ -181,8 +181,8 @@ def browser_checks(driver, origin, work, expect_review):
         return
     verify(driver.js("return !document.getElementById('reviewControls').hidden"),
            "composed range-review controls present")
-    verify(driver.js("return document.getElementById('historyMode').value==='session' && localStorage.getItem('layout-fixer-history-v41')===null"),
-           "fresh browser history stays in tab without raw local storage")
+    verify(driver.js("return document.getElementById('historyMode').value==='off' && !document.querySelector('.history-item') && localStorage.getItem('layout-fixer-history-v41')===null"),
+           "fresh browser defaults to Off without raw local storage")
     # Use actual browser selection and WebDriver clicks, never the user's clipboard.
     input_text(driver, "prefix руддщ suffix")
     driver.js("const e=document.getElementById('source');e.focus();e.setSelectionRange(7,12,'backward')")
@@ -198,7 +198,8 @@ def browser_checks(driver, origin, work, expect_review):
            "undo restores exact source and selection")
     verify(driver.js("return localStorage.getItem('layout-fixer-history-v41')===null"), "review writes no raw history")
     # File API in a real browser, not an OS picker. No personal content.
-    driver.js("""const p=document.getElementById('fileInput');const d=new DataTransfer();
+    driver.js("""const real=HTMLInputElement.prototype.click;HTMLInputElement.prototype.click=function(){};try{document.querySelector('#importBtn').click()}finally{HTMLInputElement.prototype.click=real;}
+      const p=document.getElementById('fileInput');const d=new DataTransfer();
         d.items.add(new File([new Uint8Array([0xff,0xfe])],'invalid.txt'));p.files=d.files;
         p.dispatchEvent(new Event('change',{bubbles:true}));""")
     wait_for(lambda: driver.js("return document.getElementById('toast').textContent.includes('not valid UTF-8')"), "strict byte rejection")
@@ -263,7 +264,7 @@ def run(root, expect_review):
         # Only the exact application shell is served; repository metadata and code
         # outside the browser entry point stay out of the loopback site.
         for name in ("index.html","app.js","layout_fixer_detection.js","manifest.webmanifest",
-                     "sw.js","assets/icon.svg","assets/layout-fixer-hero.svg","physical-loader.3d0af01a809b070e.js","physical-panel.1b40d7d347f95727.js","lossless-panel.879304d4153fccde.js","lossless-worker.d47dea7070e50e09.js"):
+                     "sw.js","assets/icon.svg","assets/layout-fixer-hero.svg","physical-loader.37245e38937f030a.js","physical-panel.19ca02941a14f251.js","lossless-panel.879304d4153fccde.js","lossless-worker.d47dea7070e50e09.js"):
             target=app/name
             target.parent.mkdir(parents=True,exist_ok=True)
             shutil.copyfile(root/name,target)

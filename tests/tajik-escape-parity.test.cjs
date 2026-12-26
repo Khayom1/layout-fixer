@@ -10,7 +10,7 @@ const pairs = JSON.parse(fs.readFileSync(path.join(__dirname, "tajik_escape_pair
 
 function loadBrowserEntryPoint() {
     const elements = new Map();
-    const makeElement = () => ({
+    const makeElement = () => Object.assign(new EventTarget(), {
         value: "",
         classList: { toggle() {} },
         append() {},

@@ -8,18 +8,18 @@ const vm = require("node:vm");
 const { webcrypto, createHash } = require("node:crypto");
 
 const repo = path.join(__dirname, "..");
-const source = fs.readFileSync(path.join(repo, "sw.js"), "utf8");
+const source = fs.readFileSync(path.join(repo, process.env.LF_SW_UNDER_TEST || "sw.js"), "utf8");
 const origin = "https://layout.example";
 const unavailable = new Error("offline");
 const expectedScripts = [
     "layout_fixer_detection.js", "app.js",
-    "physical-loader.3d0af01a809b070e.js", "lossless-panel.879304d4153fccde.js",
+    "physical-loader.37245e38937f030a.js", "lossless-panel.879304d4153fccde.js",
 ];
 const expectedAssets = [
     "./", "./index.html", "./app.js", "./layout_fixer_detection.js",
     "./lossless-worker.d47dea7070e50e09.js", "./lossless-panel.879304d4153fccde.js",
     "./manifest.webmanifest", "./assets/icon.svg", "./assets/layout-fixer-hero.svg",
-    "./physical-panel.1b40d7d347f95727.js", "./physical-loader.3d0af01a809b070e.js",
+    "./physical-panel.19ca02941a14f251.js", "./physical-loader.37245e38937f030a.js",
 ];
 const pins = JSON.parse(source.match(/const SHELL_DIGESTS = new Map\(Object.entries\((\{[\s\S]*?\})\).map/)[1]);
 const fileFor = value => value === "./" ? "index.html" : value.slice(2);
@@ -27,6 +27,17 @@ const actualFile = name => fs.readFileSync(path.join(repo, name));
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const bytes = async response => Buffer.from(await response.arrayBuffer());
 const asText = async response => (await bytes(response)).toString("utf8");
+
+// Real Cache API responses retain network URL/status/headers; Node-created
+// responses have an empty URL, so explicitly preserve synthetic metadata.
+function fixtureResponse(url,body,{status=200,mime,redirected=false,responseUrl=url}={}) {
+    const p=new URL(url).pathname;
+    const type=mime || (p.endsWith(".js")?"text/javascript":p.endsWith(".webmanifest")?"application/manifest+json":p.endsWith(".svg")?"image/svg+xml":"text/html");
+    const response=new Response(body,{status,headers:{"Content-Type":type}});
+    Object.defineProperties(response,{url:{value:responseUrl},redirected:{value:redirected},
+        clone:{value:()=>fixtureResponse(url,body,{status,mime:type,redirected,responseUrl})}});
+    return response;
+}
 
 const makeSource = revision => source.replace(/const SHELL_REVISION = "[^"]+";/, 'const SHELL_REVISION = "' + revision + '";');
 
@@ -38,6 +49,7 @@ function createStorage() {
             const cache = entries.get(name);
             return {
                 async match(key) { return cache.get(key.url || key)?.clone(); },
+                async put(key,value) { cache.set(key.url||key,value.clone()); },
                 async addAll() { throw new Error("Use a worker fixture for install."); },
             };
         },
@@ -52,10 +64,10 @@ function createStorage() {
     } };
 }
 
-function worker(storage, mount, revision, resource, { checkReload = false, network, fixturePins = false, sourceOverride, wrongUrl } = {}) {
+function worker(storage, mount, revision, resource, { checkReload = false, network, fixturePins = false, sourceOverride, wrongUrl, wrongMeta, reloadHook, timerHost = {setTimeout,clearTimeout} } = {}) {
     const scope = new URL(mount, origin);
     const handlers = {};
-    let skip = 0, claims = 0, attempts = 0;
+    let skip = 0, claims = 0, attempts = 0;const reloads=[];
     let candidate = sourceOverride || makeSource(revision);
     if (fixturePins) {
         // Synthetic version bodies require their own matching pins; production pin tests never use this.
@@ -64,7 +76,7 @@ function worker(storage, mount, revision, resource, { checkReload = false, netwo
             "const SHELL_DIGESTS = new Map(Object.entries(" + JSON.stringify(fixture) + ").map");
     }
     vm.runInNewContext(candidate, {
-        URL, Request, Response, Uint8Array, crypto: webcrypto,
+        URL, Request, Response, Uint8Array, AbortController, setTimeout:timerHost.setTimeout, clearTimeout:timerHost.clearTimeout, crypto: webcrypto,
         self: {
             registration: { scope: scope.href }, location: { origin },
             addEventListener(type, fn) { handlers[type] = fn; },
@@ -80,13 +92,22 @@ function worker(storage, mount, revision, resource, { checkReload = false, netwo
                     for (const request of requests) {
                         if (checkReload) assert.equal(request.cache, "reload");
                         const url = new URL(request.url || request, scope);
-                        pending.push([url.href, new Response(wrongUrl && url.href===new URL(wrongUrl,scope).href ? "wrong deployed HTTP 200 bytes" : resource(url.pathname.slice(mount.length) || "index.html"))]);
+                        pending.push([url.href, fixtureResponse(url.href, wrongUrl && url.href===new URL(wrongUrl,scope).href ? "wrong deployed HTTP 200 bytes" : resource(url.pathname.slice(mount.length) || "index.html"), wrongMeta && url.href===new URL(wrongMeta.path,scope).href ? wrongMeta.options : undefined)]);
                     }
                     for (const [url, value] of pending) storage.entries.get(name).set(url, value);
                 } };
             },
         },
-        async fetch(request) { attempts++; if(network)return network(request); throw unavailable; },
+        async fetch(request) {
+            if(request instanceof Request && request.cache==="reload") {
+                assert.equal(request.redirect,"error");
+                assert.equal(request.credentials,"same-origin");
+                const url=new URL(request.url,scope);
+                reloads.push(url.href);if(reloadHook){const hooked=await reloadHook(request,url);if(hooked)return hooked;}
+                return fixtureResponse(url.href,wrongUrl&&url.href===new URL(wrongUrl,scope).href?"wrong deployed HTTP 200 bytes":resource(url.pathname.slice(mount.length)||"index.html"),wrongMeta&&url.href===new URL(wrongMeta.path,scope).href?wrongMeta.options:undefined);
+            }
+            attempts++; if(network)return network(request); throw unavailable;
+        },
     });
     const life = name => {
         let result;
@@ -104,7 +125,7 @@ function worker(storage, mount, revision, resource, { checkReload = false, netwo
             });
             return result;
         },
-        counts: () => [skip, claims, attempts],
+        counts: () => [skip, claims, attempts], reloads,
     };
 }
 
@@ -131,7 +152,7 @@ test("installing a new release does not change old pages; activate only cleans i
     const store = createStorage();
     const legacy = new Map([[origin + "/layout-fixer/app.js", new Response("legacy script")]]);
     store.entries.set("layout-fixer-v4-3", legacy);
-    const old = worker(store, "/layout-fixer/", "old", file => "old " + file, { fixturePins: true });
+    const old = worker(store, "/layout-fixer/", "prototype-15-recovered", file => "old " + file, { fixturePins: true });
     const next = worker(store, "/layout-fixer/", "next", file => "next " + file, { fixturePins: true });
     const sibling = worker(store, "/other/", "other", file => "other " + file, { fixturePins: true });
     await old.install();
@@ -257,7 +278,7 @@ test("actual exact eleven pins, ten distinct files, HTML and lazy dependency ref
 for (const mount of ["/", "/layout-fixer/"]) {
     test("wrong HTTP 200 bytes for every pinned URL fail closed at " + mount, async () => {
         const store = createStorage();
-        const old = worker(store, mount, "old", f => "older " + f, { fixturePins:true });
+        const old = worker(store, mount, "prototype-15-recovered", f => "older " + f, { fixturePins:true });
         await old.install(); await old.activate();
         const originalKeys = [...store.entries.keys()];
         // Root and index have identical bytes but separate request paths: inject by request URL.
@@ -285,4 +306,152 @@ test("incomplete pin set rejects install before staging cache", async () => {
     assert.notEqual(incomplete, makeSource("incomplete"));
     await assert.rejects(worker(store,"/","incomplete",actualFile,{sourceOverride:incomplete}).install(), /Incomplete pinned shell digest set/);
     assert.equal(store.entries.size,0);
+});
+
+test("exact bytes with partial status, wrong MIME, redirect or different response URL are not installable", async () => {
+    const scope=origin+"/";
+    for(const options of [
+        {status:206},{mime:"text/html"},{redirected:true},{responseUrl:scope+"different.js"}
+    ]) {
+        const store=createStorage();
+        const old=worker(store,"/","old",actualFile);
+        await old.install(); await old.activate();
+        const before=[...store.entries.keys()];
+        const candidate=worker(store,"/","candidate",actualFile,{wrongMeta:{path:"app.js",options}});
+        await assert.rejects(candidate.install(),/Pinned shell response metadata mismatch/);
+        assert.deepEqual([...store.entries.keys()],before);
+        assert.deepEqual(await bytes(await old.request("app.js")),actualFile("app.js"));
+    }
+});
+test("activation revalidates the full shell before removing previous cache",async()=>{
+    const store=createStorage(),old=worker(store,"/","old",actualFile),candidate=worker(store,"/","candidate",actualFile);
+    await old.install();await old.activate();await candidate.install();
+    const key=[...store.entries.keys()].find(k=>k.endsWith(":candidate"));
+    store.entries.get(key).delete(origin+"/app.js");
+    await assert.rejects(candidate.activate(),/Missing pinned shell asset/);
+    assert.ok([...store.entries.keys()].some(k=>k.endsWith(":old")));
+    assert.deepEqual(await bytes(await old.request("app.js")),actualFile("app.js"));
+});
+test("corrupt cache assets and incomplete navigation fail closed, never return mixed shell",async()=>{
+    const store=createStorage(),w=worker(store,"/","candidate",actualFile);
+    await w.install();await w.activate();
+    const key=[...store.entries.keys()].find(k=>k.endsWith(":candidate")),data=store.entries.get(key);
+    data.set(origin+"/app.js",fixtureResponse(origin+"/app.js","corrupt script"));
+    assert.equal((await w.request("app.js")).type,"error");
+    const page=await w.request("./","navigate");
+    assert.equal(page.status,503);assert.doesNotMatch(await page.text(),/<script\b|<textarea\b/);
+    data.set(origin+"/app.js",fixtureResponse(origin+"/app.js",actualFile("app.js")));
+    data.delete(origin+"/physical-panel.19ca02941a14f251.js");
+    assert.equal((await w.request("unknown","navigate")).status,503);
+    assert.deepEqual(await bytes(await w.request("app.js")),actualFile("app.js"));
+    assert.deepEqual(w.counts(),[0,0,1]); // fallback network tried only for unknown navigation
+});
+test("oversized cached body is refused before returning a script",async()=>{
+    const store=createStorage(),w=worker(store,"/","candidate",actualFile);
+    await w.install();await w.activate();
+    const key=[...store.entries.keys()].find(k=>k.endsWith(":candidate"));
+    store.entries.get(key).set(origin+"/app.js",fixtureResponse(origin+"/app.js",Buffer.alloc(512*1024+1)));
+    assert.equal((await w.request("app.js")).type,"error");
+});
+
+test("activation preserves later staged and unknown scoped caches, sibling and unscoped caches",async()=>{
+    const store=createStorage(),old=worker(store,"/layout-fixer/","prototype-15-recovered",actualFile),prior=worker(store,"/layout-fixer/","prototype-29-review-undo",actualFile),candidate=worker(store,"/layout-fixer/","prototype-30-clear-confirm",actualFile),future=worker(store,"/layout-fixer/","future-unknown",actualFile),sibling=worker(store,"/other/","prototype-15-recovered",actualFile);
+    await old.install();await prior.install();await candidate.install();await future.install();await sibling.install();
+    store.entries.set("layout-fixer-v4-3",new Map());await candidate.activate();
+    const keys=[...store.entries.keys()];
+    assert.equal(keys.length,4);
+    assert.ok(keys.some(k=>k.endsWith(":future-unknown")));
+    assert.ok(keys.some(k=>k.includes(encodeURIComponent(origin+"/other/"))&&k.endsWith(":prototype-15-recovered")));
+    assert.ok(keys.includes("layout-fixer-v4-3"));
+    assert.deepEqual(await bytes(await future.request("app.js")),actualFile("app.js"));
+});
+
+
+test("only explicit canonical repair navigation restores missing or corrupt pinned assets",async()=>{
+    const store=createStorage(),w=worker(store,"/layout-fixer/","repair",actualFile);
+    await w.install();await w.activate();w.reloads.length=0;
+    const data=[...store.entries.values()][0],scope=origin+"/layout-fixer/";
+    data.delete(scope+"app.js");data.set(scope+"assets/icon.svg",fixtureResponse(scope+"assets/icon.svg","bad icon"));
+    const recovery=await w.request("./index.html","navigate");
+    assert.equal(recovery.status,503);assert.match(await recovery.text(),/lf-repair=1/);
+    assert.equal((await w.request("app.js?lf-repair=1")).type,"error");
+    assert.equal((await w.request("index.html?lf-repair=1")).type,"error");
+    assert.equal((await w.request("index.html?lf-repair=1&other=1","navigate")).status,503);
+    assert.deepEqual(w.reloads,[]);
+    const repaired=await w.request("index.html?lf-repair=1","navigate");
+    assert.equal(repaired.status,200);assert.deepEqual(await bytes(repaired),actualFile("index.html"));
+    assert.deepEqual(w.reloads,[scope+"app.js",scope+"assets/icon.svg"]);
+    assert.deepEqual(await bytes(await w.request("app.js")),actualFile("app.js"));
+    assert.deepEqual(await bytes(await w.request("assets/icon.svg")),actualFile("assets/icon.svg"));
+});
+test("repair refuses wrong-release bytes and retries only after another explicit request",async()=>{
+    const store=createStorage();let broken=false;
+    const w=worker(store,"/","repair",actualFile,{reloadHook:(request,url)=>broken&&url.pathname==="/app.js"?fixtureResponse(url.href,"different release"):null});
+    await w.install();await w.activate();w.reloads.length=0;
+    const data=[...store.entries.values()][0];data.delete(origin+"/app.js");broken=true;
+    assert.equal((await w.request("index.html?lf-repair=1","navigate")).status,503);
+    assert.ok(!data.has(origin+"/app.js"));assert.deepEqual(w.reloads,[origin+"/app.js"]);
+    assert.deepEqual(await bytes(await w.request("layout_fixer_detection.js")),actualFile("layout_fixer_detection.js"));
+    broken=false;const retry=await w.request("index.html?lf-repair=1","navigate");
+    assert.equal(retry.status,200);assert.deepEqual(await bytes(retry),actualFile("index.html"));
+    assert.deepEqual(w.reloads,[origin+"/app.js",origin+"/app.js"]);
+});
+test("concurrent repair navigations share one in-flight repair; unrelated cache preserved",async()=>{
+    const store=createStorage();let gate,started;
+    const w=worker(store,"/","repair",actualFile,{reloadHook:async(request,url)=>{if(gate&&url.pathname==="/app.js"){started();await gate; }return null;}});
+    await w.install();await w.activate();w.reloads.length=0;
+    const data=[...store.entries.values()][0];data.delete(origin+"/app.js");
+    const unrelated=new Map();store.entries.set("unknown",unrelated);
+    let release;gate=new Promise(r=>release=r);const began=new Promise(r=>started=r);
+    const a=w.request("index.html?lf-repair=1","navigate");await began;
+    const b=w.request("./?lf-repair=1","navigate");
+    await new Promise(r=>setTimeout(r,20));release();
+    for(const response of await Promise.all([a,b])){assert.equal(response.status,200);assert.deepEqual(await bytes(response),actualFile("index.html"));}
+    assert.deepEqual(w.reloads,[origin+"/app.js"]);assert.equal(store.entries.get("unknown"),unrelated);
+});
+test("explicit repair reconstructs an evicted active shell without touching another revision",async()=>{
+    const store=createStorage(),w=worker(store,"/","repair",actualFile);
+    await w.install();await w.activate();w.reloads.length=0;
+    const key=[...store.entries.keys()][0];store.entries.delete(key);
+    const future=new Map();store.entries.set("future",future);
+    assert.equal((await w.request("./","navigate")).status,503);
+    assert.deepEqual(w.reloads,[]);
+    const repaired=await w.request("./?lf-repair=1","navigate");
+    assert.equal(repaired.status,200);assert.deepEqual(await bytes(repaired),actualFile("index.html"));
+    assert.deepEqual(w.reloads,expectedAssets.map(p=>new URL(p,origin+"/").href));
+    assert.equal(store.entries.get("future"),future);
+    assert.equal(store.entries.get(key).size,11);
+});
+test("partial repair retains only verified bytes and next explicit attempt fetches remaining assets",async()=>{
+    const store=createStorage();let offline=false;
+    const w=worker(store,"/","repair",actualFile,{reloadHook:(request,url)=>{if(offline&&url.pathname==="/assets/icon.svg")throw unavailable;return null;}});
+    await w.install();await w.activate();w.reloads.length=0;
+    const data=[...store.entries.values()][0];data.delete(origin+"/app.js");data.delete(origin+"/assets/icon.svg");
+    offline=true;
+    assert.equal((await w.request("index.html?lf-repair=1","navigate")).status,503);
+    assert.ok(!data.has(origin+"/assets/icon.svg"));
+    assert.deepEqual(await bytes(await w.request("app.js")),actualFile("app.js"));
+    offline=false;
+    assert.equal((await w.request("./?lf-repair=1","navigate")).status,200);
+    assert.deepEqual(w.reloads,[origin+"/app.js",origin+"/assets/icon.svg",origin+"/assets/icon.svg"]);
+});
+
+
+test("repair network deadline aborts stalled fetch without caching partial response or retrying",async()=>{
+    const store=createStorage();let stalled=false,started,fire,cleared=0;
+    const timerHost={setTimeout(fn,ms){assert.equal(ms,15000);fire=fn;return 1;},clearTimeout(){cleared++;}};
+    const w=worker(store,"/","repair",actualFile,{timerHost,reloadHook:(request,url)=>{
+        if(stalled&&url.pathname==="/app.js")return new Promise((resolve,reject)=>{
+            request.signal.addEventListener("abort",()=>reject(new Error("fixture aborted")),{once:true});started();
+        });
+        return null;
+    }});
+    await w.install();await w.activate();w.reloads.length=0;
+    const data=[...store.entries.values()][0];data.delete(origin+"/app.js");stalled=true;
+    const began=new Promise(r=>started=r),pending=w.request("index.html?lf-repair=1","navigate");
+    await began;fire();assert.equal((await pending).status,503);
+    assert.ok(!data.has(origin+"/app.js"));assert.deepEqual(w.reloads,[origin+"/app.js"]);assert.equal(cleared,1);
+    stalled=false;
+    assert.equal((await w.request("index.html?lf-repair=1","navigate")).status,200);
+    assert.equal(cleared,2);assert.deepEqual(w.reloads,[origin+"/app.js",origin+"/app.js"]);
 });

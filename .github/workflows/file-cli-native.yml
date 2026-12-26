@@ -6,6 +6,11 @@ on:
     paths:
       - 'layout_file.py'
       - 'layout_fixer.py'
+      - 'layout_profiles.py'
+      - 'tests/test_physical_file_cli.py'
+      - 'tests/test_physical_verify_cli.py'
+      - 'tests/test_profile_fingerprint.py'
+      - 'tests/test_profile_inspect.py'
       - 'tests/test_lossless_file_cli.py'
       - 'tests/test_batch_cli.py'
       - '.github/workflows/file-cli-native.yml'
@@ -14,6 +19,11 @@ on:
     paths:
       - 'layout_file.py'
       - 'layout_fixer.py'
+      - 'layout_profiles.py'
+      - 'tests/test_physical_file_cli.py'
+      - 'tests/test_physical_verify_cli.py'
+      - 'tests/test_profile_fingerprint.py'
+      - 'tests/test_profile_inspect.py'
       - 'tests/test_lossless_file_cli.py'
       - 'tests/test_batch_cli.py'
       - '.github/workflows/file-cli-native.yml'
@@ -43,3 +53,11 @@ jobs:
         run: python -m unittest discover -s tests -p test_lossless_file_cli.py -v
       - name: Verify redirected legacy batch CLI on the actual platform
         run: python -m unittest discover -s tests -p test_batch_cli.py -v
+      - name: Verify physical profile file conversion and boundaries
+        run: python -m unittest discover -s tests -p test_physical_file_cli.py -v
+      - name: Verify saved physical-profile output read-only
+        run: python -m unittest discover -s tests -p test_physical_verify_cli.py -v
+      - name: Validate configuration fingerprint and early mismatch
+        run: python -m unittest discover -s tests -p test_profile_fingerprint.py -v
+      - name: Inspect profile-pair mapping and reverse risks
+        run: python -m unittest discover -s tests -p test_profile_inspect.py -v

@@ -68,7 +68,7 @@ See [Android setup](#run-the-web-app) for the same workflow on Termux.
 | Editing | Paste, clear, swap, import TXT, copy and download; selection preview and undo |
 | Lossless files | Explicit LF-TJ1 encode/decode with byte-exact UTF-8 restoration |
 | Physical profiles | US, Russian and Windows Tajik keyboard preview plus local custom JSON |
-| Local history | Off, tab-only or device storage; fresh installations use tab-only |
+| Local history | Off, tab-only or device storage; fresh installations start with history Off |
 | Themes | Dark and light |
 | PWA | Installable app shell with service-worker caching |
 | Python CLI | Same four conversion directions from the terminal |
@@ -175,7 +175,7 @@ Import files are limited to 64 KiB of UTF-8 JSON. Version 1 requires the exact o
 
 The browser panel uses the same profile parser and converter as the tested JavaScript library. Open **Physical keyboard preview**, stage a local JSON file or paste JSON, then choose **Validate and import** explicitly. The current preview is separate from the main editor; copy is an explicit action, and clearing the panel removes temporary profiles. Imports are in-memory snapshots, not executable code, keyboard hooks, uploaded data, or automatic system settings changes. Native keyboard installation is not provided.
 
-For explicit lossless file conversion from the terminal, see the [file CLI guide](docs/file-cli-proposed.md). The native file CLI matrix passed on Linux (14/14), macOS (14/14) and Windows Server 2025 (13 passed, one unavailable FIFO case skipped). See the batch-mode platform results under Tests.
+For explicit lossless file conversion, see the [file CLI guide](docs/file-cli-proposed.md). Physical-profile conversion also supports named input/output files, read-only saved-output verification, configuration fingerprints and mapping inspection. See the [physical profile guide](docs/profile-workflows-followon.md) for limits and examples.
 
 ### Conservative offline layout suggestions (experimental)
 
@@ -253,8 +253,7 @@ python3 layout_fixer.py --direction ru_en < source.txt > converted.txt
 ```
 
 Use a **different, new output path**: shell redirection may overwrite or truncate
-existing files before Python starts. This command does not provide exclusive file
-publication; use a separate reviewed destination and check the exit status.
+existing files before Python starts. Shell redirection does not provide exclusive file publication. For a new destination that must not overwrite an existing file, use `--input-file source.txt --output-file converted.txt` with the same explicit direction. See [named-file conversion](docs/legacy-file-batch.md) for filesystem requirements and exit statuses.
 Input is limited to 2 MiB of strict UTF-8. The command emits only converted bytes
 to stdout, without prompts, an added newline, trimming, or newline normalization.
 The legacy conversion still follows its documented mapping and ambiguity rules;
@@ -274,14 +273,14 @@ actual installation and interaction on other devices and browsers remain separat
 
 The editor imports UTF-8 text using strict decoding; malformed
 files are rejected without replacing the current draft. Existing legacy
-history is not deleted or silently migrated. See [history privacy](docs/history-privacy.md).
+history is not deleted or silently migrated. Opening a different history entry over a nonempty editor requires confirmation; Clear all history preserves the current editor. See [history privacy](docs/history-privacy.md).
 The editor also remembers an explicitly selected English, Russian or Tajik interface language in a dedicated local preference when storage is available. This does not enable text history or change its policy. If storage is unavailable, the current tab remains usable.
 
 ## Offline and privacy
 
 - Browser conversion runs in the browser; CLI conversion runs locally in Python.
 - The project does not upload entered text to a server or call a conversion API.
-- Fresh installations start with tab-only history; existing valid nonempty saved history retains its device-storage behavior until explicitly changed. Saved entries are not encrypted by the application.
+- Fresh installations start with history Off. Existing valid nonempty legacy history without a saved preference remains visible in tab-only mode; saving new rows on the device requires an explicit choice. Existing valid preferences are preserved. Saved entries are not encrypted by the application.
 - Ordinary imported TXT files are read locally and limited to 2 MiB. The separate LF-TJ1 decoder accepts up to 6,291,463 encoded bytes and restores up to 2 MiB; neither panel uploads text.
 - Offline repeat visits require successful service-worker cache preparation in a supported browser; merely opening the page does not guarantee that the cache is ready.
 - The first visit still needs the files to be available locally or downloaded over a connection.
@@ -299,14 +298,13 @@ The Python and Node suites cover explicit mappings, conservative AUTO behavior, 
 
 | Acceptance | Evidence and scope |
 |---|---|
-| Engine and fixtures | 71/71 Python and 194/194 Node tests passed in local and hosted checks |
-| Desktop Chromium 158 | 87 editor and 263 composed-browser logged PASS assertions: selection/undo, history privacy, three languages at 320/360 px, actual 200% editor zoom, separate file/profile panels |
+| Engine and fixtures | 140/140 Python and 272/272 Node tests passed in hosted checks |
+| Desktop Chromium 158 | 118 editor and 377 composed-browser logged PASS assertions: selection/undo, history privacy, three languages at 320/360 px, actual 200% editor zoom, separate file/profile panels |
 | Offline shell and files | Native staged upgrade and digest verification; old shell retained on invalid updates; ordinary TXT BOM/line-ending normalization and separate LF-TJ1 byte-exact restoration verified |
-| Native file CLI | Linux 14/14; macOS 14/14; Windows Server 2025 13 passed and one FIFO case skipped |
-| Native batch CLI | Linux 14/14; macOS 13 passed and one Linux-only case skipped; Windows Server 2025 12 passed and two platform-only cases skipped |
+| Native file and batch CLI | Ubuntu 82/82; macOS 80 passed, 2 platform-specific skips; Windows 75 passed, 7 platform-specific skips. All eight named-file cases passed on each platform. |
 | Still to verify | Installed PWA and physical keyboard behavior on actual mobile hardware, screen readers, IME and OS clipboard integration, Firefox/WebKit, and wider filesystem compatibility |
 
-Hosted test evidence: source commit [69afa40](https://github.com/Khayom1/layout-fixer/commit/69afa403d9ff7edbe23a81a4e3a09981a519e5ff) and [tested integration checkout](https://github.com/Khayom1/layout-fixer/commit/79b8ded55c8ea5a9d5bc4af43daf399db3d4dc1d). The integration checkout and the December 25 published main commit have identical Git trees (`ce7afeda111064d8162dfaafaf22c2c8595ec61f`); this is evidence from the merged candidate, not a separately run main workflow. [Engine validation](https://github.com/Khayom1/layout-fixer/actions/runs/51791425329), [editor browser](https://github.com/Khayom1/layout-fixer/actions/runs/51791425345), [composed browser](https://github.com/Khayom1/layout-fixer/actions/runs/51791425341) and [filesystem matrix](https://github.com/Khayom1/layout-fixer/actions/runs/51791425349).
+Hosted test evidence: source commit [124369e](https://github.com/Khayom1/layout-fixer/commit/124369edc1ea5ab2bff650951cb01456d1f8c1e3) and [tested integration checkout](https://github.com/Khayom1/layout-fixer/commit/578697a526be556799158de0ace20db0c18d5152). The December 26 [main integration](https://github.com/Khayom1/layout-fixer/commit/92e9e17f3306b5adcb8f9c678934f2cadccb160b) has the same Git tree (`7acc29278bc959f873512da63d8dcf92106a1bc0`). [Engine validation](https://github.com/Khayom1/layout-fixer/actions/runs/51895167322), [editor browser](https://github.com/Khayom1/layout-fixer/actions/runs/51895167555), [composed browser](https://github.com/Khayom1/layout-fixer/actions/runs/51895167353) and [filesystem matrix](https://github.com/Khayom1/layout-fixer/actions/runs/51895167316). These verify the merged source tree, not a new release.
 
 The browser clipboard adapter was synthetic in the native fixture; it was not an actual OS clipboard test. The desktop browser viewport is not a physical-phone test. These results establish the stated test scope only, not release or comparative superiority. See [browser acceptance](docs/browser-validation.md), [file CLI guide](docs/file-cli-proposed.md), and [performance measurements](docs/performance.md).
 

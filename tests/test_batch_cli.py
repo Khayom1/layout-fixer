@@ -3,9 +3,11 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
+import layout_fixer
 from layout_fixer import convert, _write_all
 
 CLI = Path(__file__).resolve().parents[1] / "layout_fixer.py"
@@ -83,14 +85,28 @@ class BatchCliTests(unittest.TestCase):
         self.assertNotIn(b"sample", result.stderr)
 
     def test_closed_reader_fails_without_traceback(self):
-        with subprocess.Popen([sys.executable, str(CLI), "--direction", "ru_en"],
-                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE) as proc:
-            proc.stdout.close()
-            _, error = proc.communicate(input=b"private-fixture", timeout=5)
-            self.assertEqual(proc.returncode, 2)
-            self.assertNotIn(b"Traceback", error)
-            self.assertNotIn(b"private-fixture", error)
+        # Provide an OS pipe with no reader instead of closing Popen.stdout
+        # and asking communicate() to read it. Windows communicate() uses a
+        # reader thread for that closed object, creating a parent traceback
+        # unrelated to the child CLI and obscuring the acceptance result.
+        read_fd, write_fd = os.pipe()
+        try:
+            os.close(read_fd)
+            read_fd = None
+            result = subprocess.run(
+                [sys.executable, str(CLI), "--direction", "ru_en"],
+                input=b"private-fixture", stdout=write_fd, stderr=subprocess.PIPE,
+                timeout=5,
+            )
+            self.assertIsNone(result.stdout)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(b"Batch output failed", result.stderr)
+            self.assertNotIn(b"Traceback", result.stderr)
+            self.assertNotIn(b"private-fixture", result.stderr)
+        finally:
+            if read_fd is not None:
+                os.close(read_fd)
+            os.close(write_fd)
 
     def test_partial_writes_are_completed(self):
         collected = bytearray()
@@ -138,3 +154,109 @@ class BatchCliTests(unittest.TestCase):
                               stderr=subprocess.PIPE) as proc:
             self.assertEqual(proc.wait(timeout=3), 2)
             self.assertEqual(proc.stdout.read(), b"")
+
+
+class LegacyNamedFileTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name)
+        self.src=self.root/"Матни аслӣ.txt"
+        self.dst=self.root/"Натиҷа.txt"
+
+    def run_file(self, direction="ru_en",src=None,dst=None,*extra):
+        return subprocess.run([sys.executable,str(CLI),"--direction",direction,"--input-file",str(src or self.src),"--output-file",str(dst or self.dst),*extra],
+                              capture_output=True,stdin=subprocess.DEVNULL,timeout=10,
+                              env={**os.environ,"PYTHONIOENCODING":"ascii:strict"})
+
+    def assert_clean(self):
+        self.assertEqual(list(self.root.glob(".layout-fixer-*")),[])
+
+    def test_all_four_directions_exact_bytes_and_no_stdio(self):
+        for i,(direction,value) in enumerate((("ru_en","\ufeffПривет\r\n\n  мир\r🙂\x00\t"),
+                  ("en_ru","\ufeffGhbdtn\r\n vbh\r🙂\x00"),("tj_en","\ufeffСалом ғӣқӯҳҷ Ёп\r\nИ\u0304\r"),
+                  ("en_tj","\ufeffC f~g ~i ~q ~h\r\n\r🙂"))):
+            self.src.write_bytes(value.encode())
+            target=self.root/f"out-{i}.txt"
+            # The explicit input file must not consume the idle stdin pipe.
+            with subprocess.Popen([sys.executable,str(CLI),"--direction",direction,
+                     "--input-file",str(self.src),"--output-file",str(target)],
+                     stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE) as proc:
+                self.assertEqual(proc.wait(timeout=10),0)
+                self.assertEqual(proc.stdout.read(),b"")
+                self.assertEqual(proc.stderr.read(),b"")
+            self.assertEqual(target.read_bytes(),convert(value,direction).encode())
+            self.assertEqual(self.src.read_bytes(),value.encode())
+        self.assert_clean()
+
+    def test_empty_and_exact_limit(self):
+        for i,payload in enumerate((b"",b"a"*(2*1024*1024))):
+            self.src.write_bytes(payload);target=self.root/f"out-{i}"
+            result=self.run_file("en_ru",self.src,target)
+            self.assertEqual(result.returncode,0)
+            self.assertEqual(target.read_bytes(),convert(payload.decode(),"en_ru").encode())
+            self.assertEqual((result.stdout,result.stderr),(b"",b""))
+        self.assert_clean()
+
+    def test_existing_target_source_alias_directory_and_missing_parent(self):
+        self.src.write_bytes(b"private marker")
+        self.dst.write_bytes(b"existing")
+        alias=self.root/"alias";os.link(self.src,alias)
+        for target in [self.dst,self.src,alias,self.root,self.root/"missing"/"new.txt"]:
+            result=self.run_file("ru_en",self.src,target)
+            self.assertNotEqual(result.returncode,0);self.assertEqual(result.stdout,b"")
+            self.assertNotIn(b"private marker",result.stderr)
+            self.assertNotIn(str(self.root).encode(),result.stderr)
+            self.assertEqual(self.src.read_bytes(),b"private marker")
+            self.assertEqual(self.dst.read_bytes(),b"existing")
+        self.assert_clean()
+
+    def test_invalid_or_oversized_input_never_publishes(self):
+        for payload in (b"private marker\xff",b"a"*(2*1024*1024+1)):
+            self.src.write_bytes(payload)
+            r=self.run_file();self.assertNotEqual(r.returncode,0);self.assertEqual(r.stdout,b"")
+            self.assertFalse(self.dst.exists());self.assertNotIn(b"private marker",r.stderr)
+            self.assertNotIn(b"Traceback",r.stderr)
+        self.assert_clean()
+
+    def test_argument_pair_and_duplicates_reject_before_input(self):
+        self.src.write_bytes(b"private marker")
+        for args in (["--input-file",str(self.src)],["--output-file",str(self.dst)],
+                    ["--input-file",str(self.src),"--input-file",str(self.src),"--output-file",str(self.dst)],
+                    ["--input-file",str(self.src),"--output-file",str(self.dst),"--output-file",str(self.dst)]):
+            with subprocess.Popen([sys.executable,str(CLI),"--direction","ru_en",*args],
+                                  stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE) as proc:
+                self.assertEqual(proc.wait(timeout=5),2)
+                self.assertEqual(proc.stdout.read(),b"")
+            self.assertFalse(self.dst.exists())
+
+    def test_existing_destination_preflight_precedes_source_access(self):
+        self.dst.write_bytes(b"existing")
+        with patch("layout_file.read_regular_file",side_effect=AssertionError("must not read input")):
+            code=layout_fixer.batch_cli(["--direction","ru_en","--input-file",str(self.src),"--output-file",str(self.dst)])
+        self.assertNotEqual(code,0);self.assertEqual(self.dst.read_bytes(),b"existing")
+
+    def test_two_processes_one_exact_new_output(self):
+        self.src.write_bytes("Привет\r\n".encode())
+        command=[sys.executable,str(CLI),"--direction","ru_en","--input-file",str(self.src),"--output-file",str(self.dst)]
+        jobs=[subprocess.Popen(command,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE) for _ in range(2)]
+        for job in jobs:job.communicate(timeout=10)
+        self.assertEqual(sum(j.returncode==0 for j in jobs),1)
+        self.assertEqual(self.dst.read_bytes(),convert(self.src.read_bytes().decode(),"ru_en").encode())
+        self.assert_clean()
+
+    @unittest.skipUnless(hasattr(os,"symlink"),"symlink unavailable")
+    def test_dangling_symlink_destination_is_never_followed(self):
+        self.src.write_bytes("Привет".encode())
+        missing=self.root/"missing"
+        try:
+            self.dst.symlink_to(missing)
+        except OSError as error:
+            if os.name=="nt" and getattr(error,"winerror",None)==1314:
+                self.skipTest("Windows symlink privilege unavailable (1314)")
+            raise
+        result=self.run_file()
+        self.assertEqual(result.returncode,1)
+        self.assertTrue(self.dst.is_symlink())
+        self.assertFalse(missing.exists())
+        self.assert_clean()
