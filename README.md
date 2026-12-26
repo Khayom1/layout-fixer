@@ -13,13 +13,13 @@
 [![Languages](https://img.shields.io/badge/languages-RU%20%7C%20EN%20%7C%20TJ-4f9bd8?style=for-the-badge)](#interface-languages)
 [![Python](https://img.shields.io/badge/Python-CLI-3776ab?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 
-[Try it locally](#run-the-web-app) · [Features](#features) · [Keyboard mapping](#keyboard-mapping) · [Tests](#tests) · [Russian and Tajik quick-start guides](docs/translations.md)
+[Try it locally](#quick-start-local) · [Features](#features) · [Keyboard mapping](#keyboard-mapping) · [Tests](#tests) · [Russian and Tajik quick-start guides](docs/translations.md)
 
 </div>
 
 ---
 
-> **Development status:** This source checkout includes the browser 4.3 editor and the opt-in file and physical-profile workflows below. It is not a new packaged release. The tested source revision, platform checks and remaining limitations are listed under [Tests](#tests).
+> **Development status:** The default `main` branch includes the browser 4.3 editor and the opt-in file and physical-profile workflows below. It is not a new packaged release. The tested source revision, platform checks and remaining limitations are listed under [Tests](#tests).
 
 ## What it does
 
@@ -37,6 +37,25 @@ Layout Fixer restores intended text using explicit keyboard-layout mappings, not
 
 Choose the specified direction and convert. These examples use the existing
 legacy mappings; they do not translate text or guarantee lossless round trips.
+
+## Quick start (local)
+
+With Git and Python 3.10 or newer installed, start the app from the default
+branch:
+
+```bash
+git clone --branch main https://github.com/Khayom1/layout-fixer.git
+cd layout-fixer
+python -m http.server 8000 --bind 127.0.0.1
+```
+
+Use `python3` if that is your Python command. Open
+[http://127.0.0.1:8000/](http://127.0.0.1:8000/), select Russian → English,
+and convert `руддщ` to `hello`. The served app also includes the separate
+lossless file and physical-keyboard panels. No development branch or server-side
+conversion service is required. Keep the local server running while using the app.
+
+See [Android setup](#run-the-web-app) for the same workflow on Termux.
 
 ## At a glance
 
@@ -156,7 +175,7 @@ Import files are limited to 64 KiB of UTF-8 JSON. Version 1 requires the exact o
 
 The browser panel uses the same profile parser and converter as the tested JavaScript library. Open **Physical keyboard preview**, stage a local JSON file or paste JSON, then choose **Validate and import** explicitly. The current preview is separate from the main editor; copy is an explicit action, and clearing the panel removes temporary profiles. Imports are in-memory snapshots, not executable code, keyboard hooks, uploaded data, or automatic system settings changes. Native keyboard installation is not provided.
 
-For explicit lossless file conversion from the terminal, see the [proposed file CLI guide](docs/file-cli-proposed.md). The native file CLI matrix passed on Linux (14/14), macOS (14/14) and Windows Server 2025 (13 passed, one unavailable FIFO case skipped). See the batch-mode platform results under Tests.
+For explicit lossless file conversion from the terminal, see the [file CLI guide](docs/file-cli-proposed.md). The native file CLI matrix passed on Linux (14/14), macOS (14/14) and Windows Server 2025 (13 passed, one unavailable FIFO case skipped). See the batch-mode platform results under Tests.
 
 ### Conservative offline layout suggestions (experimental)
 
@@ -197,13 +216,7 @@ Open **http://127.0.0.1:8000/** in the phone browser. Keep the Termux session ru
 
 ### Desktop
 
-```bash
-git clone https://github.com/Khayom1/layout-fixer.git
-cd layout-fixer
-python -m http.server 8000 --bind 127.0.0.1
-```
-
-Open **http://127.0.0.1:8000/**.
+Follow the [local quick start](#quick-start-local) above.
 
 The basic editor can also be opened directly in a modern browser. The lossless file panel and offline service-worker behavior require a supported served context such as HTTPS or localhost.
 
@@ -293,7 +306,7 @@ The Python and Node suites cover explicit mappings, conservative AUTO behavior, 
 | Native batch CLI | Linux 14/14; macOS 13 passed and one Linux-only case skipped; Windows Server 2025 12 passed and two platform-only cases skipped |
 | Still to verify | Installed PWA and physical keyboard behavior on actual mobile hardware, screen readers, IME and OS clipboard integration, Firefox/WebKit, and wider filesystem compatibility |
 
-Hosted test evidence: source commit [69afa40](https://github.com/Khayom1/layout-fixer/commit/69afa403d9ff7edbe23a81a4e3a09981a519e5ff) and its tested integration tree. [Engine validation](https://github.com/Khayom1/layout-fixer/actions/runs/51791425329), [editor browser](https://github.com/Khayom1/layout-fixer/actions/runs/51791425345), [composed browser](https://github.com/Khayom1/layout-fixer/actions/runs/51791425341) and [filesystem matrix](https://github.com/Khayom1/layout-fixer/actions/runs/51791425349).
+Hosted test evidence: source commit [69afa40](https://github.com/Khayom1/layout-fixer/commit/69afa403d9ff7edbe23a81a4e3a09981a519e5ff) and [tested integration checkout](https://github.com/Khayom1/layout-fixer/commit/79b8ded55c8ea5a9d5bc4af43daf399db3d4dc1d). The integration checkout and the December 25 published main commit have identical Git trees (`ce7afeda111064d8162dfaafaf22c2c8595ec61f`); this is evidence from the merged candidate, not a separately run main workflow. [Engine validation](https://github.com/Khayom1/layout-fixer/actions/runs/51791425329), [editor browser](https://github.com/Khayom1/layout-fixer/actions/runs/51791425345), [composed browser](https://github.com/Khayom1/layout-fixer/actions/runs/51791425341) and [filesystem matrix](https://github.com/Khayom1/layout-fixer/actions/runs/51791425349).
 
 The browser clipboard adapter was synthetic in the native fixture; it was not an actual OS clipboard test. The desktop browser viewport is not a physical-phone test. These results establish the stated test scope only, not release or comparative superiority. See [browser acceptance](docs/browser-validation.md), [file CLI guide](docs/file-cli-proposed.md), and [performance measurements](docs/performance.md).
 
