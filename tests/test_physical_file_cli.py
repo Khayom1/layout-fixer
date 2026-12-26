@@ -24,7 +24,10 @@ class PhysicalFileCli(unittest.TestCase):
         self.args = [sys.executable, str(SCRIPT), "--source", "us", "--target", "tg", "--caps", "off"]
 
     def run_file(self, *extra, input_file=None, output_file=None):
-        return subprocess.run(self.args + [
+        args = list(self.args)
+        if "--caps" in extra:
+            i = args.index("--caps"); del args[i:i+2]
+        return subprocess.run(args + [
             "--input-file", str(input_file or self.source),
             "--output-file", str(output_file or self.output), *extra
         ], capture_output=True, timeout=15)
@@ -61,6 +64,42 @@ class PhysicalFileCli(unittest.TestCase):
         result = subprocess.run(self.args + ["--input-file", str(self.source)], input=b"", capture_output=True, timeout=5)
         self.assertNotEqual(result.returncode, 0)
 
+    def test_named_destination_metadata_rejection_precedes_private_document_read(self):
+        self.source.write_bytes(b"synthetic-private")
+        real_lstat = os.lstat
+        cases = ("permission", "invalid-path", "missing-parent", "directory", "occupied")
+        for case in cases:
+            with self.subTest(case=case):
+                target = self.output
+                if case == "invalid-path":
+                    target = self.root / "invalid\x00name"
+                elif case == "missing-parent":
+                    target = self.root / "missing" / "out.txt"
+                elif case == "directory":
+                    target = self.root / "existing-directory"
+                    target.mkdir()
+                elif case == "occupied":
+                    target = self.root / "occupied.txt"
+                    target.write_bytes(b"existing")
+                def lstat(path, *args, **kwargs):
+                    if case == "permission" and Path(path) == target:
+                        raise PermissionError("private diagnostic")
+                    return real_lstat(path, *args, **kwargs)
+                with patch.object(profiles.os, "lstat", side_effect=lstat), \
+                     patch.object(profiles, "_read_regular_file", side_effect=AssertionError("private document read")), \
+                     contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()) as out:
+                    with self.assertRaises(SystemExit) as exc:
+                        profiles.main(["--source","us","--target","tg","--input-file",str(self.source),"--output-file",str(target)])
+                    self.assertEqual(exc.exception.code,2)
+                    self.assertEqual(out.getvalue(),"")
+                    self.assertNotIn(str(self.root),err.getvalue())
+                    self.assertNotIn("private diagnostic",err.getvalue())
+                if case == "occupied":
+                    self.assertEqual(target.read_bytes(), b"existing")
+        self.assertEqual(self.source.read_bytes(), b"synthetic-private")
+        self.assertFalse(self.output.exists())
+        self.assertEqual(list(self.root.glob(".layout-fixer-*")), [])
+
     def test_bad_or_oversized_input_has_no_output(self):
         for payload in (b"synthetic-private\xff", b"x" * (PLAIN_LIMIT + 1)):
             self.source.write_bytes(payload)
@@ -73,7 +112,7 @@ class PhysicalFileCli(unittest.TestCase):
         self.assertEqual(result.stdout, b"")
 
     def test_unknown_pair_rejected_before_wait_for_stdin(self):
-        with subprocess.Popen(self.args + ["--source", "no-such-layout"], stdin=subprocess.PIPE,
+        with subprocess.Popen([("no-such-layout" if value == "us" else value) for value in self.args], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
             self.assertNotEqual(proc.wait(timeout=4), 0)
             self.assertEqual(proc.stdout.read(), b"")
@@ -103,6 +142,103 @@ class PhysicalFileCli(unittest.TestCase):
         result = subprocess.run([sys.executable, "-I", "-B", *self.args[1:]],input=b"w",capture_output=True,timeout=5)
         self.assertEqual(result.returncode,0)
         self.assertEqual(result.stdout,"қ".encode("utf-8"))
+
+    def test_redirected_regular_file_alias_rejected_before_read(self):
+        command = [sys.executable, "-I", "-B", *self.args[1:]]
+        original = b"q\r\n"
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.txt"
+            source.write_bytes(original)
+            with source.open("rb") as probe:
+                if os.fstat(probe.fileno()).st_ino <= 0:
+                    self.skipTest("Open-file identity unavailable on this platform")
+            alias = source.with_name("alias.txt")
+            try:
+                os.link(source, alias)
+                modes = ("shared", "separate", "hardlink")
+            except OSError:
+                modes = ("shared", "separate")
+            for mode in modes:
+                with self.subTest(mode=mode):
+                    target = alias if mode == "hardlink" else source
+                    with source.open("r+b") as incoming, target.open("r+b") as outgoing:
+                        result = subprocess.run(command, stdin=incoming,
+                                                stdout=incoming if mode == "shared" else outgoing,
+                                                stderr=subprocess.PIPE, timeout=5)
+                        self.assertEqual(result.returncode, 2, result.stderr)
+                        self.assertEqual(incoming.tell(), 0)
+                        self.assertEqual(outgoing.tell(), 0)
+                    self.assertEqual(source.read_bytes(), original)
+                    self.assertNotIn(original, result.stderr)
+                    self.assertNotIn(b"Traceback", result.stderr)
+            # Different open regular files remain valid; no truncation by CLI.
+            target = source.with_name("different.txt")
+            with source.open("rb") as incoming, target.open("wb") as outgoing:
+                result = subprocess.run(command, stdin=incoming, stdout=outgoing,
+                                        stderr=subprocess.PIPE, timeout=5)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(target.read_bytes(), "й\r\n".encode("utf-8"))
+            self.assertEqual(source.read_bytes(), original)
+
+    @unittest.skipIf(os.name == "nt", "POSIX descriptor access-mode fixture")
+    def test_read_only_stdout_rejected_before_waiting_for_private_stdin(self):
+        self.output.write_bytes(b"untouched")
+        read_fd, write_fd = os.pipe()
+        try:
+            os.write(write_fd, b"synthetic-private")
+            with self.output.open("rb") as output:
+                proc = subprocess.Popen([sys.executable, "-I", "-B", *self.args[1:]],
+                                        stdin=read_fd, stdout=output, stderr=subprocess.PIPE)
+                try:
+                    self.assertEqual(proc.wait(timeout=5), 2)
+                    self.assertNotIn(b"synthetic-private", proc.stderr.read())
+                    os.set_blocking(read_fd, False)
+                    self.assertEqual(os.read(read_fd, 100), b"synthetic-private")
+                    self.assertEqual(self.output.read_bytes(), b"untouched")
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                    proc.communicate()
+        finally:
+            os.close(read_fd)
+            os.close(write_fd)
+
+    @unittest.skipIf(os.name == "nt", "POSIX descriptor access-mode fixture")
+    def test_wrong_input_access_rejected_without_content_or_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "synthetic.txt"
+            source.write_bytes(b"synthetic-private")
+            candidates = [(source, os.O_WRONLY)]
+            if hasattr(os, "O_PATH"):
+                candidates.append((source, os.O_PATH))
+            for path, flags in candidates:
+                with self.subTest(flags=flags):
+                    fd = os.open(path, flags)
+                    try:
+                        result = subprocess.run([sys.executable, "-I", "-B", *self.args[1:]],
+                                                stdin=fd, capture_output=True, timeout=5)
+                        self.assertEqual((result.returncode, result.stdout), (2, b""))
+                        self.assertNotIn(b"synthetic-private", result.stderr)
+                        self.assertNotIn(b"Traceback", result.stderr)
+                    finally:
+                        os.close(fd)
+            self.assertEqual(source.read_bytes(), b"synthetic-private")
+            # CPython itself may reject a directory stdin during process
+            # startup. Exercise the CLI admission with actual OS directory
+            # metadata after interpreter startup, before any buffer read.
+            from types import SimpleNamespace
+            directory_fd = os.open(directory, os.O_RDONLY)
+            try:
+                with tempfile.TemporaryFile() as output, \
+                     patch.object(sys, "stdin", SimpleNamespace(fileno=lambda:directory_fd, isatty=lambda:False)), \
+                     patch.object(sys, "stdout", SimpleNamespace(fileno=output.fileno, isatty=lambda:False)), \
+                     contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(profiles.main(["--source", "us", "--target", "tg"]), 2)
+                    self.assertNotIn(directory, err.getvalue())
+                    self.assertEqual(output.tell(), 0)
+            finally:
+                os.close(directory_fd)
+
 
     @unittest.skipIf(os.name == "nt", "POSIX closed descriptor fixture")
     def test_closed_stdin_or_stdout_is_generic_status_two(self):
@@ -149,3 +285,58 @@ class PhysicalFileCli(unittest.TestCase):
                 profiles.main(["--source","custom","--target","tg","--profiles",str(self.source),"--fingerprint"])
             self.assertEqual(exc.exception.code,2)
         self.assertEqual(out.getvalue(),"")
+
+
+class PhysicalCliAdmission(unittest.TestCase):
+    def test_duplicate_options_reject_before_any_profile_document_or_destination_access(self):
+        common = ["--source", "us", "--target", "tg"]
+        cases = [
+            common + ["--source", "us"],
+            common + ["--target=ru"],
+            common + ["--caps", "off", "--caps=unknown"],
+            common + ["--profiles", "private-a.json", "--profiles=private-b.json"],
+            common + ["--input-file", "private-a.txt", "--input-file=private-b.txt", "--output-file", "out.txt"],
+            common + ["--input-file", "private.txt", "--output-file", "old.txt", "--output-file=new.txt"],
+            common + ["--input-file", "private.txt", "--verify-output", "old.txt", "--verify-output=new.txt"],
+            common + ["--expect-fingerprint", "a" * 64, "--expect-fingerprint=" + "b" * 64],
+            common + ["--inspect", "--inspect"],
+            common + ["--fingerprint", "--fingerprint"],
+        ]
+        for args in cases:
+            with self.subTest(args=args):
+                with patch.object(profiles, "_read_custom_file", side_effect=AssertionError("configuration read")), \
+                     patch.object(profiles, "_default_converter", side_effect=AssertionError("mapping opened")), \
+                     patch.object(profiles, "_read_regular_file", side_effect=AssertionError("document read")), \
+                     patch.object(profiles.os, "lstat", side_effect=AssertionError("output checked")), \
+                     contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()) as out:
+                    with self.assertRaises(SystemExit) as exc:
+                        profiles.main(args)
+                    self.assertEqual(exc.exception.code, 2)
+                    self.assertEqual(out.getvalue(), "")
+                    self.assertNotIn("private-", err.getvalue())
+                    self.assertNotIn("new.txt", err.getvalue())
+
+    def test_single_equal_form_and_default_caps_are_unchanged(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.txt"
+            output = Path(directory) / "output.txt"
+            source.write_bytes(b"w-\r\n")
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(profiles.main(["--source=us", "--target=tg", "--input-file="+str(source),
+                                                "--output-file="+str(output)]), 0)
+            self.assertEqual(output.read_bytes(), profiles.create_profile_converter()("w-\r\n", "us", "tg", "unknown")["text"].encode())
+
+    def test_duplicate_cli_rejects_while_stdin_remains_open(self):
+        args = [sys.executable, "-I", "-B", str(SCRIPT), "--source=us", "--target=tg",
+                "--profiles", "synthetic-private-first.json", "--profiles=synthetic-private-second.json"]
+        with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            try:
+                self.assertEqual(proc.wait(timeout=5), 2)
+                self.assertEqual(proc.stdout.read(), b"")
+                diagnostic = proc.stderr.read()
+                self.assertIn(b"at most once", diagnostic)
+                self.assertNotIn(b"synthetic-private", diagnostic)
+                self.assertNotIn(b"Traceback", diagnostic)
+            finally:
+                if proc.poll() is None:
+                    proc.kill(); proc.wait()

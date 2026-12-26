@@ -13,6 +13,9 @@ on:
       - 'tests/test_profile_inspect.py'
       - 'tests/test_lossless_file_cli.py'
       - 'tests/test_batch_cli.py'
+      - 'tests/test_named_diagnostic_alias.py'
+      - 'tests/test_redirected_diagnostic_alias.py'
+      - 'tests/test_profile_output_alias.py'
       - '.github/workflows/file-cli-native.yml'
   push:
     branches: [main]
@@ -26,6 +29,9 @@ on:
       - 'tests/test_profile_inspect.py'
       - 'tests/test_lossless_file_cli.py'
       - 'tests/test_batch_cli.py'
+      - 'tests/test_named_diagnostic_alias.py'
+      - 'tests/test_redirected_diagnostic_alias.py'
+      - 'tests/test_profile_output_alias.py'
       - '.github/workflows/file-cli-native.yml'
 
 permissions:
@@ -61,3 +67,9 @@ jobs:
         run: python -m unittest discover -s tests -p test_profile_fingerprint.py -v
       - name: Inspect profile-pair mapping and reverse risks
         run: python -m unittest discover -s tests -p test_profile_inspect.py -v
+      - name: Verify named file diagnostic alias safety
+        run: python -m unittest discover -s tests -p test_named_diagnostic_alias.py -v
+      - name: Verify redirected diagnostic alias safety
+        run: python -m unittest discover -s tests -p test_redirected_diagnostic_alias.py -v
+      - name: Verify selected profile output alias safety
+        run: python -m unittest discover -s tests -p test_profile_output_alias.py -v

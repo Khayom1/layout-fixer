@@ -1,15 +1,15 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),crypto=require('node:crypto');
 const manifest=require('./fixtures/profile-manifest.json'),bundle=fs.readFileSync(manifest.name,'utf8'),html=fs.readFileSync('index.html','utf8'),data=require('../keyboard_profiles.json');
 function fixture(missing=null,writeText=undefined,webCrypto=crypto.webcrypto,withGate=true){
- const events=new Map(), nodes=new Map(), doc={documentElement:{lang:'en'},createElement(){return {value:'',textContent:''}},getElementById(id){if(id===missing)return null;return nodes.get(id)||null;}};
- const make=id=>{let disabled=false;const attrs=new Map();return {id,value:'',textContent:'',hidden:id==='physicalPanel',get disabled(){return disabled},set disabled(value){disabled=value;if(value&&doc.activeElement===this)doc.activeElement=null},setAttribute(k,v){attrs.set(k,String(v))},getAttribute(k){return attrs.get(k)||null},focus(){if(!disabled)doc.activeElement=this},children:[],addEventListener(name,fn){events.set(id+':'+name,fn)},replaceChildren(...all){this.children=all},trigger(name){return events.get(id+':'+name)?.()}}};
+ const events=new Map(), nodes=new Map(), doc={hidden:false,body:{},documentElement:{lang:'en'},addEventListener(n,fn){events.set('document:'+n,fn)},createElement(){return {value:'',textContent:''}},getElementById(id){if(id===missing)return null;return nodes.get(id)||null;}};
+ const make=id=>{let disabled=false;const attrs=new Map(),ownEvents=new Map();return {id,value:'',textContent:'',hidden:id==='physicalPanel',get disabled(){return disabled},set disabled(value){disabled=value;if(value&&doc.activeElement===this)doc.activeElement=null},setAttribute(k,v){attrs.set(k,String(v))},getAttribute(k){return attrs.get(k)||null},focus(){if(!disabled)doc.activeElement=this},children:[],addEventListener(name,fn){ownEvents.set(name,fn);events.set(id+':'+name,fn)},replaceChildren(...all){this.children=all},cloneNode(){return make(id)},replaceWith(next){if(nodes.get(id)!==this)throw Error('detached');nodes.set(id,next);if(doc.activeElement===this)doc.activeElement=doc.body;},trigger(name,event){return ownEvents.get(name)?.(event||{preventDefault(){}})}}};
  for(const m of html.matchAll(/id="([^"]+)"/g))nodes.set(m[1],make(m[1]));
  for(const id of ['source','result'])nodes.get(id).value='existing '+id;
  let observed=null;
  const sandbox={crypto:webCrypto,navigator:writeText?{clipboard:{writeText}}:{},document:doc,TextEncoder,TextDecoder,ArrayBuffer,MutationObserver:class{constructor(fn){observed=fn}observe(node,opts){assert.equal(node,doc.documentElement);assert.deepEqual(Array.from(opts.attributeFilter),['lang'])}},window:{addEventListener(n,fn){events.set('window:'+n,fn)}},fetch(){throw Error('network not allowed')},localStorage:{setItem(){throw Error('storage not allowed')},getItem(){throw Error('storage not allowed')}},sessionStorage:{setItem(){throw Error('storage not allowed')},getItem(){throw Error('storage not allowed')}}};
  if(withGate){const a=fs.readFileSync("app.js","utf8"),start=a.indexOf(" const copyFlightKey="),end=a.indexOf(" let copyPageEpoch=",start);if(start>=0&&end>start)vm.runInNewContext(a.slice(start,end),sandbox);}
  vm.runInNewContext(bundle,sandbox);
- return {nodes,events,doc,get:id=>nodes.get('physical'+id),language(value){doc.documentElement.lang=value;observed()},exit(){events.get('window:pagehide')()}};
+ return {nodes,events,doc,get:id=>nodes.get('physical'+id),language(value){doc.documentElement.lang=value;observed()},exit(){events.get('window:pagehide')()},show(){events.get('window:pageshow')?.()},hidden(value){doc.hidden=value;events.get('document:visibilitychange')?.()}};
 }
 function source(f,text){f.get('Input').value=text;f.get('Input').trigger('input')}
 function change(f,name,value){f.get(name).value=value;f.get(name).trigger('change')}
@@ -21,7 +21,7 @@ test('validated custom import, invalid import retains previous mapping but clear
 test('bounded text/import, explicit resets and no hidden persistence',()=>{const f=fixture();source(f,'😀'.repeat(16384));press(f,'Preview');assert.equal(f.get('Output').value.length,32768);source(f,'😀'.repeat(16385));press(f,'Preview');assert.equal(f.get('Output').value,'');assert.match(f.get('Status').textContent,/exceeds/);f.get('Json').value=' '.repeat(65537);press(f,'Import');assert.match(f.get('ImportStatus').textContent,/oversized/);press(f,'Clear');assert.equal(f.get('Input').value,'');assert.equal(f.get('Json').value,'');f.get('Json').value=custom('off');press(f,'Import');f.language('ru');assert.equal(f.get('Caps').children.find(n=>n.value==='off').textContent,'Выкл.');f.exit();assert.ok(!f.get('To').children.some(n=>n.value==='off'));assert.equal(f.get('Input').value,'');});
 test('missing mounted control leaves panel hidden and legacy editor unaffected',()=>{const f=fixture('physicalJson');assert.equal(f.get('Panel').hidden,true);assert.equal(f.nodes.get('source').value,'existing source')});
 function bytesOf(text){return new TextEncoder().encode(text).buffer}
-function chooseFile(f,file){f.get('ProfileFile').files=file?[file]:[];return f.get('ProfileFile').trigger('change')}
+function chooseFile(f,file){const chooser=f.get('ProfileFile');chooser.trigger('click');chooser.files=file?[file]:[];return chooser.trigger('change')}
 function fileOf(text){const bytes=bytesOf(text);return{size:bytes.byteLength,arrayBuffer:async()=>bytes}}
 test('strict local JSON file staging requires explicit import and duplicate rejection preserves prior profile',async()=>{
  const f=fixture();await chooseFile(f,fileOf(custom()));assert.equal(f.get('Json').value,custom());assert.ok(!f.get('To').children.some(n=>n.value==='my-layout'));assert.match(f.get('ImportStatus').textContent,/loaded/);
@@ -145,4 +145,127 @@ test("without the document coordinator physical copy never writes",async()=>{
  const writes=[],f=fixture(null,async v=>writes.push(v),crypto.webcrypto,false);
  source(f,"w");change(f,"Caps","off");press(f,"Preview");await press(f,"Copy");
  assert.deepEqual(writes,[]);assert.match(f.get("CopyStatus").textContent,/Could not copy/);
+});
+
+for(const id of ['source','physicalInput','physicalJson']) test('editable literal input '+id+' requests no correction or capitalization without suppressing the text keyboard',()=>{
+  const tag=html.match(new RegExp('<textarea id="'+id+'"[^>]*>'))?.[0];
+  assert.ok(tag,id);
+  for(const attr of ['spellcheck="false"','autocorrect="off"','autocapitalize="off"','autocomplete="off"']) assert.ok(tag.includes(attr),id+' '+attr);
+  assert.doesNotMatch(tag,/\b(?:readonly|disabled|inputmode)\b/);
+  assert.match(html,new RegExp('<label[^>]*for="'+id+'"'));
+});
+test('physical preview preserves deliberate uppercase and lowercase input',()=>{
+ const f=fixture();change(f,'Caps','off');
+ for(const [input,output] of [['wso-=m','қҷҳғӯӣ'],['Wso-=m','Қҷҳғӯӣ']]){
+  source(f,input);assert.equal(f.get('Output').value,'');
+  press(f,'Preview');assert.equal(f.get('Input').value,input);
+  assert.equal(f.get('Output').value,output);
+ }
+});
+
+
+test('physical input composition invalidates preview and blocks explicit conversion until finished',()=>{
+ const f=fixture();change(f,'Caps','off');source(f,'wso-=m');press(f,'Preview');
+ assert.equal(f.get('Output').value,'қҷҳғӯӣ');
+ f.get('Input').trigger('compositionstart');
+ assert.equal(f.get('Output').value,'');assert.equal(f.get('Preview').disabled,true);
+ f.get('Input').value='Wso-=m';f.get('Input').trigger('input',{isComposing:true});
+ press(f,'Preview');assert.equal(f.get('Input').value,'Wso-=m');assert.equal(f.get('Output').value,'');
+ f.get('Input').trigger('compositionend');assert.equal(f.get('Preview').disabled,false);
+ assert.equal(f.get('Output').value,'');press(f,'Preview');assert.equal(f.get('Output').value,'Қҷҳғӯӣ');
+});
+test('JSON composition cancels pending file read before an input event and blocks import and file staging',async()=>{
+ const f=fixture();let resolve;
+ const pending=chooseFile(f,{size:10,arrayBuffer:()=>new Promise(r=>resolve=r)});
+ f.get('Json').value=custom('during-ime');f.get('Json').trigger('compositionstart');
+ assert.equal(f.get('Import').disabled,true);assert.equal(f.get('ProfileFile').disabled,true);
+ press(f,'Import');assert.equal(f.get('Json').value,custom('during-ime'));
+ let reads=0;await chooseFile(f,{size:10,async arrayBuffer(){reads++;return bytesOf(custom('other'));}});assert.equal(reads,0);
+ resolve(bytesOf(custom('late')));await pending;assert.equal(f.get('Json').value,custom('during-ime'));
+ f.get('Json').trigger('compositionend');
+ assert.equal(f.get('Import').disabled,false);assert.equal(f.get('ProfileFile').disabled,false);
+ assert.ok(!f.get('To').children.some(n=>n.value==='during-ime'));
+ press(f,'Import');assert.ok(f.get('To').children.some(n=>n.value==='during-ime'));
+});
+test('composition blocks destructive clear/remove; page exit resets flags and drafts',()=>{
+ const f=fixture();f.get('Json').value=custom('kept');press(f,'Import');
+ f.get('Json').value=custom('not-yet');f.get('Json').trigger('compositionstart');
+ press(f,'Remove');press(f,'Clear');
+ assert.equal(f.get('Json').value,custom('not-yet'));assert.ok(f.get('To').children.some(n=>n.value==='kept'));
+ f.exit();assert.equal(f.get('Json').value,'');assert.equal(f.get('Import').disabled,false);
+ assert.ok(!f.get('To').children.some(n=>n.value==='kept'));
+});
+
+test('missing composition end recovers on explicit final input, not an intermediate or generic event',()=>{
+ const f=fixture();change(f,'Caps','off');f.get('Input').value='wso-=m';
+ f.get('Input').trigger('input',{isComposing:false,inputType:'insertCompositionText'});
+ f.get('Input').trigger('input',{});press(f,'Preview');assert.equal(f.get('Output').value,'');
+ f.get('Input').trigger('input',{isComposing:false,inputType:'insertText'});
+ assert.equal(f.get('Preview').disabled,false);press(f,'Preview');assert.equal(f.get('Output').value,'қҷҳғӯӣ');
+ f.get('Json').value=custom('after-final');f.get('Json').trigger('input',{isComposing:true});
+ f.get('Json').trigger('input',{});press(f,'Import');assert.ok(!f.get('To').children.some(n=>n.value==='after-final'));
+ f.get('Json').trigger('input',{isComposing:false,inputType:'insertText'});assert.equal(f.get('Import').disabled,false);
+ press(f,'Import');assert.ok(f.get('To').children.some(n=>n.value==='after-final'));
+});
+
+test('only an explicit current native input selection is admitted once; unarmed or detached changes are inert',async()=>{
+ const f=fixture();let reads=0;
+ const file={size:5,async arrayBuffer(){reads++;return bytesOf(custom('fresh'));}};
+ const unarmed=f.get('ProfileFile');unarmed.files=[file];await unarmed.trigger('change');
+ assert.equal(reads,0);assert.equal(f.get('Json').value,'');
+ const initial=f.get('ProfileFile');assert.notEqual(unarmed,initial);initial.focus();initial.trigger('click');initial.files=[file];await initial.trigger('change');
+ assert.equal(reads,1);assert.equal(f.get('Json').value,custom('fresh'));
+ const current=f.get('ProfileFile');assert.notEqual(initial,current);assert.equal(f.doc.activeElement,current);
+ current.trigger('click');initial.files=[file];await initial.trigger('change');assert.equal(reads,1);
+ current.files=[file];await current.trigger('change');assert.equal(reads,2);
+});
+test('selection scope is retired on JSON edits, cancel, a repeated open and pagehide',async()=>{
+ const f=fixture();let reads=0;
+ const file={size:5,async arrayBuffer(){reads++;return bytesOf(custom('stale'));}};
+ for(const revoke of [()=>{f.get('Json').value='typed';f.get('Json').trigger('input');},()=>f.get('ProfileFile').trigger('cancel'),()=>f.get('ProfileFile').trigger('click'),()=>{f.exit();f.show();}]){
+  const old=f.get('ProfileFile');old.trigger('click');revoke();const fresh=f.get('ProfileFile');
+  assert.notEqual(old,fresh);fresh.trigger('click');
+  old.files=[file];await old.trigger('change');assert.equal(reads,0);
+  fresh.trigger('cancel');
+ }
+ await chooseFile(f,file);assert.equal(reads,1);
+});
+test('hidden page cannot start or receive a selection, and a hidden pending read never stages',async()=>{
+ const f=fixture();let reads=0;
+ const file={size:5,async arrayBuffer(){reads++;return bytesOf(custom('hidden'));}};
+ f.hidden(true);await chooseFile(f,file);assert.equal(reads,0);
+ f.hidden(false);
+ let old=f.get('ProfileFile');old.trigger('click');f.hidden(true);old.files=[file];await old.trigger('change');assert.equal(reads,0);
+ f.hidden(false);let release;const pending=chooseFile(f,{size:5,arrayBuffer:()=>new Promise(r=>release=r)});
+ f.hidden(true);f.hidden(false);release(bytesOf(custom('late')));await pending;assert.equal(f.get('Json').value,'');
+ // A legitimate picker may temporarily hide the page; admission is allowed
+ // when its result arrives after the same page becomes visible again.
+ old=f.get('ProfileFile');old.trigger('click');f.hidden(true);f.hidden(false);old.files=[file];await old.trigger('change');
+ assert.equal(reads,1);assert.equal(f.get('Json').value,custom('hidden'));
+});
+
+test('hidden physical copy admits no write; visibility restoration enables only a fresh action',async()=>{
+ const writes=[],f=fixture(null,async value=>writes.push(value));
+ source(f,'wso-=m');change(f,'Caps','off');press(f,'Preview');f.get('Copy').focus();
+ f.hidden(true);
+ assert.equal(f.get('Copy').getAttribute('aria-disabled'),'true');
+ await press(f,'Copy');assert.deepEqual(writes,[]);
+ f.hidden(false);assert.equal(f.get('Copy').getAttribute('aria-disabled'),'false');
+ assert.equal(f.doc.activeElement,f.get('Copy'));
+ await press(f,'Copy');assert.deepEqual(writes,['қҷҳғӯӣ']);
+});
+test('hidden-visible ABA revokes physical clipboard feedback but holds exact shared flight',async()=>{
+ for(const outcome of ['resolve','reject']){
+  let finish,writes=0;const f=fixture(null,()=>{writes++;return new Promise((resolve,reject)=>finish=outcome==='resolve'?resolve:()=>reject(Error('denied')))});
+  source(f,'wso-=m');change(f,'Caps','off');press(f,'Preview');f.get('Copy').focus();
+  const p=press(f,'Copy'),gate=f.doc[Symbol.for('layout-fixer.clipboard-flight-v1')];
+  f.hidden(true);f.hidden(false);assert.equal(f.get('CopyStatus').textContent,'');
+  assert.equal(f.get('Copy').getAttribute('aria-disabled'),'true');assert.equal(gate.claim(),null);
+  await press(f,'Copy');assert.equal(writes,1);
+  finish();await p;assert.equal(f.get('CopyStatus').textContent,'');
+  assert.equal(f.get('Output').value,'қҷҳғӯӣ');assert.equal(f.doc.activeElement,f.get('Copy'));
+  assert.equal(f.get('Copy').getAttribute('aria-disabled'),'false');
+  const next=press(f,'Copy');finish();await next;assert.equal(writes,2);
+  assert.match(f.get('CopyStatus').textContent,outcome==='resolve'?/Preview copied/:/Could not copy/);
+ }
 });

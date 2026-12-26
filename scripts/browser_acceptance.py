@@ -264,7 +264,7 @@ def run(root, expect_review):
         # Only the exact application shell is served; repository metadata and code
         # outside the browser entry point stay out of the loopback site.
         for name in ("index.html","app.js","layout_fixer_detection.js","manifest.webmanifest",
-                     "sw.js","assets/icon.svg","assets/layout-fixer-hero.svg","physical-loader.37245e38937f030a.js","physical-panel.19ca02941a14f251.js","lossless-panel.879304d4153fccde.js","lossless-worker.d47dea7070e50e09.js"):
+                     "sw.js","assets/icon.svg","assets/icon-maskable.62549ebe808aa271.svg","assets/layout-fixer-hero.svg","physical-loader.99375f82275cebda.js","physical-panel.1cd8ebde2e536873.js","lossless-panel.ef501f4fc9a01da3.js","lossless-worker.d47dea7070e50e09.js"):
             target=app/name
             target.parent.mkdir(parents=True,exist_ok=True)
             shutil.copyfile(root/name,target)

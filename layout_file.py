@@ -8,7 +8,7 @@ import stat
 import sys
 import tempfile
 
-from layout_fixer import LOSSLESS_TJ_HEADER, encode_lossless_tajik, decode_lossless_tajik
+from layout_fixer import LOSSLESS_TJ_HEADER, encode_lossless_tajik, decode_lossless_tajik, _named_diagnostic_alias
 
 PLAIN_LIMIT = 2 * 1024 * 1024
 CODED_LIMIT = PLAIN_LIMIT * 3 + len(LOSSLESS_TJ_HEADER.encode("ascii"))
@@ -49,6 +49,14 @@ def read_regular_file(path: Path, limit: int) -> bytes:
     # Nonblocking open avoids hanging on a FIFO on platforms that provide it.
     # A stable observation is required; this cannot certify an adversarial writer
     # or a change that occurs after the selected input has been read.
+    # Reject a known special/oversized file before opening it, then match
+    # the selected path to the actual handle before any content read.
+    selected = os.stat(path)
+    if not stat.S_ISREG(selected.st_mode) or not selected.st_ino:
+        raise ValueError("Input must be an identifiable regular file.")
+    if selected.st_size > limit:
+        raise ValueError("Input exceeds the byte limit.")
+    selected_identity = _input_identity(selected)
     fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) |
                  getattr(os, "O_BINARY", 0))
     try:
@@ -58,6 +66,10 @@ def read_regular_file(path: Path, limit: int) -> bytes:
         if before.st_size > limit:
             raise ValueError("Input exceeds the byte limit.")
         identity = _input_identity(before)
+        # Windows path ctime may be creation time, unlike descriptor
+        # change time. Preserve the full same-handle/post-read checks.
+        if (selected_identity[:4] if _WINDOWS else selected_identity) != (identity[:4] if _WINDOWS else identity):
+            raise ValueError("Input changed during read.")
         with os.fdopen(fd, "rb", closefd=False) as stream:
             data = stream.read(limit + 1)
         if (len(data) != before.st_size or len(data) > limit or
@@ -181,13 +193,35 @@ def publish_new_file(target: Path, data: bytes) -> None:
                 _verify_path(target, origin, 1, len(data), stamp)
 
 
+def preflight_new_output(target: Path) -> None:
+    """Require an observed absent entry and an existing parent directory."""
+    # Unlike lexists, lstat distinguishes absence from metadata errors.
+    # This is admission only; the exclusive link still arbitrates races.
+    try:
+        try:
+            os.lstat(target)
+        except FileNotFoundError:
+            pass
+        else:
+            raise FileExistsError
+        if not stat.S_ISDIR(os.stat(target.parent).st_mode):
+            raise NotADirectoryError("Output parent is unavailable.")
+    except ValueError as error:
+        # An invalid path (e.g. an embedded NUL supplied by an in-process
+        # caller) is an unavailable destination, not a document error.
+        raise OSError("Output destination is unavailable.") from error
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("encode", "decode"))
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args(argv)
+    if _named_diagnostic_alias((args.input, args.output)):
+        return 2
     try:
+        preflight_new_output(args.output)
         limit = PLAIN_LIMIT if args.mode == "encode" else CODED_LIMIT
         result = convert_bytes(args.mode, read_regular_file(args.input, limit))
         publish_new_file(args.output, result)

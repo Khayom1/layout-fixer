@@ -81,6 +81,9 @@ class FileCliTests(unittest.TestCase):
             if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
                 self.skipTest("Windows symlink privilege unavailable (1314)")
             raise
+        with patch("layout_file.read_regular_file") as read, contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(layout_file.main(["encode", str(self.src), str(self.out)]), 1)
+            read.assert_not_called()
         self.assertEqual(self.run_cli("encode").returncode, 1)
         self.assertTrue(self.out.is_symlink())
         self.assertFalse(target.exists())
@@ -101,6 +104,46 @@ class FileCliTests(unittest.TestCase):
         self.out.write_bytes(b"LF-TJ1:" + b"~" * CODED_LIMIT)
         self.assertEqual(self.run_cli("decode", self.out, oversized).returncode, 1)
         self.assertFalse(oversized.exists())
+        self.assert_no_temp()
+
+    def test_impossible_output_is_rejected_before_source_read(self):
+        self.out.write_bytes(b"existing")
+        directory = self.root / "directory"
+        directory.mkdir()
+        for target in (self.out, self.src, directory, self.root / "absent-parent" / "output",
+                       self.out / "not-a-directory"):
+            self.src.write_bytes(b"private source")
+            with self.subTest(target=target.name), patch("layout_file.read_regular_file") as read, patch("layout_file.publish_new_file") as publish:
+                error = io.StringIO()
+                with contextlib.redirect_stderr(error):
+                    self.assertEqual(layout_file.main(["encode", str(self.src), str(target)]), 1)
+                read.assert_not_called()
+                publish.assert_not_called()
+                self.assertNotIn(str(self.root), error.getvalue())
+        self.assertEqual(self.out.read_bytes(), b"existing")
+        self.assertEqual(self.src.read_bytes(), b"private source")
+        self.assert_no_temp()
+
+    def test_destination_lstat_failure_does_not_admit_source(self):
+        with patch("layout_file.os.lstat", side_effect=PermissionError("private destination")), patch("layout_file.read_regular_file") as read:
+            error = io.StringIO()
+            with contextlib.redirect_stderr(error):
+                self.assertEqual(layout_file.main(["encode", str(self.src), str(self.out)]), 1)
+            read.assert_not_called()
+            self.assertNotIn("private destination", error.getvalue())
+        self.assert_no_temp()
+
+    def test_preflight_does_not_replace_exclusive_publication(self):
+        self.src.write_bytes(b"private source")
+        original = layout_file.read_regular_file
+        def destination_appears(path, limit):
+            data = original(path, limit)
+            self.out.write_bytes(b"new occupant")
+            return data
+        with patch("layout_file.read_regular_file", side_effect=destination_appears):
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(layout_file.main(["encode", str(self.src), str(self.out)]), 1)
+        self.assertEqual(self.out.read_bytes(), b"new occupant")
         self.assert_no_temp()
 
     def test_atomic_publish_race_only_one_winner(self):
@@ -275,6 +318,57 @@ class FileCliTests(unittest.TestCase):
         self.assertFalse(self.out.exists());self.assert_no_temp()
         self.assertNotIn(str(self.root),err.getvalue())
 
+
+    def test_named_readers_reject_nonregular_or_oversized_path_before_open(self):
+        import layout_profiles
+        import stat
+        from types import SimpleNamespace
+        for module, reader in ((layout_file, layout_file.read_regular_file),
+                               (layout_profiles, layout_profiles._read_verified_file)):
+            for mode, size in ((stat.S_IFIFO, 0), (stat.S_IFCHR, 0),
+                               (stat.S_IFDIR, 0), (stat.S_IFREG, PLAIN_LIMIT + 1)):
+                with self.subTest(module=module.__name__, mode=mode, size=size):
+                    fake=SimpleNamespace(st_mode=mode, st_size=size, st_ino=1,
+                                         st_dev=1, st_mtime_ns=0, st_ctime_ns=0)
+                    with patch.object(module.os, "stat", return_value=fake), \
+                         patch.object(module.os, "open", side_effect=AssertionError("rejected path opened")) as opened:
+                        with self.assertRaises(ValueError):
+                            reader(self.src, PLAIN_LIMIT)
+                        opened.assert_not_called()
+
+    def test_named_readers_reject_observed_preflight_handle_swap_before_read(self):
+        import layout_profiles
+        self.src.write_bytes(b"original")
+        alternate=self.root/"alternate.txt"
+        alternate.write_bytes(b"original")
+        real_open=os.open
+        for module, reader in ((layout_file, layout_file.read_regular_file),
+                               (layout_profiles, layout_profiles._read_verified_file)):
+            with self.subTest(module=module.__name__):
+                def switched(path, flags, *args):
+                    return real_open(alternate if Path(path)==self.src else path, flags, *args)
+                with patch.object(module.os,"open",side_effect=switched), \
+                     patch.object(module.os,"fdopen",side_effect=AssertionError("swapped handle read")) as read:
+                    with self.assertRaises(ValueError):
+                        reader(self.src, PLAIN_LIMIT)
+                    read.assert_not_called()
+        self.assertEqual(self.src.read_bytes(), b"original")
+        self.assertEqual(alternate.read_bytes(), b"original")
+
+    def test_named_readers_accept_identifiable_stable_symlink_input(self):
+        import layout_profiles
+        self.src.write_bytes(b"stable\r\n")
+        selected=self.root/"input-alias.txt"
+        try:
+            selected.symlink_to(self.src)
+        except (NotImplementedError, AttributeError):
+            self.skipTest("symlink unavailable")
+        except OSError as exc:
+            if os.name=="nt" and getattr(exc,"winerror",None)==1314:
+                self.skipTest("Windows symlink privilege unavailable (1314)")
+            raise
+        self.assertEqual(layout_file.read_regular_file(selected,PLAIN_LIMIT),b"stable\r\n")
+        self.assertEqual(layout_profiles._read_verified_file(selected,PLAIN_LIMIT)[0],b"stable\r\n")
 
     def test_native_metadata_updated_file_roundtrip(self):
         payload="ҒӮ\r\n".encode("utf-8")
