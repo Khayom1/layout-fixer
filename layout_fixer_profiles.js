@@ -170,9 +170,7 @@
     if (custom !== undefined) {
       for (const [id, table] of customTables(custom)) profiles.set(id, table);
     }
-    return function convertProfile(text, source, target, caps = "unknown") {
-      if (typeof text !== "string" || !profiles.has(source) || !profiles.has(target) ||
-          typeof caps !== "string" || !Object.hasOwn(states, caps)) throw new TypeError("Invalid text, profile or Caps Lock state");
+    function candidateTable(source, target, caps) {
       const candidates = new Map();
       for (const state of states[caps]) {
         const from = profiles.get(source).get(state);
@@ -182,20 +180,84 @@
           candidates.get(char).add(to[index]);
         });
       }
-      const mappings = new Map();
-      const ambiguous = new Set();
-      for (const [char, targets] of candidates) {
-        if (targets.size === 1) mappings.set(char, targets.values().next().value);
-        else ambiguous.add(char);
+      return candidates;
+    }
+    // Compile only effective changes and ambiguity markers once per bounded
+    // source/target/state selection. No document text enters this cache.
+    const compiled = new Map();
+    function effectiveTable(source,target,caps) {
+      const key = source + "/" + target + "/" + caps;
+      const cached = compiled.get(key);
+      if (cached) {
+        compiled.delete(key); compiled.set(key,cached);
+        return cached;
       }
-      let count = 0;
-      let output = "";
-      for (const char of text) {
-        if (ambiguous.has(char)) count++;
-        output += mappings.get(char) ?? char;
+      const effects = new Map();
+      for (const [char,targets] of candidateTable(source,target,caps)) {
+        if (targets.size !== 1) effects.set(char,null);
+        else {
+          const result=targets.values().next().value;
+          if (result !== char) effects.set(char,result);
+        }
       }
-      return {text: output, ambiguous: count};
+      // Every glyph is emitted as a Unicode escape; regex metacharacters and
+      // astral glyphs are literal single code points, never user-supplied syntax.
+      const pattern = effects.size ? new RegExp("[" + [...effects.keys()].map(
+        char=>"\\u{"+char.codePointAt(0).toString(16)+"}").join("")+"]","gu") : null;
+      const value={effects,pattern};
+      if (compiled.size >= 64) compiled.delete(compiled.keys().next().value);
+      compiled.set(key,value);
+      return value;
+    }
+    function convertProfile(text, source, target, caps = "unknown") {
+      if (typeof text !== "string" || typeof source !== "string" || typeof target !== "string" ||
+          !profiles.has(source) || !profiles.has(target) ||
+          typeof caps !== "string" || !Object.hasOwn(states, caps)) throw new TypeError("Invalid text, profile or Caps Lock state");
+      const {effects,pattern}=effectiveTable(source,target,caps);
+      if (!pattern) return {text,ambiguous:0};
+      let ambiguous=0;
+      const output=text.replace(pattern,char=>{
+        const result=effects.get(char);
+        if(result!==null)return result;
+        ambiguous++;return char;
+      });
+      return {text:output,ambiguous};
+    }
+    // Hash only the chosen configuration; document text never enters the digest.
+    convertProfile.fingerprint = async function(source, target, caps = "unknown") {
+      convertProfile("", source, target, caps);
+      const orderedStates = states.unknown;
+      const rows = id => orderedStates.map(state => profiles.get(id).get(state).map(ch => ch.codePointAt(0)));
+      const material = ["LF-PROFILE-1", source, target, caps, keys, orderedStates, rows(source), rows(target)];
+      if (!globalThis.crypto?.subtle) throw new TypeError("Fingerprint unavailable");
+      const hash = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(material)));
+      const sha256 = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
+      return {schema:"LF-PROFILE-1", source, target, caps, sha256};
     };
+    convertProfile.inspect = function(source, target, caps = "unknown") {
+      convertProfile("",source,target,caps);
+      const forward=candidateTable(source,target,caps), backward=candidateTable(target,source,caps);
+      const order=(a,b)=>a.codePointAt(0)-b.codePointAt(0);
+      const changed=[],unchanged=[],ambiguous=[],reverseMismatch=[],changedReverseMismatch=[];
+      // Use the actual conversion semantics, not layout or language heuristics.
+      for(const glyph of Array.from(forward.keys()).sort(order)){
+        const values=forward.get(glyph), result=values.size===1?values.values().next().value:glyph;
+        if(values.size>1)ambiguous.push({glyph,candidates:Array.from(values).sort(order)});
+        else if(result===glyph)unchanged.push(glyph);
+        else changed.push(glyph);
+        const reverse=backward.get(result);
+        if((reverse?.size===1?reverse.values().next().value:result)!==glyph){
+          reverseMismatch.push(glyph);if(result!==glyph)changedReverseMismatch.push(glyph);
+        }
+      }
+      const reverseOnlyRisk=Array.from(backward.keys()).sort(order).filter(glyph=>{
+        const values=backward.get(glyph);
+        return !forward.has(glyph)&&values.size===1&&values.values().next().value!==glyph;
+      });
+      return {schema:"layout-fixer-profile-pair-v1",source,target,caps,sourceGlyphs:forward.size,
+        changed,unchanged,ambiguous,reverseMismatch,changedReverseMismatch,reverseOnlyRisk};
+    };
+    return convertProfile;
   }
   return {createProfileConverter, parseCustomProfiles, isProfileGlyph};
 });

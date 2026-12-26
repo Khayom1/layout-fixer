@@ -21,7 +21,7 @@ function setup(lang = "en", helper = detection, noReview = false, modelTextarea 
     const root = { lang: "en" }, theme = new Set();
     root.classList = { add: value => theme.add(value), toggle(value) { if (theme.delete(value)) return false; theme.add(value); return true; } };
     const markup = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-    const el = () => ({
+    const el = () => Object.assign(new EventTarget(), {
         value: "", textContent: "", children: [], attributes: new Map(), selectionStart: 0, selectionEnd: 0, selectionDirection: "none",
         setSelectionRange(start,end,direction="none") { this.selectionStart=start; this.selectionEnd=end; this.selectionDirection=direction; },
         classList: { add() {}, remove() {}, toggle() {} },
@@ -30,6 +30,8 @@ function setup(lang = "en", helper = detection, noReview = false, modelTextarea 
         setAttribute(name, value) { this.attributes.set(name, value); }, focus() {}, click() {}, select() {},
     });
     const get = id => { if(noReview && (id.startsWith("review") || id.startsWith("preview") || ["undoReviewBtn","applyReviewBtn","cancelReviewBtn"].includes(id)))return null; if (!nodes.has(id)) nodes.set(id, el()); return nodes.get(id); };
+    function makePicker(){const picker=el();picker.cloneNode=()=>makePicker();picker.replaceWith=next=>nodes.set("fileInput",next);return picker;}
+    nodes.set("fileInput",makePicker());
     if (modelTextarea) for (const id of ["source", "result"]) {
         let value = "";
         Object.defineProperty(get(id), "value", { get: () => value, set: text => { value = String(text).replace(/\r\n?/g, "\n"); } });
@@ -45,10 +47,10 @@ function setup(lang = "en", helper = detection, noReview = false, modelTextarea 
     }
     const convertLabel = Object.assign(get("convertBtn"), { dataset: { i18n: "convert" } });
     const txtHelp = Object.assign(get("ordinaryTxtHelp"), { dataset: { i18n: "ordinaryTxtHelp" } });
-    const pending = [];
+    const pending = [], windowEvents = new Map();
     const guide = Object.assign(el(), { dataset: { i18n: "tip2" } });
     vm.runInNewContext(app, {
-        window: { LayoutFixerDetection: helper },
+        window: { LayoutFixerDetection: helper, addEventListener(name, callback) { windowEvents.set(name, callback); } },
         document: { documentElement: root, getElementById: get, createElement: el, querySelectorAll: selector => selector === "[data-i18n]" ? [guide, convertLabel, txtHelp] : [] },
         navigator: { clipboard: {
             readText() { const next = deferred(); pending.push(next); return next.promise; },
@@ -62,16 +64,16 @@ function setup(lang = "en", helper = detection, noReview = false, modelTextarea 
     const click = id => get(id).onclick();
     const type = value => { get("source").value = value; get("source").oninput(); };
     const toast = () => get("toast").textContent;
-    const choose = file => {
-        const picker = get("fileInput");
-        picker.files = [file];
-        picker.value = "fixture.txt";
-        return picker.onchange({ target: picker });
+    const openPicker=()=>{click("importBtn");return get("fileInput");};
+    const deliver=(picker,file)=>{
+        picker.files = [file];picker.value = "fixture.txt";
+        return picker.onchange?.({target:picker});
     };
+    const choose = file => deliver(openPicker(),file);
     const select = (read, size = 20) => choose({ size, arrayBuffer: () => Promise.resolve(read).then(value => new TextEncoder().encode(value).buffer) });
     get("uiLang").onchange({ target: { value: lang } });
     type("руддщ"); click("convertBtn");
-    return { get, click, type, toast, guide, select, choose, pending, copies, downloads, root, theme, markup, history: () => history, historyWrites: () => historyWrites };
+    return { get, click, type, toast, guide, select, choose, openPicker, deliver, pending, copies, downloads, root, theme, markup, page(name) { windowEvents.get(name)?.({persisted:true}); }, history: () => history, historyWrites: () => historyWrites };
 }
 
 test("an older import cannot replace a newer accepted import or change its picker and toast", async () => {
@@ -559,7 +561,7 @@ for(const action of ["edit","mode","selection","compose","cancel","clear"]) {
         if(action==="edit") f.type("new draft");
         if(action==="mode") f.click("enRu");
         if(action==="selection") selectRange(f,6,11);
-        if(action==="compose") f.get("source").oncompositionstart();
+        if(action==="compose") f.get("source").dispatchEvent(new Event("compositionstart"));
         if(action==="cancel") f.click("cancelReviewBtn");
         if(action==="clear") f.click("clearBtn");
         const before=f.get("source").value,writes=f.historyWrites();
@@ -579,12 +581,12 @@ test("partial grapheme and ambiguous AUTO selection do not produce a replacement
 });
 test("IME composition blocks keyboard and explicit preview; later edit invalidates undo",()=>{
     const f=setup(); f.type("руддщ"); f.click("ruEn"); selectRange(f,0,5);
-    f.get("source").oncompositionstart();
+    f.get("source").dispatchEvent(new Event("compositionstart"));
     let prevented=false;
     f.get("source").onkeydown({ctrlKey:true,key:"Enter",isComposing:true,preventDefault(){prevented=true;}});
     assert.equal(prevented,false);
     f.click("previewSelectionBtn"); assert.equal(f.get("reviewPanel").hidden,true);
-    f.get("source").oncompositionend();
+    f.get("source").dispatchEvent(new Event("compositionend"));
     f.click("previewSelectionBtn"); f.click("applyReviewBtn");
     f.type("new draft"); f.click("undoReviewBtn");
     assert.equal(f.get("source").value,"new draft");
@@ -651,4 +653,210 @@ test("ordinary UTF-8 TXT is normalized text, distinct from byte-exact file codec
     await f.choose(new File(["руддщ\nцщкдв\nеуые\n😀~"],"lf.txt"));
     f.click("convertBtn"); f.click("downloadBtn");
     assert.deepEqual(Buffer.from(await f.downloads[1].arrayBuffer()),Buffer.from("hello\nworld\ntest\n😀~"));
+});
+
+
+test("paste and file reads admitted before pagehide cannot replace restored editor or label new state", async () => {
+    const f=setup(), paste=f.click("pasteBtn"), file=deferred(), old=f.select(file.promise);
+    f.page("pagehide");f.page("pageshow");
+    const before=[f.get("source").value,f.get("result").value,f.toast(),f.historyWrites()];
+    file.resolve("old file");await old;
+    f.pending[0].resolve("old clipboard");await paste;
+    assert.deepEqual([f.get("source").value,f.get("result").value,f.toast(),f.historyWrites()],before);
+    const current=f.click("pasteBtn");f.pending[1].resolve("fresh paste");await current;
+    assert.equal(f.get("source").value,"fresh paste");
+    assert.equal(f.get("result").value,"");
+});
+test("stale failure on restore is silent; hidden page starts no new clipboard read or file read", async()=>{
+    const f=setup(),paste=f.click("pasteBtn");
+    const before=[f.get("source").value,f.get("result").value,f.toast()];
+    f.page("pagehide");
+    let reads=0;
+    const hiddenPaste=f.click("pasteBtn");
+    if(f.pending.length>1)f.pending.at(-1).resolve("unexpected hidden read");
+    await hiddenPaste;
+    await f.choose({size:1,arrayBuffer(){reads++;return Promise.resolve(new ArrayBuffer(1));}});
+    f.click("importBtn");
+    f.page("pageshow");f.pending[0].reject(new Error("old"));await paste;
+    assert.equal(f.pending.length,1);assert.equal(reads,0);
+    assert.deepEqual([f.get("source").value,f.get("result").value,f.toast()],before);
+});
+test("explicit ingest is blocked during composition without touching clipboard or file",async()=>{
+    const f=setup("tg");f.get("source").dispatchEvent(new Event("compositionstart"));
+    let reads=0,opens=0;f.get("fileInput").click=()=>opens++;
+    const composingPaste=f.click("pasteBtn");if(f.pending.length)f.pending.at(-1).resolve("unexpected IME read");await composingPaste;f.click("importBtn");
+    await f.choose({size:1,arrayBuffer(){reads++;return Promise.resolve(new ArrayBuffer(1));}});
+    assert.equal(f.pending.length,0);assert.equal(reads,0);assert.equal(opens,0);
+    assert.equal(f.get("source").value,"руддщ");
+    assert.equal(f.get("result").value,"hello");
+    assert.equal(f.toast(),"Пеш аз табдил навиштанро ба анҷом расонед.");
+    f.get("source").dispatchEvent(new Event("compositionend"));
+    const accepted=f.click("pasteBtn");f.pending[0].resolve("fresh after IME");await accepted;
+    assert.equal(f.get("source").value,"fresh after IME");
+});
+test("clipboard UTF-8 size failure preserves old result and accepts exact boundary afterwards",async()=>{
+    const f=setup(),max=2*1024*1024,prior=[f.get("source").value,f.get("result").value,f.historyWrites()];
+    for(const value of ["a".repeat(max+1),"😀".repeat(max/4)+"x"]){
+      const op=f.click("pasteBtn");f.pending.at(-1).resolve(value);await op;
+      assert.ok(f.get("source").value===prior[0]&&f.get("result").value===prior[1]&&f.historyWrites()===prior[2],"rejected ingest must retain editor");
+      assert.equal(f.toast(),"Clipboard text exceeds 2 MiB. Paste a smaller part.");
+    }
+    const ok=f.click("pasteBtn");const exact="😀".repeat(max/4);f.pending.at(-1).resolve(exact);await ok;
+    assert.equal(f.get("source").value,exact);assert.equal(f.get("result").value,"");
+});
+test("file admission rejects invalid declared size, wrong buffer and actual oversized bytes without replacing editor",async()=>{
+    const f=setup(),max=2*1024*1024,prior=[f.get("source").value,f.get("result").value,f.historyWrites()];
+    let reads=0;
+    for(const size of [-1,NaN,max+1]){
+      await f.choose({size,arrayBuffer(){reads++;return Promise.resolve(new ArrayBuffer(1));}});
+      assert.ok(f.get("source").value===prior[0]&&f.get("result").value===prior[1]&&f.historyWrites()===prior[2],"rejected ingest must retain editor");
+    }
+    assert.equal(reads,0);
+    await f.choose({size:1,arrayBuffer:async()=>new Uint8Array(max+1).buffer});
+    assert.ok(f.get("source").value===prior[0]&&f.get("result").value===prior[1]&&f.historyWrites()===prior[2],"rejected ingest must retain editor");
+    await f.choose({size:1,arrayBuffer:async()=>"not a buffer"});
+    assert.ok(f.get("source").value===prior[0]&&f.get("result").value===prior[1]&&f.historyWrites()===prior[2],"rejected ingest must retain editor");
+    await f.choose(new File(["new file"],"synthetic.txt"));
+    assert.equal(f.get("source").value,"new file");
+});
+
+test("failed or pending ingest preserves the one correction undo snapshot until a replacement succeeds",async()=>{
+    const f=setup();f.type("prefix руддщ");f.click("ruEn");f.click("convertBtn");
+    selectRange(f,7,12,"backward");f.click("previewSelectionBtn");f.click("applyReviewBtn");
+    const corrected=f.get("source").value;
+    const p=f.click("pasteBtn");
+    assert.equal(f.get("undoReviewBtn").disabled,false,"pending paste cannot consume undo");
+    f.pending[0].reject(new Error("clipboard denied"));await p;
+    assert.equal(f.get("undoReviewBtn").disabled,false);
+    await f.choose(new File([new Uint8Array([255,254])],"bad.txt"));
+    assert.equal(f.get("undoReviewBtn").disabled,false,"invalid file cannot consume undo");
+    assert.equal(f.get("source").value,corrected);
+    f.click("undoReviewBtn");
+    assert.equal(f.get("source").value,"prefix руддщ");
+    assert.equal(f.get("result").value,"prefix hello");
+    assert.deepEqual([f.get("source").selectionStart,f.get("source").selectionEnd,f.get("source").selectionDirection],[7,12,"backward"]);
+});
+test("pending ingest keeps preview visible, applying it wins over a delayed file",async()=>{
+    const f=setup();f.type("руддщ");f.click("ruEn");selectRange(f,0,5);
+    f.click("previewSelectionBtn");const read=deferred(),file=f.select(read.promise);
+    assert.equal(f.get("reviewPanel").hidden,false);
+    f.click("applyReviewBtn");
+    read.resolve("old file");await file;
+    assert.equal(f.get("source").value,"hello");
+    assert.equal(f.get("undoReviewBtn").disabled,false);
+});
+test("undo during a pending paste wins; later accepted ingest consumes only the current undo",async()=>{
+    const f=setup();f.type("руддщ");f.click("ruEn");selectRange(f,0,5);
+    f.click("previewSelectionBtn");f.click("applyReviewBtn");
+    const old=f.click("pasteBtn");f.click("undoReviewBtn");
+    f.pending[0].resolve("old paste");await old;
+    assert.equal(f.get("source").value,"руддщ");
+    selectRange(f,0,5);f.click("previewSelectionBtn");f.click("applyReviewBtn");
+    const fresh=f.click("pasteBtn");f.pending[1].resolve("new paste");await fresh;
+    assert.equal(f.get("source").value,"new paste");
+    assert.equal(f.get("undoReviewBtn").disabled,true);
+});
+test("newer failed ingest supersedes older successful ingest without removing previous preview",async()=>{
+    const f=setup();f.type("руддщ");f.click("ruEn");selectRange(f,0,5);f.click("previewSelectionBtn");
+    const old=f.click("pasteBtn");
+    await f.choose(new File([new Uint8Array([255])],"invalid.txt"));
+    const feedback=f.toast();
+    f.pending[0].resolve("old success");await old;
+    assert.equal(f.get("toast").textContent,feedback);
+    assert.equal(f.get("source").value,"руддщ");
+    assert.equal(f.get("reviewPanel").hidden,false);
+    f.click("applyReviewBtn");assert.equal(f.get("source").value,"hello");
+});
+
+test("file chooser opened before a newer edit or page restoration cannot read or replace it",async()=>{
+ for(const change of ["edit","restore","composition"]){
+    const f=setup(),picker=f.openPicker();let reads=0;
+    if(change==="edit")f.type("new draft");
+    if(change==="restore"){f.page("pagehide");f.page("pageshow");}
+    if(change==="composition"){f.get("source").dispatchEvent(new Event("compositionstart"));f.get("source").dispatchEvent(new Event("compositionend"));}
+    const before=[f.get("source").value,f.get("result").value,f.toast()];
+    await f.deliver(picker,{size:1,arrayBuffer(){reads++;return Promise.resolve(new TextEncoder().encode("old file").buffer);}});
+    assert.equal(reads,0);assert.deepEqual([f.get("source").value,f.get("result").value,f.toast()],before);
+ }
+});
+test("older picker event cannot consume newer picker or clear its selection",async()=>{
+ const f=setup(),old=f.openPicker(),fresh=f.openPicker();let reads=0;
+ fresh.value="new-picker";
+ await f.deliver(old,{size:1,arrayBuffer(){reads++;return Promise.resolve(new TextEncoder().encode("old").buffer);}});
+ assert.notEqual(old,fresh);assert.equal(reads,0);assert.equal(fresh.value,"new-picker");
+ await f.deliver(fresh,new File(["new file"],"new.txt"));assert.equal(f.get("source").value,"new file");
+ await f.deliver(fresh,{size:1,arrayBuffer(){reads++;return Promise.resolve(new TextEncoder().encode("duplicate").buffer);}});
+ assert.equal(reads,0);assert.equal(f.get("source").value,"new file");
+});
+test("cancelled picker cannot later admit a file; prior undo stays available",async()=>{
+ const f=setup();f.type("руддщ");f.click("ruEn");selectRange(f,0,5);f.click("previewSelectionBtn");f.click("applyReviewBtn");
+ const p=f.openPicker();let reads=0;
+ p.oncancel?.({target:p});
+ await f.deliver(p,{size:1,arrayBuffer(){reads++;return Promise.resolve(new TextEncoder().encode("late").buffer);}});
+ assert.equal(reads,0);assert.equal(f.get("source").value,"hello");assert.equal(f.get("undoReviewBtn").disabled,false);
+ f.click("undoReviewBtn");assert.equal(f.get("source").value,"руддщ");
+});
+test("opening a new picker supersedes an older pending clipboard operation even before file selection",async()=>{
+ const f=setup(),old=f.click("pasteBtn"),p=f.openPicker();
+ f.pending[0].resolve("old clipboard");await old;
+ assert.equal(f.get("source").value,"руддщ");
+ await f.deliver(p,new File(["new file"],"new.txt"));assert.equal(f.get("source").value,"new file");
+});
+
+function correctedTwoWords(){
+    const f=setup();
+    f.type("руддщ цщкдв");f.click("ruEn");selectRange(f,0,5,"backward");
+    f.click("previewSelectionBtn");f.click("applyReviewBtn");
+    assert.equal(f.get("source").value,"hello цщкдв");
+    assert.equal(f.get("undoReviewBtn").disabled,false);
+    return f;
+}
+test("a second preview and cancel retain the previous exact correction undo",()=>{
+    const f=correctedTwoWords();
+    selectRange(f,6,11);f.click("previewSelectionBtn");
+    assert.equal(f.get("reviewAfter").textContent,"world");
+    assert.equal(f.get("undoReviewBtn").disabled,false);
+    f.click("cancelReviewBtn");f.click("undoReviewBtn");
+    assert.equal(f.get("source").value,"руддщ цщкдв");
+    assert.deepEqual([f.get("source").selectionStart,f.get("source").selectionEnd,f.get("source").selectionDirection],[0,5,"backward"]);
+});
+test("failed empty or unchanged preview does not consume a prior undo",()=>{
+    for(const range of [[5,5],[0,5]]){
+        const f=correctedTwoWords();
+        selectRange(f,...range);f.click("previewSelectionBtn");
+        assert.equal(f.get("reviewPanel").hidden,true);
+        assert.equal(f.get("undoReviewBtn").disabled,false);
+        f.click("undoReviewBtn");assert.equal(f.get("source").value,"руддщ цщкдв");
+    }
+});
+test("refused stale selection apply retains the last actual edit's undo",()=>{
+    const f=correctedTwoWords();
+    selectRange(f,6,11);f.click("previewSelectionBtn");
+    selectRange(f,0,5);f.click("applyReviewBtn");
+    assert.equal(f.get("reviewPanel").hidden,true);
+    assert.equal(f.get("source").value,"hello цщкдв");
+    assert.equal(f.get("undoReviewBtn").disabled,false);
+    f.click("undoReviewBtn");assert.equal(f.get("source").value,"руддщ цщкдв");
+});
+test("a second correction replaces rather than stacking the one undo",()=>{
+    const f=correctedTwoWords();
+    selectRange(f,6,11);f.click("previewSelectionBtn");f.click("applyReviewBtn");
+    assert.equal(f.get("source").value,"hello world");
+    f.click("undoReviewBtn");assert.equal(f.get("source").value,"hello цщкдв");
+    assert.equal(f.get("undoReviewBtn").disabled,true);
+});
+test("non-mutating second preview supersedes pending paste but retains undo",async()=>{
+    const f=correctedTwoWords();const p=f.click("pasteBtn");
+    selectRange(f,6,11);f.click("previewSelectionBtn");f.click("cancelReviewBtn");
+    f.pending[0].resolve("stale replacement");await p;
+    assert.equal(f.get("source").value,"hello цщкдв");
+    f.click("undoReviewBtn");assert.equal(f.get("source").value,"руддщ цщкдв");
+});
+test("a nested editor action during second preview admission cannot be overwritten",()=>{
+    const f=correctedTwoWords(),panel=f.get("reviewPanel");let hidden=panel.hidden,armed=true;
+    Object.defineProperty(panel,"hidden",{get:()=>hidden,set(value){hidden=value;if(armed&&value){armed=false;f.type("руддщ цщкдв");selectRange(f,6,11);}}});
+    selectRange(f,6,11);f.click("previewSelectionBtn");
+    assert.equal(f.get("source").value,"руддщ цщкдв");
+    assert.equal(panel.hidden,true);
+    assert.equal(f.get("undoReviewBtn").disabled,true);
 });

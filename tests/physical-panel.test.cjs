@@ -1,12 +1,13 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),crypto=require('node:crypto');
 const manifest=require('./fixtures/profile-manifest.json'),bundle=fs.readFileSync(manifest.name,'utf8'),html=fs.readFileSync('index.html','utf8'),data=require('../keyboard_profiles.json');
-function fixture(missing=null,writeText=undefined){
+function fixture(missing=null,writeText=undefined,webCrypto=crypto.webcrypto,withGate=true){
  const events=new Map(), nodes=new Map(), doc={documentElement:{lang:'en'},createElement(){return {value:'',textContent:''}},getElementById(id){if(id===missing)return null;return nodes.get(id)||null;}};
  const make=id=>{let disabled=false;const attrs=new Map();return {id,value:'',textContent:'',hidden:id==='physicalPanel',get disabled(){return disabled},set disabled(value){disabled=value;if(value&&doc.activeElement===this)doc.activeElement=null},setAttribute(k,v){attrs.set(k,String(v))},getAttribute(k){return attrs.get(k)||null},focus(){if(!disabled)doc.activeElement=this},children:[],addEventListener(name,fn){events.set(id+':'+name,fn)},replaceChildren(...all){this.children=all},trigger(name){return events.get(id+':'+name)?.()}}};
  for(const m of html.matchAll(/id="([^"]+)"/g))nodes.set(m[1],make(m[1]));
  for(const id of ['source','result'])nodes.get(id).value='existing '+id;
  let observed=null;
- const sandbox={navigator:writeText?{clipboard:{writeText}}:{},document:doc,TextEncoder,TextDecoder,ArrayBuffer,MutationObserver:class{constructor(fn){observed=fn}observe(node,opts){assert.equal(node,doc.documentElement);assert.deepEqual(Array.from(opts.attributeFilter),['lang'])}},window:{addEventListener(n,fn){events.set('window:'+n,fn)}},fetch(){throw Error('network not allowed')},localStorage:{setItem(){throw Error('storage not allowed')},getItem(){throw Error('storage not allowed')}},sessionStorage:{setItem(){throw Error('storage not allowed')},getItem(){throw Error('storage not allowed')}}};
+ const sandbox={crypto:webCrypto,navigator:writeText?{clipboard:{writeText}}:{},document:doc,TextEncoder,TextDecoder,ArrayBuffer,MutationObserver:class{constructor(fn){observed=fn}observe(node,opts){assert.equal(node,doc.documentElement);assert.deepEqual(Array.from(opts.attributeFilter),['lang'])}},window:{addEventListener(n,fn){events.set('window:'+n,fn)}},fetch(){throw Error('network not allowed')},localStorage:{setItem(){throw Error('storage not allowed')},getItem(){throw Error('storage not allowed')}},sessionStorage:{setItem(){throw Error('storage not allowed')},getItem(){throw Error('storage not allowed')}}};
+ if(withGate){const a=fs.readFileSync("app.js","utf8"),start=a.indexOf(" const copyFlightKey="),end=a.indexOf(" let copyPageEpoch=",start);if(start>=0&&end>start)vm.runInNewContext(a.slice(start,end),sandbox);}
  vm.runInNewContext(bundle,sandbox);
  return {nodes,events,doc,get:id=>nodes.get('physical'+id),language(value){doc.documentElement.lang=value;observed()},exit(){events.get('window:pagehide')()}};
 }
@@ -86,4 +87,62 @@ test('copy denial or completion never steals focus from another control',async()
  const p=press(f,'Copy');f.get('Input').focus();reject(new Error('denied'));await p;
  assert.equal(f.doc.activeElement,f.get('Input'));assert.equal(f.get('Copy').getAttribute('aria-disabled'),'false');
  assert.match(f.get('CopyStatus').textContent,/Could not copy/);assert.equal(f.get('Output').value,'қҷҳғӯӣ');
+});
+
+test('explicit fingerprint matches standalone engine; no document action or clipboard',async()=>{
+ const f=fixture();source(f,'synthetic private text');change(f,'Caps','off');
+ assert.equal(f.get('FingerprintValue').value,'');await press(f,'Fingerprint');
+ const expected=await require('../layout_fixer_profiles.js').createProfileConverter(data).fingerprint('us','tg','off');
+ assert.equal(f.get('FingerprintValue').value,expected.sha256);assert.equal(f.get('Output').value,'');
+ assert.equal(f.nodes.get('source').value,'existing source');assert.equal(f.nodes.get('result').value,'existing result');
+ assert.match(f.get('FingerprintStatus').textContent,/Share only intentionally/);
+ for(const locale of ['ru','tg','en']){f.language(locale);assert.equal(f.get('FingerprintValue').value,expected.sha256);assert.ok(f.get('FingerprintStatus').textContent.length>0);}
+ assert.match(html,/id="physicalFingerprintValue" readonly/);
+});
+test('pending fingerprint invalidated on A-B-A selection; new owner wins',async()=>{
+ const pending=[];const f=fixture(null,undefined,{subtle:{digest:(alg,bytes)=>new Promise(resolve=>pending.push(()=>crypto.webcrypto.subtle.digest(alg,bytes).then(resolve)))}});
+ const old=press(f,'Fingerprint');assert.equal(f.get('Fingerprint').getAttribute('aria-disabled'),'true');await press(f,'Fingerprint');assert.equal(pending.length,1);
+ change(f,'To','ru');change(f,'To','tg');
+ const current=press(f,'Fingerprint');assert.equal(pending.length,2);pending[1]();await current;
+ const value=f.get('FingerprintValue').value;assert.match(value,/^[0-9a-f]{64}$/);pending[0]();await old;assert.equal(f.get('FingerprintValue').value,value);
+});
+test('clear, pagehide and custom replacement invalidate pending digest; no stale disclosure',async()=>{
+ for(const reset of [f=>press(f,'Clear'),f=>f.exit(),f=>{f.get('Json').value=custom();press(f,'Import');}]){
+  let finish;const f=fixture(null,undefined,{subtle:{digest:(alg,bytes)=>new Promise(resolve=>finish=()=>crypto.webcrypto.subtle.digest(alg,bytes).then(resolve))}});
+  const p=press(f,'Fingerprint');reset(f);finish();await p;assert.equal(f.get('FingerprintValue').value,'');assert.equal(f.get('FingerprintStatus').textContent,'');
+ }
+});
+test('unavailable WebCrypto fails closed without breaking preview',async()=>{
+ const f=fixture(null,undefined,null);await press(f,'Fingerprint');assert.equal(f.get('FingerprintValue').value,'');assert.match(f.get('FingerprintStatus').textContent,/unavailable/);
+ source(f,'wso-=m');change(f,'Caps','off');press(f,'Preview');assert.equal(f.get('Output').value,'қҷҳғӯӣ');
+});
+
+test('explicit mapping inspection reports real configuration counts, never reads/replaces editor text',()=>{
+ const f=fixture();assert.equal(f.get('InspectStatus').textContent,'');
+ f.get('Input').value='synthetic private 😀';press(f,'Inspect');
+ const message=f.get('InspectStatus').textContent;
+ assert.match(message,/Source glyphs: 94/);assert.match(message,/Ambiguous: 20/);assert.match(message,/Reverse mismatches: 5/);assert.match(message,/Reverse-only risks: 53/);
+ assert.doesNotMatch(message,/synthetic private/);assert.equal(f.get('Output').value,'');assert.equal(f.nodes.get('source').value,'existing source');
+ for(const locale of ['ru','tg','en']){f.language(locale);assert.match(f.get('InspectStatus').textContent,/94/);assert.match(f.get('InspectStatus').textContent,/53/);}
+ change(f,'Caps','off');assert.equal(f.get('InspectStatus').textContent,'');press(f,'Inspect');assert.match(f.get('InspectStatus').textContent,/Ambiguous: 0/);assert.match(f.get('InspectStatus').textContent,/Reverse-only risks: 71/);
+});
+test('inspection invalidates on changed input, same profile ID replacement, clear and exit',()=>{
+ for(const reset of [f=>source(f,'new'),f=>{f.get('Json').value=custom();press(f,'Import');},f=>press(f,'Clear'),f=>f.exit()]){
+  const f=fixture();f.get('Json').value=custom();press(f,'Import');change(f,'To','my-layout');press(f,'Inspect');assert.notEqual(f.get('InspectStatus').textContent,'');
+  reset(f);assert.equal(f.get('InspectStatus').textContent,'');
+ }
+});
+
+test("physical copy rejects shared editor owner without queuing and fails closed without coordinator",async()=>{
+ const writes=[],f=fixture(null,async v=>writes.push(v));source(f,"w");change(f,"Caps","off");press(f,"Preview");
+ const gate=f.doc[Symbol.for("layout-fixer.clipboard-flight-v1")],owner=gate.claim();
+ await press(f,"Copy");assert.deepEqual(writes,[]);assert.match(f.get("CopyStatus").textContent,/earlier copy request/);
+ gate.release(owner);await press(f,"Copy");assert.deepEqual(writes,["қ"]);
+ const missing=fixture(null,async v=>writes.push(v),crypto.webcrypto,false);source(missing,"w");change(missing,"Caps","off");press(missing,"Preview");await press(missing,"Copy");assert.deepEqual(writes,["қ"]);assert.match(missing.get("CopyStatus").textContent,/Could not copy/);
+});
+
+test("without the document coordinator physical copy never writes",async()=>{
+ const writes=[],f=fixture(null,async v=>writes.push(v),crypto.webcrypto,false);
+ source(f,"w");change(f,"Caps","off");press(f,"Preview");await press(f,"Copy");
+ assert.deepEqual(writes,[]);assert.match(f.get("CopyStatus").textContent,/Could not copy/);
 });

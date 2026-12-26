@@ -80,3 +80,63 @@ These are engineering targets, not claims about deployed performance, supported 
 | Installed PWA | Full native install/update/offline, actual request and cache validation |
 
 The next gate is a real supported desktop browser plus the physical Android reference device: cold/offline startup, visual/input latency, peak memory, file import/export, long input, and installation/update behavior. Engine-only timing excludes all of those operations. No production network or user data is required for this benchmark.
+
+## Python legacy engine candidate (local, not released)
+
+A source-matched desktop experiment isolates legacy conversion and explicit
+LF-TJ1 encoding. The exact existing conversion is the baseline; outputs are
+compared for every measured run. Mapping tables contain only fixed keyboard
+metadata, never document content. The strict LF-TJ1 decoder, UTF-8 file
+limits, no-overwrite publication and batch CLI are unchanged. Dense tilde
+input retains the previous longest-token pass; an LF-TJ1 input with no
+escapable glyphs bypasses translation.
+
+Illustrative paired medians from three alternating measurements per case
+(CPython desktop, 2 MiB UTF-8 synthetic strings, engine only):
+
+| Scenario | Previous / candidate |
+|---|---:|
+| English to Tajik, no tilde escape | 610.29 / 75.83 ms |
+| English to Tajik, sparse escapes | 564.28 / 129.80 ms |
+| English to Tajik, dense escapes | 392.83 / 389.22 ms |
+| Russian to English, ordinary | 113.32 / 83.99 ms |
+| Russian to English, canonical pairs | 304.62 / 249.64 ms |
+| Tajik to English, mixed | 149.14 / 136.62 ms |
+| English to Russian, ordinary | 139.42 / 114.71 ms |
+| LF-TJ1 encoding, dense ASCII | 213.71 / 88.21 ms |
+| LF-TJ1 encoding, unmapped text | 108.97 / 6.84 ms |
+
+The short sample is exploratory and not a statistically reliable p95. The
+mixed Tajik case regressed in one earlier short exploratory sample; dense
+escapes remained essentially flat. Repeated measurements are needed. No across-the-board speedup, physical A35,
+browser, memory, or production performance claim is made. These Python-only
+changes need exact composed native CI before integration.
+
+## Python LF-TJ1 decoding candidate (local, not released)
+
+A follow-on experiment translates ordinary runs in blocks of at most 4,096
+Unicode code points, preserves escape grammar across block boundaries, and checks
+the exact UTF-8 output budget before retaining each block. On failure, scalar
+checks preserve the order of the original error conditions. Short texts,
+small output budgets, denser escape sequences, and string subclasses use the
+original decoder. No converted document cache, CLI file-limit or publication
+change is introduced.
+
+On the same desktop Python version, a repeat with five alternating per-case
+comparisons on synthetic encoded inputs produced these engine-only medians:
+
+| Input (approximately 2 MiB encoded ASCII) | Previous / candidate |
+|---|---:|
+| Ordinary, unbounded | 225.11 / 56.85 ms |
+| Ordinary, bounded | 481.26 / 52.23 ms |
+| Medium escape density, unbounded | 262.57 / 251.75 ms |
+| Medium escape density, bounded | 514.31 / 498.71 ms |
+| Dense literal escapes, unbounded | 87.90 / 91.47 ms |
+| Dense literal escapes, bounded | 156.98 / 157.57 ms |
+
+Three additional paired comparisons with sparse escapes and mixed Unicode
+showed workload-specific gains; the dense unbounded case was slower in both
+short samples. The bounded ordinary result is not a file I/O, browser, memory,
+physical-device or production measurement. Neither short sample establishes
+p95 or a universal speedup. Local automated tests preserve decoded text and
+first-error order; fresh exact-head native CI remains required.

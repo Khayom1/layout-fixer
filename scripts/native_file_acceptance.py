@@ -71,6 +71,19 @@ def convert_download(driver,work,filename,expected):
     return out
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    fault=None
+    def do_GET(self):
+        # Only the disposable local app.js is touched; exact file bytes with
+        # deliberately invalid metadata or a same-origin redirect.
+        if self.path.split("?",1)[0]=="/app/app.js" and self.fault:
+            if self.fault=="redirect":
+                self.send_response(302);self.send_header("Location","/app/layout_fixer_detection.js")
+                self.send_header("Content-Length","0");self.end_headers();return
+            body=(ROOT/"app.js").read_bytes()
+            self.send_response(206 if self.fault=="partial" else 200)
+            self.send_header("Content-Type","text/html" if self.fault=="mime" else "text/javascript")
+            self.send_header("Content-Length",str(len(body)));self.end_headers();self.wfile.write(body);return
+        super().do_GET()
     def log_message(self,*args):pass
     def end_headers(self):
         self.send_header("Cache-Control","no-store")
@@ -87,21 +100,33 @@ def choose_language(driver,lang):
 def assert_language(driver,lang):
     expected=[lang,lang,*LOCALES[lang][:3]]
     wait_for(lambda:driver.js("return [document.documentElement.lang,document.querySelector('#uiLang').value, document.querySelector('#uiLang').getAttribute('aria-label'), document.querySelector('#losslessFileTitle').textContent,document.querySelector('#openPhysicalPanel').textContent]")==expected,f"localized app and lazy panels: {lang}")
-    verify(driver.js("return document.querySelector('#auto').getAttribute('aria-pressed')==='true' && document.querySelector('#historyMode').value==='session'"),"AUTO and tab-only history unchanged")
+    verify(driver.js("return document.querySelector('#auto').getAttribute('aria-pressed')==='true' && document.querySelector('#historyMode').value==='off'"),"AUTO and Off history unchanged")
     marker={"en":"exact UTF-8 bytes","ru":"точных байтов UTF-8","tg":"байтҳои дақиқи UTF-8"}[lang]
     verify(driver.js("""const help=document.querySelector('#ordinaryTxtHelp');
       return !!help && help.getClientRects().length>0 && ['CRLF','CR','LF','BOM','LF-TJ1',arguments[0]].every(x=>help.textContent.includes(x))
       && ['#importBtn','#downloadBtn'].every(id=>document.querySelector(id).getAttribute('aria-describedby')===help.id)""",marker),"localized ordinary TXT byte boundary "+lang)
 
-def run(previous,legacy,upgrade_only):
+def run(previous,legacy,upgrade_only,previous_main=False):
     for key,digest in PINS.items():
         verify(sha((ROOT/(key[2:] or "index.html")).read_bytes())==digest,"candidate digest "+key)
     old_source=(previous/"sw.js").read_text()
-    verify(("layout-fixer-v4-3" in old_source) if legacy else ('SHELL_REVISION = "6"' in old_source),"expected previous worker")
+    if previous_main:
+        verify(not legacy and 'SHELL_REVISION = "prototype-15-recovered"' in old_source,"exact prior main worker revision")
+        verify(hashlib.sha1(b"blob "+str(len((previous/"sw.js").read_bytes())).encode()+b"\0"+(previous/"sw.js").read_bytes()).hexdigest()=="f622a58adbf5f3c433324375db947a64b22fbfd2","exact prior main worker bytes")
+        old_pins=json.loads(re.search(r"const SHELL_DIGESTS = new Map\(Object.entries\((\{[\s\S]*?\})\).map",old_source).group(1))
+        old_files=tuple(dict.fromkeys([path[2:] or "index.html" for path in old_pins]+["sw.js"]))
+        verify(len(old_pins)==11 and len(old_files)==11,"prior main shell closure")
+        for path,digest in old_pins.items():
+            verify(sha((previous/(path[2:] or "index.html")).read_bytes())==digest,"prior main exact digest "+path)
+        old_revision="prototype-15-recovered"
+    else:
+        verify(("layout-fixer-v4-3" in old_source) if legacy else ('SHELL_REVISION = "6"' in old_source),"expected previous worker")
+        old_files=LEGACY_FILES
+        old_revision="6"
     verify(sha((previous/"app.js").read_bytes())!=PINS["./app.js"],"previous app differs from candidate")
     with tempfile.TemporaryDirectory(prefix="layout-file-native-") as tmp:
         work=Path(tmp);site=work/"site";app=site/"app";app.mkdir(parents=True);(work/"downloads").mkdir()
-        copy_shell(previous,app,LEGACY_FILES)
+        copy_shell(previous,app,old_files)
         (site/"neutral.html").write_text("<!doctype html><title>Neutral</title>",encoding="utf-8")
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=site))
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
@@ -112,10 +137,13 @@ def run(previous,legacy,upgrade_only):
             verify(async_js(driver,"const done=arguments[arguments.length-1];navigator.serviceWorker.ready.then(r=>done(!!r.active));"),"old worker ready")
             if not controlled(driver):driver.goto(url)
             wait_for(lambda:controlled(driver),"old controller")
-            old_cache="layout-fixer-v4-3" if legacy else driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':6'")
-            new_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':prototype-15-recovered'")
+            old_cache="layout-fixer-v4-3" if legacy else driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':'+arguments[0]",old_revision)
+            new_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':prototype-30-clear-confirm'")
             old_hash=sha((previous/"index.html").read_bytes())
             verify(read_cache_digest(driver,url,old_cache)==old_hash,"old shell exact")
+            if previous_main:
+                for path,digest in old_pins.items():
+                    verify(read_cache_digest(driver,origin+"/app/"+path[2:],old_cache)==digest,"old main cache exact "+path)
             copy_shell(ROOT,app,NEW_FILES)
             # A missing entry and wrong HTTP 200 bodies must each fail independently.
             missing=app/"assets/layout-fixer-hero.svg"
@@ -133,15 +161,26 @@ def run(previous,legacy,upgrade_only):
                 wait_for(lambda:async_js(driver,"const [key]=arguments,done=arguments[arguments.length-1];caches.keys().then(k=>done(!k.includes(key)));",new_cache),"failed cache removed")
                 verify(read_cache_digest(driver,url,old_cache)==old_hash,"old revision retained")
                 shutil.copyfile(ROOT/filename,app/filename)
+            for fault in ("partial","mime","redirect"):
+                Handler.fault=fault
+                try:
+                    update(driver)
+                    wait_for(lambda:"redundant" in install_states(driver),"incorrect response metadata rejected: "+fault)
+                    wait_for(lambda:async_js(driver,"const [key]=arguments,done=arguments[arguments.length-1];caches.keys().then(k=>done(!k.includes(key)));",new_cache),"metadata-failed cache removed")
+                    verify(read_cache_digest(driver,url,old_cache)==old_hash,"old revision retained after metadata rejection")
+                finally: Handler.fault=None
             update(driver)
             wait_for(lambda:async_js(driver,"const done=arguments[arguments.length-1];navigator.serviceWorker.getRegistration().then(r=>done(!!r.waiting&&r.waiting.state==='installed'));"),"correct revision installed/waiting")
             verify(read_cache_digest(driver,url,old_cache)==old_hash,"old tab waits")
             for path,digest in PINS.items():
                 verify(read_cache_digest(driver,origin+"/app/"+path[2:],new_cache)==digest,"staged correct "+path)
+            future_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':future-fixture-unknown'")
+            verify(async_js(driver,"const done=arguments[arguments.length-1];caches.open(arguments[0]).then(()=>done(true)).catch(()=>done(false));",future_cache),"synthetic future scoped cache prepared")
             driver.goto(origin+"/neutral.html")
             # A neutral page is outside scope; wait until the new revision is active
             # and its activation has removed only the previous scoped cache.
             wait_for(lambda:async_js(driver,"const [url,oldKey,newKey,legacy]=arguments,done=arguments[arguments.length-1];(async()=>{const r=await navigator.serviceWorker.getRegistration(url),keys=await caches.keys();done(!!r?.active&&!r.waiting&&keys.includes(newKey)&&(legacy?keys.includes(oldKey):!keys.includes(oldKey)));})().catch(()=>done(false));",url,old_cache,new_cache,legacy),"new revision activated after last old tab closes; legacy cache retained only when unscoped")
+            verify(async_js(driver,"const done=arguments[arguments.length-1];caches.keys().then(k=>done(k.includes(arguments[0])));",future_cache),"activation preserves unknown future scoped cache")
             driver.goto(url)
             wait_for(lambda:driver.js("return !!document.querySelector('#losslessPanel')&&!document.querySelector('#losslessPanel').hidden"),"new panel is enabled")
             wait_for(lambda:controlled(driver),"new controlling worker")
@@ -179,6 +218,25 @@ def run(previous,legacy,upgrade_only):
             finally:
                 driver.call("POST","/goog/cdp/execute",{"cmd":"Page.removeScriptToEvaluateOnNewDocument","params":{"identifier":hook["identifier"]}})
             driver.goto(url);assert_language(driver,"tg")
+            # Explicit recovery on the real loopback origin: a missing script
+            # must not borrow deployed bytes from a different revision.
+            verify(async_js(driver,"const done=arguments[arguments.length-1];caches.open(arguments[0]).then(c=>c.delete(new URL('app.js',location.href))).then(done).catch(()=>done(false));",new_cache),"remove one synthetic cached dependency")
+            driver.goto(url)
+            wait_for(lambda:driver.js("return document.body?.textContent.includes('The saved editor is incomplete')"),"ordinary navigation does not repair missing dependency")
+            verify(read_cache_digest(driver,origin+"/app/app.js",new_cache) is None,"normal navigation leaves missing dependency unchanged")
+            verify(driver.js("return document.querySelector('a').href===location.origin+'/app/index.html?lf-repair=1'&&!document.querySelector('script,textarea')"),"recovery provides explicit same-origin pinned repair link")
+            (app/"app.js").write_bytes((previous/"app.js").read_bytes())
+            try:
+                driver.click("a")
+                wait_for(lambda:driver.js("return document.body?.textContent.includes('The saved editor is incomplete')"),"repair refuses different deployed revision")
+                verify(read_cache_digest(driver,origin+"/app/app.js",new_cache) is None,"wrong release was not cached")
+            finally: shutil.copyfile(ROOT/"app.js",app/"app.js")
+            driver.click("a")
+            wait_for(lambda:driver.js("return !!document.querySelector('#source')"),"explicit repair recovers editor from correct origin")
+            for path,digest in PINS.items():
+                verify(read_cache_digest(driver,origin+"/app/"+path[2:],new_cache)==digest,"repaired exact "+path)
+            verify(async_js(driver,"const done=arguments[arguments.length-1];caches.keys().then(k=>done(k.includes(arguments[0])));",future_cache),"repair preserves unrelated staged cache")
+            driver.goto(url);assert_language(driver,"tg")
             # Actual origin offline; all assets and worker must be pinned.
             server.shutdown();server.server_close();server_stopped=True
             try:
@@ -205,6 +263,7 @@ def run(previous,legacy,upgrade_only):
             ordinary_output=work/"downloads"/"layout-fixed.txt"
             storage_before=driver.js("return JSON.stringify(localStorage)")
             for source_path in (ordinary_original,ordinary_lf):
+                driver.js("const real=HTMLInputElement.prototype.click;HTMLInputElement.prototype.click=function(){};try{document.querySelector('#importBtn').click()}finally{HTMLInputElement.prototype.click=real;}")
                 driver.type_keys("#fileInput",str(source_path))
                 wait_for(lambda:driver.js("return document.querySelector('#source').value===arguments[0] && document.querySelector('#result').value===''",ordinary_normalized),"ordinary native TXT input normalizes line endings")
                 verify(not ordinary_output.exists(),"ordinary file selection does not download")
@@ -215,6 +274,7 @@ def run(previous,legacy,upgrade_only):
                 verify(ordinary_output.read_bytes()==expected_ordinary,"ordinary downloaded UTF-8 without original BOM/CR")
                 ordinary_output.unlink()
             malformed=work/"ordinary-invalid.txt";malformed.write_bytes(b"\xff")
+            driver.js("const real=HTMLInputElement.prototype.click;HTMLInputElement.prototype.click=function(){};try{document.querySelector('#importBtn').click()}finally{HTMLInputElement.prototype.click=real;}")
             driver.type_keys("#fileInput",str(malformed))
             wait_for(lambda:driver.js("return document.querySelector('#toast').textContent.includes('not valid UTF-8')"),"ordinary invalid UTF-8 rejected")
             verify(driver.js("return [document.querySelector('#source').value,document.querySelector('#result').value]")==[ordinary_normalized,expected_ordinary.decode("utf-8")],"malformed ordinary file preserves editor")
@@ -229,16 +289,48 @@ def run(previous,legacy,upgrade_only):
                 window.fixtureCopy.push(value);
                 if(window.fixtureCopyMode==='deny')return Promise.reject(new DOMException('Synthetic denial','NotAllowedError'));
                 if(window.fixtureCopyMode==='success')return Promise.resolve();
-                return new Promise(resolve=>{window.fixtureCopyResolve=resolve});
+                return new Promise((resolve,reject)=>{window.fixtureCopyResolve=resolve;window.fixtureCopyReject=reject});
               }}});""")
             driver.click("#openPhysicalPanel")
             wait_for(lambda:driver.js("return !document.querySelector('#physicalPanel').hidden && document.querySelector('#physicalPanel').open"),"explicit offline profile opens")
             verify(driver.js("return performance.getEntriesByType('resource').some(e=>e.name.endsWith(arguments[0]))",PROFILE),"native lazy script resource observed")
             verify(driver.js("return document.activeElement.id === 'physicalHeading'"),"open focus on summary")
             driver.js("const source=document.querySelector('#physicalInput');source.value='wso-=m';source.dispatchEvent(new Event('input'));const caps=document.querySelector('#physicalCaps');caps.value='off';caps.dispatchEvent(new Event('change'));")
+            driver.click("#physicalInspect")
+            verify(driver.js("return document.querySelector('#physicalInspectStatus').textContent.includes('Ambiguous: 0') && document.querySelector('#physicalInspectStatus').textContent.includes('Reverse-only risks: 71') && window.fixtureCopy.length===0"),"offline mapping inspection exact known-Caps risks; no clipboard")
+            driver.click("#physicalFingerprint")
+            wait_for(lambda:driver.js("return document.querySelector('#physicalFingerprintValue').value==='7f11217707d3ebb6257a25e6600a4c67afcb9adef1381dccf7dc0c3bb229cf36'"),"offline explicit fingerprint")
+            verify(driver.js("return document.querySelector('#physicalFingerprintValue').readOnly && window.fixtureCopy.length===0"),"read-only fingerprint without clipboard")
+            driver.js("const caps=document.querySelector('#physicalCaps');caps.value='unknown';caps.dispatchEvent(new Event('change'));caps.value='off';caps.dispatchEvent(new Event('change'));")
+            verify(driver.js("return document.querySelector('#physicalFingerprintValue').value==='' && document.querySelector('#physicalInspectStatus').textContent===''"),"changed profile clears old fingerprint and inspection")
             driver.click("#physicalPreview")
             verify(driver.js("return document.querySelector('#physicalOutput').value")=="қҷҳғӯӣ","native Tajik physical preview")
             verify(driver.js("return window.fixtureCopy.length===0&&document.querySelector('#physicalCopy').getAttribute('aria-disabled')==='false'"),"preview did not use clipboard")
+            # Exact real DOM conversion at the 64 KiB boundary, while offline.
+            # Independent keyboard-position oracle; timing is a diagnostic only.
+            profile_data=json.loads((ROOT/"keyboard_profiles.json").read_text())["profiles"]
+            unit="wso-=m!? ABC xyz — ҒӮ Ω العربية 😀 e\u0301\n\t"
+            text=unit*(65536//len(unit.encode("utf-8")))+" "*(65536%len(unit.encode("utf-8")))
+            assert len(text.encode("utf-8"))==65536
+            for caps,states in (("off",("base","shift")),("unknown",("base","shift","caps","capsShift"))):
+                targets={}
+                for state in states:
+                    for glyph,out in zip(profile_data["us"]["states"][state],profile_data["tg"]["states"][state]):
+                        targets.setdefault(glyph,set()).add(out)
+                expected="".join(next(iter(targets[glyph])) if glyph in targets and len(targets[glyph])==1 else glyph for glyph in text)
+                ambiguity=sum(len(targets.get(glyph,()))>1 for glyph in text)
+                result=driver.js("""const [text,caps]=arguments,input=document.querySelector('#physicalInput'),mode=document.querySelector('#physicalCaps');
+                  input.value=text;input.dispatchEvent(new Event('input'));mode.value=caps;mode.dispatchEvent(new Event('change'));
+                  const start=performance.now();document.querySelector('#physicalPreview').click();const elapsed=performance.now()-start;
+                  return {output:document.querySelector('#physicalOutput').value,status:document.querySelector('#physicalStatus').textContent,
+                    ms:elapsed,clipboard:window.fixtureCopy.length};""",text,caps)
+                verify(result["output"]==expected and result["clipboard"]==0 and
+                       (result["status"]==f"Ambiguous glyphs preserved: {ambiguity}. Review before using." if ambiguity else result["status"]=="Preview ready. Nothing has been replaced."),
+                       f"native offline 64 KiB physical preview {caps}: exact output and ambiguity, no copy")
+                print(f"PERF offline physical DOM preview {caps}, 65536 UTF-8 bytes: {result['ms']:.2f} ms (single observation)")
+            driver.js("const input=document.querySelector('#physicalInput');input.value='wso-=m';input.dispatchEvent(new Event('input'));const caps=document.querySelector('#physicalCaps');caps.value='off';caps.dispatchEvent(new Event('change'));")
+            driver.click("#physicalPreview")
+            verify(driver.js("return document.querySelector('#physicalOutput').value")=="қҷҳғӯӣ","restore small preview for explicit copy fixture")
             driver.type_keys("#physicalCopy","\ue007")
             verify(driver.js("return document.activeElement.id==='physicalCopy'"),"keyboard activation retains Copy focus while pending")
             driver.type_keys("#physicalCopy","\ue007")
@@ -279,6 +371,33 @@ def run(previous,legacy,upgrade_only):
             driver.click("#physicalPreview")
             verify(driver.js("return document.querySelector('#physicalOutput').value")=="★","prior converter intact")
             verify(driver.js("return [document.querySelector('#source').value, document.querySelector('#result').value, JSON.stringify(localStorage)]")==before,"profile leaves editor and stored history/settings unchanged")
+
+            # Cross-panel synthetic clipboard: the real OS clipboard is never used.
+            driver.js("""window.fixtureCopy=[];window.fixtureCopyMode='pending';
+              const input=document.querySelector('#source');input.value='руддщ';input.dispatchEvent(new Event('input'));
+              document.querySelector('#convertBtn').click();""")
+            driver.click("#copyBtn")
+            verify(driver.js("return window.fixtureCopy.length===1 && window.fixtureCopy[0]==='hello'"),"explicit editor copy owns document flight")
+            driver.click("#physicalCopy")
+            verify(driver.js("return window.fixtureCopy.length===1 && document.querySelector('#physicalCopyStatus').textContent.includes('earlier copy request')"),"editor pending blocks physical write without queue")
+            driver.js("window.fixtureCopyResolve()")
+            wait_for(lambda:driver.js("return document.querySelector('#toast').textContent==='Result copied'"),"editor copy settled")
+            driver.click("#physicalCopy")
+            verify(driver.js("return window.fixtureCopy.length===2 && window.fixtureCopy[1]==='★'"),"physical retry is explicit after release")
+            driver.click("#copyBtn")
+            verify(driver.js("return window.fixtureCopy.length===2 && document.querySelector('#toast').textContent.includes('pending')"),"physical pending blocks editor write")
+            driver.js("window.fixtureCopyResolve()")
+            wait_for(lambda:driver.js("return document.querySelector('#physicalCopyStatus').textContent==='Preview copied.'"),"physical copy settled")
+            driver.js("""window.fixtureCopyMode='pending';window.fixtureFallback=0;
+              window.fixtureExec=document.execCommand;document.execCommand=()=>{window.fixtureFallback++;return true};""")
+            try:
+                driver.click("#copyBtn")
+                driver.js("document.querySelector('#source').focus();window.fixtureCopyReject(new DOMException('Synthetic denial','NotAllowedError'))")
+                wait_for(lambda:driver.js("return document.querySelector('#toast').textContent.includes('Could not copy automatically')"),"late denied editor write shows localized manual fallback")
+                verify(driver.js("return document.activeElement.id==='source'&&window.fixtureFallback===0"),"late denial never steals focus or calls OS fallback")
+            finally:
+                driver.js("document.execCommand=window.fixtureExec")
+            driver.click("#clearBtn")
             driver.click("#physicalClear")
             verify(driver.js("return document.querySelector('#physicalJson').value==='' && document.querySelector('#physicalInput').value==='' && document.querySelector('#physicalOutput').value==='' && !Array.from(document.querySelector('#physicalTo').options).some(x=>x.value==='synthetic')"),"explicit clear removes temporary profiles")
             driver.click("#losslessFileTitle")
@@ -344,6 +463,25 @@ def run(previous,legacy,upgrade_only):
                     verify(driver.js("return document.documentElement.scrollWidth<=innerWidth"),f"no horizontal overflow {width} {lang}")
                     for css in ("#ordinaryTxtHelp","#importBtn","#downloadBtn","#physicalFrom","#physicalTo","#physicalProfileFile","#physicalImport","#physicalPreview","#physicalCopy","#losslessStart"):
                         verify(driver.js("const el=document.querySelector(arguments[0]);el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();return r.width>0 && r.left>=0 && r.right<=innerWidth+1;",css),f"control fits {css} {width} {lang}")
+            # Informational desktop native timing for full graph verification.
+            # Every fetch must return the exact pinned entry; 12 sequential
+            # observations are not an A35/mobile/UI latency claim.
+            timing=async_js(driver,"""const done=arguments[arguments.length-1];(async()=>{const times=[];
+              for(let i=0;i<12;i++){const t=performance.now(),r=await fetch('index.html',{cache:'no-store'}),b=await r.arrayBuffer();
+                const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].map(x=>x.toString(16).padStart(2,'0')).join('');
+                if(r.status!==200||hash!==arguments[0])return done(null);times.push(performance.now()-t);}
+              done(times);})().catch(()=>done(null));""",PINS["./index.html"])
+            verify(isinstance(timing,list) and len(timing)==12 and all(isinstance(v,(int,float)) and v>=0 for v in timing),"12 sequential exact offline full-graph fetch timings")
+            ordered=sorted(timing);print(f"INFO desktop offline full-graph fetch + client digest: median {(ordered[5]+ordered[6])/2:.2f} ms, p95 {ordered[-1]:.2f} ms (12 observations)",flush=True)
+            # Last test only: corruption/partial eviction in disposable cache.
+            verify(async_js(driver,"""const done=arguments[arguments.length-1];(async()=>{const c=await caches.open(arguments[0]),u=new URL('app.js',location.href);
+              const original=await c.match(u);await c.put(u,new Response('synthetic corrupt script',{headers:{'Content-Type':'text/javascript'}}));
+              let rejected=false;try{await fetch(u)}catch{rejected=true}
+              await c.put(u,original);done(rejected);})().catch(()=>done(false));""",new_cache),"corrupt saved script fails closed; exact original restored")
+            verify(async_js(driver,"const done=arguments[arguments.length-1];caches.open(arguments[0]).then(c=>c.delete(new URL(arguments[1],location.href))).then(done).catch(()=>done(false));",new_cache,PROFILE),"synthetic missing dependency")
+            driver.goto(url)
+            wait_for(lambda:driver.js("return document.body?.textContent.includes('The saved editor is incomplete')"),"incomplete shell shows recovery page")
+            verify(driver.js("return !document.querySelector('script,textarea')&&document.querySelector('[lang=tg]')&&!!document.querySelector('[lang=ru]')"),"no mixed editor and multilingual recovery")
         finally:
             if driver:driver.close()
             if not server_stopped:server.shutdown();server.server_close()
@@ -353,5 +491,6 @@ if __name__=="__main__":
     parser.add_argument("--previous-root",type=Path,required=True)
     parser.add_argument("--legacy",action="store_true")
     parser.add_argument("--upgrade-only",action="store_true")
+    parser.add_argument("--previous-main",action="store_true")
     args=parser.parse_args()
-    run(args.previous_root.resolve(),args.legacy,args.upgrade_only)
+    run(args.previous_root.resolve(),args.legacy,args.upgrade_only,args.previous_main)
