@@ -462,3 +462,13 @@ then verified activation retires the known previous shell. Existing P58 and
 older distinct wrong response cases and the separate actual merged P42
 installed predecessor fixture remain intact. Native editor history denial
 and CLI physical file coverage are prepared for fresh hosted acceptance.
+
+### P61 explicit keyboard token preview and CLI profile discovery
+
+P61 composes independently reviewed L1/L2 exact follow-ons on P60.
+Only the changed shell digest(s) are repinned. Exact previous P60 app,
+entry and worker retained. Distinct archived previous responses refused
+while old/future caches survive failure and waiting. P57-P60 share the
+same archived HTML bytes; only actually distinct bodies are wrong faults.
+Existing P42 installed predecessor and earlier P30/native paths retained.
+Fresh hosted native verification is required for this exact candidate.

@@ -1376,3 +1376,36 @@ test("retired rejected automatic paste stays silent and admits a later explicit 
  const q=f.click("pasteBtn");f.pending[1].resolve("later");await q;
  assert.equal(f.get("source").value,"later");
 });
+
+test("explicit keyboard-token control is present and enabled only for English source layouts",()=>{
+ const f=setup();assert.match(f.markup,/id="previewKeyboardTokenBtn"[^>]*aria-describedby="previewKeyboardTokenHelp"/);
+ const b=f.get("previewKeyboardTokenBtn");assert.equal(b.disabled,true);
+ for(const mode of ["enRu","enTg"]){f.click(mode);assert.equal(b.disabled,false);}
+ for(const mode of ["auto","ruEn","tgEn"]){f.click(mode);assert.equal(b.disabled,true);f.click("previewKeyboardTokenBtn");assert.equal(f.get("reviewPanel").hidden,true);}
+});
+for(const [mode,token,converted] of [["enRu",".,rf","юбка"],["enRu","[kt,","хлеб"],["enRu","ghb;tn","прижет"],["enRu",";","ж"],["enTg","~g~i","ғӣ"]]){
+ test("keyboard token preview includes explicit mapped punctuation: "+token,()=>{
+  const f=setup();const original="keep "+token+"  suffix";f.type(original);f.click(mode);
+  const s=f.get("source"),caret=5+token.length+1;s.setSelectionRange(caret,caret);
+  const writes=f.historyWrites(),result=f.get("result").value;
+  f.click("previewKeyboardTokenBtn");
+  assert.equal(f.get("reviewPanel").hidden,false);assert.equal(f.get("reviewBefore").textContent,token);assert.equal(f.get("reviewAfter").textContent,converted);
+  assert.equal(s.value,original);assert.equal(s.selectionStart,caret);assert.equal(f.get("result").value,result);
+  f.click("applyReviewBtn");assert.equal(s.value,"keep "+converted+"  suffix");assert.equal(s.selectionStart,5);assert.equal(s.selectionEnd,5+converted.length);
+  f.click("undoReviewBtn");assert.equal(s.value,original);assert.equal(s.selectionStart,caret);assert.equal(s.selectionEnd,caret);assert.equal(f.historyWrites(),writes);assert.equal(f.copies.length,0);
+ });
+}
+test("keyboard token refuses partial, mixed, unmapped, combining and overlong spans",()=>{
+ for(const [text,start,end] of [["ghb;tn",3,3],["abc🙂",5,5],["abc1",4,4],["ab/c",4,4],["g\u0301h",3,3],["~g",1,1],["foo",0,3],["g\u0301 h",1,1],["g".repeat(16385),16385,16385]]){
+  const f=setup();f.type(text);f.click("enTg");f.get("source").setSelectionRange(start,end);const writes=f.historyWrites();
+  f.click("previewKeyboardTokenBtn");assert.equal(f.get("reviewPanel").hidden,true,text.slice(0,20));assert.equal(f.get("source").value,text);assert.equal(f.historyWrites(),writes);
+ }
+});
+test("token preview uses same stale-selection and IME guard and preserves prior undo after refusal",()=>{
+ const f=setup();f.type(". ,rf");f.click("enRu");const s=f.get("source");s.setSelectionRange(0,1);f.click("previewSelectionBtn");f.click("applyReviewBtn");
+ s.setSelectionRange(4,4);f.click("previewKeyboardTokenBtn");assert.equal(f.get("reviewPanel").hidden,true);assert.equal(f.get("undoReviewBtn").disabled,false);
+ f.click("undoReviewBtn");assert.equal(s.value,". ,rf");
+ f.type(".,rf");s.setSelectionRange(4,4);f.click("previewKeyboardTokenBtn");s.setSelectionRange(3,3);f.click("applyReviewBtn");assert.equal(s.value,".,rf");
+ s.setSelectionRange(4,4);s.dispatchEvent(new Event("compositionstart"));f.click("previewKeyboardTokenBtn");assert.equal(f.get("reviewPanel").hidden,true);s.dispatchEvent(new Event("compositionend"));
+ f.visible(false);f.click("previewKeyboardTokenBtn");assert.equal(f.get("reviewPanel").hidden,true);assert.equal(s.value,".,rf");
+});

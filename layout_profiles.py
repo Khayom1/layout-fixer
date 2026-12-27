@@ -411,8 +411,21 @@ def create_profile_converter(custom=None):
                 "ambiguous":ambiguous, "reverseMismatch":reverse_mismatch,
                 "changedReverseMismatch":changed_mismatch, "reverseOnlyRisk":reverse_only}
 
+    bundled_klids = {ident: bundled["profiles"][ident]["klid"] for ident in _PROFILE_IDS}
+
+    def catalog():
+        # Return metadata from this validated immutable mapping snapshot,
+        # not a system-layout probe or raw custom profile content.
+        entries = [{"id": ident, "origin": "windows-bundled", "klid": bundled_klids[ident]}
+                   for ident in _PROFILE_IDS]
+        entries.extend({"id": ident, "origin": "custom", "klid": None}
+                       for ident in sorted(data) if ident not in _PROFILE_IDS)
+        return {"schema": "LF-PROFILE-CATALOG-1", "positionCount": len(_KEYS),
+                "capsModes": list(_STATES), "profiles": entries}
+
     convert.inspect = inspect
     convert.fingerprint = fingerprint
+    convert.catalog = catalog
     return convert
 
 
@@ -533,10 +546,25 @@ def _admit_report_stdout():
             raise ValueError("Report output is unavailable.")
 
 
+def _write_metadata_report(report, failure):
+    try:
+        if sys.stdout is None:
+            raise OSError("Output not available.")
+        fd = sys.stdout.fileno()
+        if os.name == "nt" and not sys.stdout.isatty():
+            import msvcrt
+            msvcrt.setmode(fd, os.O_BINARY)
+        _write_all(fd, (json.dumps(report, ensure_ascii=True,
+                                 separators=(",", ":")) + "\n").encode("ascii"))
+    except (AttributeError, OSError, ValueError):
+        return _verify_report(2, failure)
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--source", required=True, action=_StoreOnce, help="Source profile ID")
-    parser.add_argument("--target", required=True, action=_StoreOnce, help="Target profile ID")
+    parser.add_argument("--source", action=_StoreOnce, help="Source profile ID (required except for --list-profiles)")
+    parser.add_argument("--target", action=_StoreOnce, help="Target profile ID (required except for --list-profiles)")
     parser.add_argument("--profiles", type=Path, action=_StoreOnce, help="Optional local custom profile JSON file")
     parser.add_argument("--caps", choices=_STATES, action=_StoreOnce,
                         help="Original Caps Lock state (default: unknown, preserve ambiguous glyphs)")
@@ -546,20 +574,31 @@ def main(argv=None):
     reports = parser.add_mutually_exclusive_group()
     reports.add_argument("--fingerprint", action="count", default=0, help="Print selected mapping identity without reading text")
     reports.add_argument("--inspect", action="count", default=0, help="Inspect selected mapping ambiguity and reverse risks without reading text")
+    reports.add_argument("--list-profiles", action="count", default=0, help="List validated bundled and optional custom profile metadata without reading text")
     parser.add_argument("--expect-fingerprint", action=_StoreOnce, help="Require an exact lowercase SHA-256 mapping identity")
     args = parser.parse_args(argv)
     # Refuse silently before reading any selected document or custom profile
     # if a non-truncating diagnostic redirect aliases a selected regular file.
     if _named_stream_alias(sys.stderr, (args.input_file, args.output_file, args.verify_output, args.profiles)):
         return 2
-    if args.fingerprint or args.inspect:
+    if args.fingerprint or args.inspect or args.list_profiles:
         if _redirected_diagnostic_alias((sys.stdout,)) or _named_stream_alias(sys.stdout, (args.profiles,)):
             return 2
     elif args.input_file is None and args.output_file is None and args.verify_output is None:
         if _redirected_diagnostic_alias((sys.stdin, sys.stdout)) or _named_stream_alias(sys.stdout, (args.profiles,)):
             return 2
-    if args.fingerprint > 1 or args.inspect > 1:
+    if args.fingerprint > 1 or args.inspect > 1 or args.list_profiles > 1:
         parser.error("Specify each physical profile option at most once.")
+    if args.list_profiles:
+        if any(value is not None for value in (args.source, args.target, args.caps,
+                                                args.expect_fingerprint, args.input_file,
+                                                args.output_file, args.verify_output)):
+            parser.error("--list-profiles accepts only an optional --profiles file.")
+    else:
+        missing = [name for name, value in (("--source", args.source), ("--target", args.target))
+                   if value is None]
+        if missing:
+            parser.error("the following arguments are required: " + ", ".join(missing))
     if args.caps is None:
         args.caps = "unknown"
     if args.expect_fingerprint is not None and not re.fullmatch(r"[0-9a-f]{64}", args.expect_fingerprint):
@@ -574,11 +613,13 @@ def main(argv=None):
     # Admit known stream access before opening even the selected custom
     # mapping. Named file/verification ordering is unchanged. This is an
     # observed availability check, not a promise that a later write succeeds.
-    if args.fingerprint or args.inspect:
+    if args.fingerprint or args.inspect or args.list_profiles:
+        failure = ("Profile catalog could not be written." if args.list_profiles else
+                   "Fingerprint report could not be written." if args.fingerprint else "Profile inspection report could not be written.")
         try:
             _admit_report_stdout()
         except (AttributeError, OSError, ValueError):
-            return _verify_report(2, "Fingerprint report could not be written." if args.fingerprint else "Profile inspection report could not be written.")
+            return _verify_report(2, failure)
     elif args.input_file is None and args.output_file is None and args.verify_output is None:
         try:
             _admit_redirected_streams()
@@ -588,6 +629,8 @@ def main(argv=None):
     # Freeze and validate the mapping before reading text or inspecting destinations.
     try:
         converter = create_profile_converter(_read_custom_file(args.profiles)) if args.profiles else _default_converter()
+        if args.list_profiles:
+            return _write_metadata_report(converter.catalog(), failure)
         converter("", args.source, args.target, args.caps)
         if args.fingerprint or args.inspect or args.expect_fingerprint is not None:
             fingerprint = converter.fingerprint(args.source, args.target, args.caps)
@@ -595,18 +638,7 @@ def main(argv=None):
                 return _verify_report(1, "Selected profile fingerprint does not match.")
             if args.fingerprint or args.inspect:
                 report = fingerprint if args.fingerprint else converter.inspect(args.source, args.target, args.caps)
-                try:
-                    if sys.stdout is None:
-                        raise OSError("Output not available.")
-                    fd = sys.stdout.fileno()
-                    if os.name == "nt" and not sys.stdout.isatty():
-                        import msvcrt
-                        msvcrt.setmode(fd, os.O_BINARY)
-                    _write_all(fd, (json.dumps(report, ensure_ascii=True,
-                                             separators=(",", ":")) + "\n").encode("ascii"))
-                except (AttributeError, OSError, ValueError):
-                    return _verify_report(2, "Fingerprint report could not be written." if args.fingerprint else "Profile inspection report could not be written.")
-                return 0
+                return _write_metadata_report(report, failure)
     except (OSError, ValueError, RecursionError):
         parser.error("Invalid input, profile file, profile ID or modifier state")
     if args.output_file is not None:

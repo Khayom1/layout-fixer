@@ -219,3 +219,12 @@ tests alongside older historical root/index/app/immutable faults.
 All twelve exact responses remain after origin stopped; this is simulated
 Cache API/lifecycle over actual local HTTP/Fetch, not a browser/device or
 deployment measurement.
+
+## P61 exact prior shell follow-on
+
+Four synthetic local HTTP/Fetch root/nested gzip9 and Brotli11 scenarios
+use exact P60 predecessor and actual distinct stale bodies, preserving
+earlier P56/P55/P51/P48 entry and app/immutable cases. Known prior revision
+retired only after verified activation, unrelated future cache preserved,
+all twelve cached responses remain after stopped origin. Cache API and
+lifecycle simulated; no physical device or production measurement.

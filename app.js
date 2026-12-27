@@ -54,6 +54,9 @@
  Object.assign(words.en,{historyOpenItem:"Open history item {n}",historyDeleteItem:"Delete history item {n}"});
  Object.assign(words.ru,{historyOpenItem:"Открыть запись истории {n}",historyDeleteItem:"Удалить запись истории {n}"});
  Object.assign(words.tg,{historyOpenItem:"Кушодани сабти таърихи {n}",historyDeleteItem:"Ҳазфи сабти таърихи {n}"});
+ Object.assign(words.en,{reviewKeyboardToken:"Preview keyboard token (incl. punctuation)",reviewKeyboardTokenHelp:"EN → RU / EN → TJ only. Place the caret after a complete whitespace-separated keyboard token. Mapped punctuation keys are included; check the preview before applying.",reviewKeyboardTokenBoundary:"Use the complete mapped keyboard token, or manually select the intended text."});
+ Object.assign(words.ru,{reviewKeyboardToken:"Предпросмотр клавиатурного токена (со знаками)",reviewKeyboardTokenHelp:"Только EN → RU / EN → TJ. Установите курсор после целого клавиатурного токена, отделённого пробелами. Знаки раскладки включаются; проверьте результат перед применением.",reviewKeyboardTokenBoundary:"Используйте целый клавиатурный токен из клавиш раскладки или выделите нужный текст вручную."});
+ Object.assign(words.tg,{reviewKeyboardToken:"Пешнамоиши токени клавиатура (бо аломатҳо)",reviewKeyboardTokenHelp:"Танҳо EN → RU / EN → TJ. Курсорро пас аз токени пурраи клавиатураи бо фосила ҷудошуда гузоред. Аломатҳои раскладка дохил мешаванд; пеш аз татбиқ натиҷаро санҷед.",reviewKeyboardTokenBoundary:"Токени пурраи клавиатураи мувофиқро истифода баред ё матни лозимро дастӣ интихоб кунед."});
  // Keep the visible abbreviations in the accessible name, followed by a
  // localized spoken direction. No inference about the editor text is made.
  Object.assign(words.en,{directionRuEn:"RU → EN — Russian to English",directionEnRu:"EN → RU — English to Russian",directionTgEn:"TJ → EN — Tajik to English",directionEnTg:"EN → TJ — English to Tajik",directionAuto:"AUTO — Automatic detection"});
@@ -73,6 +76,8 @@
  let review=null,reviewUndo=null,composing=false;
  const reviewIds=["reviewControls","previewSelectionBtn","previewLastWordBtn","undoReviewBtn","reviewPanel","reviewTitle","reviewBefore","reviewAfter","reviewDirection","applyReviewBtn","cancelReviewBtn"];
  const reviewAvailable=reviewIds.every(id=>$(id))&&typeof Intl.Segmenter==="function"&&typeof source.setSelectionRange==="function";
+ const keyboardTokenButton=$("previewKeyboardTokenBtn");
+ const keyboardTokenMode=()=>mode==="enRu"||mode==="enTj";
 
  const name={ruEn:"ruen",enRu:"enru",tgEn:"tjen",enTj:"entj",auto:"autoMode"};
  const toast=m=>{const e=$("toast");e.textContent=m;e.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.classList.remove("show"),2200);};
@@ -84,6 +89,7 @@
  function showModeHint(){const key=mode==="auto"&&autoHintKey?autoHintKey:({ruEn:"ruSelected",tgEn:"tjSelected",enRu:"enSelected",enTj:"enSelected",auto:"detectReady"})[mode];const hint=$("detectLabel"),label=t(key);if(hint.textContent!==label)hint.textContent=label;}
  function modeUI(){
   showModeHint();
+  if(keyboardTokenButton)keyboardTokenButton.disabled=!reviewAvailable||!keyboardTokenMode();
   ["ruEn","enRu","tgEn","enTg","auto"].forEach(id=>{const button=$(id),active=mode===(id==="enTg"?"enTj":id);button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active));});
   const displayedMode=mode==="auto"&&autoHintKey&&resultDirection?resultDirection:mode;
   $("modeInfo").textContent=t("mode")+": "+t(name[displayedMode]);
@@ -331,7 +337,30 @@
   if(text.length>2097152){toast(t("reviewDocumentTooLarge"));return;}
   let {start,end}=selection;
   const graphemes=new Intl.Segmenter(undefined,{granularity:"grapheme"}).segment(text);
-  if(lastWord){
+  if(lastWord==="keyboard"){
+   // Explicit layout-only keyboard-token review. Whitespace is the
+   // delimiter; every code unit in the token must be a mapped ASCII key.
+   // Do not reinterpret an unsupported neighbor or guess prose punctuation.
+   if(!keyboardTokenMode()||start!==end||!graphemeBoundary(graphemes,start,text.length)){
+    toast(t("reviewKeyboardTokenBoundary"));return;
+   }
+   while(end>0&&/\s/u.test(text[end-1]))end--;
+   if(!end||(end<text.length&&!/\s/u.test(text[end]))){
+    toast(t("reviewKeyboardTokenBoundary"));return;
+   }
+   start=end;
+   while(start>0&&!/\s/u.test(text[start-1])){
+    if(end-start>=16384){toast(t("reviewTooLarge"));return;}
+    start--;
+   }
+   const map=mode==="enRu"?enRu:enTj;
+   for(let offset=start;offset<end;offset++){
+    const key=text[offset];
+    if(key.charCodeAt(0)>127||!Object.hasOwn(map,key)||!/\p{Letter}/u.test(map[key])){
+     toast(t("reviewKeyboardTokenBoundary"));return;
+    }
+   }
+  }else if(lastWord){
    if(start!==end){toast(t("reviewEmpty"));return;}
    while(end>0&&/\s/u.test(text[end-1]))end--;
    if(!end){toast(t("reviewEmpty"));return;}
@@ -672,6 +701,7 @@
  if(reviewAvailable){
   $("previewSelectionBtn").onclick=()=>previewRange(false);
   $("previewLastWordBtn").onclick=()=>previewRange(true);
+  if(keyboardTokenButton)keyboardTokenButton.onclick=()=>{if(keyboardTokenMode())previewRange("keyboard");};
   $("applyReviewBtn").onclick=applyReview;
   $("cancelReviewBtn").onclick=cancelReview;
   $("undoReviewBtn").onclick=undoReview;

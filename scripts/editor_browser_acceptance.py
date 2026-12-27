@@ -410,6 +410,38 @@ def check_review(driver):
     verify(driver.js("return document.querySelector('#reviewPanel').hidden&&!document.querySelector('#undoReviewBtn').disabled"),"ambiguous refusal preserves previous undo")
     driver.click("#undoReviewBtn")
     verify(value(driver,"source")=="rf .,rf","prior exact undo after ambiguous refusal")
+    # Explicit keyboard-token review includes mapped punctuation, while the
+    # earlier Unicode last-word refusal remains unchanged.
+    for language,label in (
+            ("en","Preview keyboard token (incl. punctuation)"),
+            ("ru","Предпросмотр клавиатурного токена (со знаками)"),
+            ("tg","Пешнамоиши токени клавиатура (бо аломатҳо)")):
+        choose(driver,"uiLang",language)
+        driver.click("#enRu")
+        input_text(driver,"keep .,rf  tail")
+        driver.js("const e=document.querySelector('#source');e.focus();e.setSelectionRange(10,10)")
+        verify(driver.js("""const b=document.querySelector('#previewKeyboardTokenBtn'),h=document.getElementById(b.getAttribute('aria-describedby'));
+            return !b.disabled&&b.textContent===arguments[0]&&h&&h.textContent.trim();""",label),"localized explicit keyboard-token label and help: "+language)
+        driver.click("#previewKeyboardTokenBtn")
+        verify(driver.js("""return document.querySelector('#reviewBefore').textContent==='.,rf'&&document.querySelector('#reviewAfter').textContent==='юбка'&&
+            document.querySelector('#reviewDirection').textContent.trim()&&document.activeElement.id==='reviewTitle'""")
+            and value(driver,"source")=="keep .,rf  tail","keyboard token preview exact punctuation and focus: "+language)
+        driver.click("#applyReviewBtn")
+        verify(value(driver,"source")=="keep юбка  tail","keyboard token applies exact reviewed range: "+language)
+        driver.click("#undoReviewBtn")
+        verify(driver.js("const e=document.querySelector('#source');return e.value==='keep .,rf  tail'&&e.selectionStart===10&&e.selectionEnd===10"),
+            "keyboard token Undo restores original caret and text: "+language)
+    choose(driver,"uiLang","en")
+    driver.click("#enTg");input_text(driver,"~g~i")
+    driver.js("const e=document.querySelector('#source');e.setSelectionRange(1,1)")
+    driver.click("#previewKeyboardTokenBtn")
+    verify(driver.js("return document.querySelector('#reviewPanel').hidden"),"partial Tajik keyboard token refused")
+    driver.js("const e=document.querySelector('#source');e.setSelectionRange(e.value.length,e.value.length)")
+    driver.click("#previewKeyboardTokenBtn")
+    verify(driver.js("return document.querySelector('#reviewBefore').textContent==='~g~i'&&document.querySelector('#reviewAfter').textContent==='ғӣ'"),"complete Tajik two-key sequences previewed")
+    driver.click("#cancelReviewBtn")
+    driver.click("#auto")
+    verify(driver.js("return document.querySelector('#previewKeyboardTokenBtn').disabled"),"AUTO cannot invoke keyboard-token preview")
     input_text(driver,"и\u0304")
     driver.click("#tgEn")
     driver.js("document.querySelector('#source').setSelectionRange(0,1)")
@@ -1072,6 +1104,22 @@ def check_review_targets(driver, context):
     verify(storage(driver,HISTORY)==history and storage(driver,PREFERENCE)==privacy and value(driver,"historyMode")=="off" and
            not driver.js("return !!document.querySelector('.history-item')"),
            f"{context} review and Undo create no history or privacy change")
+    driver.click("#enRu")
+    input_text(driver,".,rf")
+    driver.js("const e=document.querySelector('#source');e.focus();e.setSelectionRange(4,4)")
+    check_compact_targets(driver,context,("#previewKeyboardTokenBtn",))
+    verify(driver.js("""const b=document.querySelector('#previewKeyboardTokenBtn'),h=document.getElementById(b.getAttribute('aria-describedby'));
+      return h&&h.textContent.trim()&&document.documentElement.scrollWidth<=innerWidth"""),
+      f"{context} keyboard-token control has explicit help and no horizontal overflow")
+    driver.js("document.querySelector('#previewKeyboardTokenBtn').focus()")
+    review_key(driver,"\ue007")
+    verify(driver.js("return document.querySelector('#reviewBefore').textContent==='.,rf'&&document.querySelector('#reviewAfter').textContent==='юбка'&&document.activeElement.id==='reviewTitle'"),
+      f"{context} native Enter opens exact keyboard-token review")
+    driver.click("#cancelReviewBtn")
+    verify(value(driver,"source")==".,rf" and storage(driver,HISTORY)==history and storage(driver,PREFERENCE)==privacy,
+      f"{context} keyboard-token Cancel leaves exact source and history")
+    driver.click("#ruEn")
+    verify(driver.js("return document.querySelector('#previewKeyboardTokenBtn').disabled"),f"{context} unsupported direction disables keyboard token")
     # Restore an ordinary synthetic conversion for the next context's enabled
     # Copy/Download geometry; history remains Off.
     input_text(driver,"руддщ");driver.click("#convertBtn")

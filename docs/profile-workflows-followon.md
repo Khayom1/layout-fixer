@@ -273,3 +273,35 @@ The new immutable assets, index and fixture manifest require a coordinated
 service-worker repin by L3. This local source and synthetic browser-test
 fixture does not claim native browser, OS IME, physical keyboard, clipboard
 or device acceptance.
+
+
+### Discover a validated profile catalog (CLI follow-on)
+
+The metadata-only discovery command lists the exact built-in Windows
+identifiers and the optional custom profile identifiers before choosing a
+source/target pair. It neither reads stdin nor converts, fingerprints or
+writes a selected document. An invalid custom file fails as a whole; the
+existing observed descriptor/alias admission after successful argument
+parsing and strict UTF-8 JSON validation are reused. Shell truncation before
+launch remains outside these checks. Only an optional `--profiles` file is allowed with this mode;
+source, target, Caps Lock, fingerprint and document options are rejected.
+
+```bash
+python3 layout_profiles.py --list-profiles
+python3 layout_profiles.py --list-profiles --profiles tests/fixtures/tj-xkb-basic-evdev.json
+```
+
+The stable `LF-PROFILE-CATALOG-1` JSON object contains `positionCount`,
+`capsModes` and `profiles` records with `id`, `origin` and `klid`.
+Bundled IDs are in US, Russian, Tajik order with origin `windows-bundled`
+and their exact validated KLIDs. Custom IDs follow in lexical order,
+origin `custom`, `klid: null`; the program never guesses an OS keyboard
+or exposes glyph rows. The existing TJ-XKB fixture represents the pinned
+local evdev/pc105/tj/basic observation (47 shared positions, four states);
+its Caps Lock Backslash difference from the bundled Windows Tajik map is
+intentional. This is an explicit custom configuration example, not proof
+of all Linux, ISO, AltGr or mobile keyboard variants.
+
+An exact pair/fingerprint remains a separate deliberate operation. No
+default table, selected mapping, fingerprint schema, browser shell or
+native keyboard behavior changes. Fresh native CLI acceptance is required.

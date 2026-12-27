@@ -135,3 +135,28 @@ Undo. No Chrome, OS picker, physical IME or screen reader was executed for
 this follow-on. Whole-text conversion, lossless/physical tools, saved history
 policy and ranker integration are unchanged. Service-worker repinning and
 native acceptance remain separate L3 work.
+
+
+### Explicit keyboard-token preview (development candidate)
+
+For a mistyped keyboard sequence such as `.,rf` (EN → RU) or `~g~i`
+(EN → TJ), select the explicit English-source direction, place the caret
+after the whole whitespace-separated token (or whitespace immediately
+following it), and choose **Preview keyboard token (incl. punctuation)**.
+Every character must be a mapped ASCII key for the explicit layout.
+Mapped punctuation and complete Tajik two-key sequences are included
+literally, not inferred as natural-language punctuation. The exact
+before/after and direction still require deliberate Apply; use Cancel or
+manual selection if punctuation was meant literally.
+
+AUTO and Cyrillic-source modes do not enable this control. It refuses
+a caret inside a token or a grapheme, an existing selection, an
+unmapped/digit-containing or mixed-script token, partial Tajik pairs,
+active composition, hidden/retired editor or oversized token/document.
+The older Unicode **Preview last word** behavior is unchanged and
+continues to refuse ambiguous adjacent punctuation. This is not a
+language detector, ranker, automatic conversion or cross-app keyboard hook.
+Existing selection, stale admission, Apply/Undo and no-history behavior
+are reused. Native source fixture prepares all three labels, exact
+punctuation/Tajik preview and compact 44px target/ARIA checks; no physical
+device, OS clipboard, or native browser verification is claimed here.
