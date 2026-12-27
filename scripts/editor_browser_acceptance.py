@@ -465,6 +465,32 @@ def check_file_and_privacy(driver,origin):
     driver.click("#convertBtn")
     verify(driver.js("const h=JSON.parse(localStorage.getItem(arguments[0]));return h.length===1&&h[0].input==='цщкдв'&&h[0].output==='world'",HISTORY),
            "explicit persistent mode saves only new conversion")
+    # Exact current durability is distinct from the chosen preference.
+    # Deny only the synthetic history write, and restore the real method
+    # before reloading this disposable origin.
+    denied={
+      "en":"The latest conversion is in this tab. Saving it on this device could not be confirmed.",
+      "ru":"Последнее преобразование находится в этой вкладке. Не удалось подтвердить его сохранение на устройстве.",
+      "tg":"Табдили охирин дар ҳамин ҷадвал аст. Захира шудани он дар дастгоҳ тасдиқ нашуд.",
+    }
+    prior_history=storage(driver,HISTORY)
+    driver.js("""window.historyWriteFixture=Storage.prototype.setItem;window.historyDeniedWrites=0;
+      const key=arguments[0],old=window.historyWriteFixture;
+      Storage.prototype.setItem=function(k,v){if(k===key){window.historyDeniedWrites++;throw Error('synthetic history write denied');}
+        return old.call(this,k,v);};""",HISTORY)
+    try:
+        for number,(lang,message) in enumerate(denied.items(),1):
+            choose(driver,"uiLang",lang)
+            input_text(driver,"руддщ")
+            driver.click("#convertBtn")
+            verify(driver.js("""return document.querySelector('#historyPrivacyNotice').textContent===arguments[0]&&
+              document.querySelector('#historyMode').value==='persistent'&&
+              document.querySelector('.history-item .history-text').textContent==='руддщ'&&window.historyDeniedWrites===arguments[1];""",message,number)
+              and value(driver,"result")=="hello" and storage(driver,HISTORY)==prior_history,
+              "denied history write is reported accurately without extra writes "+lang)
+    finally:
+        driver.js("Storage.prototype.setItem=window.historyWriteFixture;delete window.historyWriteFixture;delete window.historyDeniedWrites")
+        choose(driver,"uiLang","en")
     driver.goto(origin+"/index.html")
     verify(value(driver,"historyMode")=="persistent" and storage(driver,HISTORY) is not None,"history survives actual reload")
     saved=storage(driver,HISTORY)

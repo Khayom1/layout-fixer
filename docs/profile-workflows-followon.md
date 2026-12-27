@@ -231,6 +231,23 @@ profile. The check precedes the profile read and conversion/report writes;
 it cannot undo prior shell truncation or identify unexposed file identities.
 Named-file conversion and read-only verification do not write stdout.
 
+### Early custom-profile stream admission (local follow-on)
+
+For redirected physical conversion and the inspection/fingerprint reports,
+known unavailable stream descriptors now return status 2 before reading
+even a selected custom JSON profile. On POSIX this includes read-only output
+descriptors; no read or write probe is used. The same redirected descriptor
+checks still run again after mapping preparation and before document input.
+A valid output with an expected fingerprint mismatch retains status 1;
+valid terminal output, isolated Python operation, explicit in-process
+diagnostic captures and named-file/verification mapping order are unchanged.
+This prevents unnecessary local configuration I/O on an observed unavailable
+stream; it is not a data-disclosure claim or a promise that a later write
+succeeds. Windows retains its existing available-descriptor/binary-mode
+behavior without guessing POSIX access flags. Local synthetic tests use
+actual descriptors and a read witness; fresh native platform execution is
+required for new platform claims.
+
 ### Explicit physical-panel foreground admission (local follow-on)
 
 The physical panel requires a visible, mounted page for explicit Import,

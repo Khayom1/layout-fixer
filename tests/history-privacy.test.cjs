@@ -340,3 +340,59 @@ test("history Delete and privacy choice cannot cross visibility change during st
         assert.equal(s.writes.length,1);
     }
 });
+
+const historyDurabilityNotice={
+ en:{
+  selected:"Device history is selected. New entries are saved when browser storage accepts them. Tab-only entries stay in memory.",
+  unconfirmed:"The latest conversion is in this tab. Saving it on this device could not be confirmed.",
+  unavailable:"Saved history is unavailable. New entries stay in this tab only."
+ },
+ ru:{
+  selected:"Выбрано сохранение на устройстве. Новые записи сохраняются, если хранилище браузера их принимает. Записи только вкладки остаются в памяти.",
+  unconfirmed:"Последнее преобразование находится в этой вкладке. Не удалось подтвердить его сохранение на устройстве.",
+  unavailable:"Сохранённая история недоступна. Новые записи останутся только в этой вкладке."
+ },
+ tg:{
+  selected:"Нигоҳдории таърих дар дастгоҳ интихоб шудааст. Сабтҳои нав ҳангоми қабули онҳо аз тарафи ҳофизаи браузер захира мешаванд. Сабтҳои танҳо ҷадвал дар хотира мемонанд.",
+  unconfirmed:"Табдили охирин дар ҳамин ҷадвал аст. Захира шудани он дар дастгоҳ тасдиқ нашуд.",
+  unavailable:"Таърихи захирашуда дастрас нест. Сабтҳои нав танҳо дар ҳамин ҷадвал мемонанд."
+ }
+};
+for(const [lang,msg] of Object.entries(historyDurabilityNotice)){
+ test(lang+" device history notice truthfully reports rejected actual write and later confirmed save",()=>{
+  const s=storage({[pref]:"persistent"}),a=setup(s,lang);
+  assert.equal(a.notice(),msg.selected);
+  s.deny.add(key);a.convert("руддщ");
+  assert.equal(a.mode(),"persistent");assert.equal(a.notice(),msg.unconfirmed);
+  assert.deepEqual(a.rows(),["руддщ"]);assert.equal(s.map.get(key),undefined);assert.equal(s.writes.filter(([k])=>k===key).length,0);
+  assert.equal(a.get("result").value,"hello");
+  s.deny.delete(key);a.convert("цщкдв");
+  assert.equal(a.notice(),msg.selected);assert.deepEqual(a.rows(),["цщкдв","руддщ"]);
+  assert.deepEqual(JSON.parse(s.map.get(key)).map(r=>r.input),["цщкдв"]);assert.equal(s.writes.filter(([k])=>k===key).length,1);
+  assert.deepEqual(setup(s,lang).rows(),["цщкдв"]);
+ });
+ test(lang+" device history notice reports unavailable when saved history read is denied",()=>{
+  const raw=JSON.stringify([seed]),s=storage({[pref]:"persistent",[key]:raw});s.denyRead.add(key);
+  const a=setup(s,lang);assert.equal(a.mode(),"persistent");assert.equal(a.notice(),msg.unavailable);
+  a.convert("цщкдв");assert.equal(a.notice(),msg.unavailable);assert.deepEqual(a.rows(),["цщкдв"]);
+  assert.equal(s.map.get(key),raw);assert.equal(s.writes.filter(([k])=>k===key).length,0);
+ });
+}
+test("observed saved data change cannot advertise persistence; Off never claims tab retention",()=>{
+ const raw=JSON.stringify([seed]),s=storage({[pref]:"persistent",[key]:raw}),a=setup(s);
+ const external=JSON.stringify([{input:"цщкдв",output:"world",direction:"ruEn"}]);
+ s.map.set(key,external);a.event(key,external,s);
+ assert.equal(a.notice(),historyDurabilityNotice.en.unavailable);
+ a.convert("руддщ");assert.equal(a.notice(),historyDurabilityNotice.en.unavailable);
+ assert.equal(s.map.get(key),external);assert.equal(s.writes.filter(([k])=>k===key).length,0);
+ a.choose("off");a.convert("цщкдв");assert.deepEqual(a.rows(),[]);
+ assert.match(a.notice(),/New conversions are not recorded/);assert.equal(s.map.get(key),external);
+});
+test("deleting the unsaved latest row retires its retention notice without another storage write",()=>{
+ const s=storage({[pref]:"persistent"}),a=setup(s);
+ s.deny.add(key);a.convert("руддщ");
+ assert.equal(a.notice(),historyDurabilityNotice.en.unconfirmed);
+ a.get("history").children[0].children[2].onclick();
+ assert.deepEqual(a.rows(),[]);assert.equal(a.notice(),historyDurabilityNotice.en.selected);
+ assert.equal(s.writes.filter(([k])=>k===key).length,0);assert.equal(a.get("result").value,"hello");
+});

@@ -459,3 +459,25 @@ and supplies a synthetic permission rejection, checking that the newer
 focused control and editor values are retained without a retry. It does
 not use or grant access to the OS clipboard. Actual platform clipboard and
 screen-reader behavior still require native acceptance.
+
+### Device history durability feedback (local candidate)
+
+The history privacy live notice distinguishes the selected device-history
+preference from an actual stored result. If saved history is unavailable,
+it says that new entries stay in this tab. If a persistent conversion was
+attempted but its exact retained row has no confirmed saved entry, the notice
+says the latest conversion is in this tab and device saving was not
+confirmed. A later confirmed write does not backfill or erase earlier
+tab-only rows; an explicit deletion, clear, a new conversion or deliberate
+privacy choice retires the previous status. Off still records no new rows.
+The existing history write/admission and no-automatic-backfill logic is
+unchanged.
+
+Eight local cases fail against the previous exact app and pass after the
+change, covering three locales, actual synthetic read/write denial, observed
+storage divergence, successful later writes, deletion and Off. The prepared
+native-DOM fixture denies only the synthetic history storage write and
+checks exactly one attempted write per deliberate conversion, original
+saved data, localized status and retained result. It uses disposable
+synthetic text; native browser execution and assistive-technology behavior
+remain unverified.

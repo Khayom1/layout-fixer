@@ -450,3 +450,15 @@ root/index/app/three immutable bodies with old/future preservation, waiting
 exact replacement, natural activation, explicit repair and stopped origin.
 This fixture is source-prepared only until actual hosted Chromium execution.
 Prior native cases unchanged except current pin references.
+
+### P60 history durability and CLI stream admission
+
+P60 composes the verified history durability notice and CLI stream admission
+follow-ons with exact P59. Only the app digest changes among twelve shell
+runtime pins. Exact previous P59 entry is unchanged and remains valid;
+the distinct previous P59 app is refused until coherent replacement.
+Previous and unrelated future caches survive failed installs and waiting,
+then verified activation retires the known previous shell. Existing P58 and
+older distinct wrong response cases and the separate actual merged P42
+installed predecessor fixture remain intact. Native editor history denial
+and CLI physical file coverage are prepared for fresh hosted acceptance.

@@ -209,3 +209,13 @@ then coalesced repair remain covered. Older/future caches survive until verified
 activation retires only known predecessors. All twelve exact cached responses
 remain after stopping the origin. Actual local transport; simulated
 Cache API/lifecycle, not actual browser/device/deployment acceptance.
+
+## P60 history durability follow-on
+
+The root/nested gzip9 and Brotli11 synthetic loopback transport trials use
+the exact P59 old app and worker; P59 and P58 entry remains valid.
+Distinct prior P58 app and shared P56/P57 app remain separate wrong-body
+tests alongside older historical root/index/app/immutable faults.
+All twelve exact responses remain after origin stopped; this is simulated
+Cache API/lifecycle over actual local HTTP/Fetch, not a browser/device or
+deployment measurement.

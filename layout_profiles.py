@@ -483,6 +483,56 @@ class _StoreOnce(argparse.Action):
         setattr(namespace, self.dest, values)
 
 
+def _admit_redirected_streams():
+    """Observe current redirected descriptors without reading either stream."""
+    if sys.stdin is None or sys.stdout is None:
+        raise OSError("Redirected stream unavailable.")
+    source_fd, target_fd = sys.stdin.fileno(), sys.stdout.fileno()
+    source_info, target_info = os.fstat(source_fd), os.fstat(target_fd)
+    # A shared regular file can append or overwrite its own input even
+    # if the shell did not truncate it. Compare observed open-file
+    # identity, not paths, offsets or access modes. Unknown inode
+    # metadata is not evidence of an alias (notably on Windows).
+    if (stat.S_ISREG(source_info.st_mode) and stat.S_ISREG(target_info.st_mode) and
+            (source_fd == target_fd or
+             (source_info.st_ino > 0 and target_info.st_ino > 0 and
+              (source_info.st_dev, source_info.st_ino) ==
+              (target_info.st_dev, target_info.st_ino)))):
+        raise ValueError("Input and output refer to the same regular file.")
+    # POSIX descriptors can have valid metadata without the needed
+    # access. Reject known invalid redirection before reading stdin.
+    # Keep this standalone for the isolated (-I) CLI.
+    if os.name == "posix":
+        import fcntl
+        source_flags = fcntl.fcntl(source_fd, fcntl.F_GETFL)
+        target_flags = fcntl.fcntl(target_fd, fcntl.F_GETFL)
+        if ((source_flags & os.O_ACCMODE) not in (os.O_RDONLY, os.O_RDWR) or
+                (target_flags & os.O_ACCMODE) not in (os.O_WRONLY, os.O_RDWR) or
+                source_flags & getattr(os, "O_PATH", 0) or
+                stat.S_ISDIR(source_info.st_mode) or stat.S_ISDIR(target_info.st_mode)):
+            raise ValueError("Redirected stream access is unavailable.")
+
+
+def _admit_report_stdout():
+    """Reject known unavailable report output before opening a custom profile."""
+    if sys.stdout is None:
+        raise OSError("Output not available.")
+    try:
+        fd = sys.stdout.fileno()
+    except io.UnsupportedOperation:
+        # Explicit in-process captures have no OS descriptor; retain the
+        # existing fingerprint mismatch/report-write behavior in that case.
+        return
+    info = os.fstat(fd)
+    if stat.S_ISDIR(info.st_mode):
+        raise ValueError("Report output is unavailable.")
+    if os.name == "posix":
+        import fcntl
+        flags = fcntl.fcntl(fd, fcntl.F_GETFL)
+        if (flags & os.O_ACCMODE) not in (os.O_WRONLY, os.O_RDWR):
+            raise ValueError("Report output is unavailable.")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--source", required=True, action=_StoreOnce, help="Source profile ID")
@@ -521,6 +571,20 @@ def main(argv=None):
             parser.error("--verify-output requires --input-file and excludes --output-file.")
     elif (args.input_file is None) != (args.output_file is None):
         parser.error("Specify both --input-file and --output-file or neither.")
+    # Admit known stream access before opening even the selected custom
+    # mapping. Named file/verification ordering is unchanged. This is an
+    # observed availability check, not a promise that a later write succeeds.
+    if args.fingerprint or args.inspect:
+        try:
+            _admit_report_stdout()
+        except (AttributeError, OSError, ValueError):
+            return _verify_report(2, "Fingerprint report could not be written." if args.fingerprint else "Profile inspection report could not be written.")
+    elif args.input_file is None and args.output_file is None and args.verify_output is None:
+        try:
+            _admit_redirected_streams()
+        except (AttributeError, OSError, ValueError):
+            print("Input or output stream is unavailable.", file=sys.stderr)
+            return 2
     # Freeze and validate the mapping before reading text or inspecting destinations.
     try:
         converter = create_profile_converter(_read_custom_file(args.profiles)) if args.profiles else _default_converter()
@@ -559,32 +623,8 @@ def main(argv=None):
             parser.error("Output setup is unavailable.")
     elif args.verify_output is None:
         try:
-            if sys.stdin is None or sys.stdout is None:
-                raise OSError("Redirected stream unavailable.")
-            source_fd, target_fd = sys.stdin.fileno(), sys.stdout.fileno()
-            source_info, target_info = os.fstat(source_fd), os.fstat(target_fd)
-            # A shared regular file can append or overwrite its own input even
-            # if the shell did not truncate it. Compare observed open-file
-            # identity, not paths, offsets or access modes. Unknown inode
-            # metadata is not evidence of an alias (notably on Windows).
-            if (stat.S_ISREG(source_info.st_mode) and stat.S_ISREG(target_info.st_mode) and
-                    (source_fd == target_fd or
-                     (source_info.st_ino > 0 and target_info.st_ino > 0 and
-                      (source_info.st_dev, source_info.st_ino) ==
-                      (target_info.st_dev, target_info.st_ino)))):
-                raise ValueError("Input and output refer to the same regular file.")
-            # POSIX descriptors can have valid metadata without the needed
-            # access. Reject known invalid redirection before reading stdin.
-            # Keep this standalone for the isolated (-I) CLI.
-            if os.name == "posix":
-                import fcntl
-                source_flags = fcntl.fcntl(source_fd, fcntl.F_GETFL)
-                target_flags = fcntl.fcntl(target_fd, fcntl.F_GETFL)
-                if ((source_flags & os.O_ACCMODE) not in (os.O_RDONLY, os.O_RDWR) or
-                        (target_flags & os.O_ACCMODE) not in (os.O_WRONLY, os.O_RDWR) or
-                        source_flags & getattr(os, "O_PATH", 0) or
-                        stat.S_ISDIR(source_info.st_mode) or stat.S_ISDIR(target_info.st_mode)):
-                    raise ValueError("Redirected stream access is unavailable.")
+            # Repeat the same admission after mapping work, before document IO.
+            _admit_redirected_streams()
         except (AttributeError, OSError, ValueError):
             print("Input or output stream is unavailable.", file=sys.stderr)
             return 2
