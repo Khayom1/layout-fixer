@@ -1,13 +1,17 @@
-# Explicit legacy conversion with named files (draft)
+# Explicit legacy conversion with named files
 
 The ordinary layout conversion CLI also accepts a pair of explicit UTF-8
 file paths, instead of shell redirection. This is useful when converting a
 document into a separate new file while avoiding shell truncation of an
 existing output.
 
-```sh
-python layout_fixer.py --direction tj_en --input-file "input.txt" --output-file "corrected.txt"
+```text
+python layout_fixer.py --direction ru_en --input-file "source file.txt" --output-file "converted file.txt"
 ```
+
+This example uses Python on PATH. It avoids shell redirection, including the
+unsupported `<` recipe in native PowerShell. Shell-specific execution has not
+been verified here.
 
 Run the ordinary command from a checkout containing the sibling
 `layout_file.py` helper. Python isolated mode (`-I`) that excludes sibling
@@ -25,7 +29,12 @@ on a filesystem supporting the shared exclusive hard-link publication
 helper. Existing files, aliases, symlinks and directories are never
 overwritten. The input must be an identifiable regular file with the
 same bounded observed metadata before and after reading. Filesystems
-without support fail rather than use a replacement fallback. The
+without support fail rather than use a replacement fallback. Microsoft's
+[filesystem comparison](https://learn.microsoft.com/en-us/windows/win32/fileio/filesystem-functionality-comparison)
+lists hard-link support for NTFS, but not exFAT or FAT32. If publishing an output
+there is refused, try a new filename in a private local NTFS directory instead.
+Do not replace the source file or weaken no-overwrite publication. This is an
+output-filesystem requirement, not a blanket ban on removable-drive inputs. The
 readback and no-overwrite checks are for cooperative writers in a
 trusted directory, not a security guarantee against hostile concurrent
 directory changes or a guarantee of sudden-power-loss recovery.
@@ -38,13 +47,19 @@ No document contents or file paths are printed in runtime diagnostics.
 Existing redirected stdin/stdout and the interactive menu remain
 unchanged.
 
-This candidate has local synthetic exact-byte, input-limit, existing
-destination, dangling symlink, argument admission and no-clobber race
-fixtures. Fresh Windows/macOS/Linux native CI is required before
-integration; this document is not a claim of released functionality or
-physical-device performance.
+The baseline named-file capability is in `main`, with synthetic exact-byte,
+input-limit, existing destination, dangling symlink, argument admission and
+no-clobber race fixtures. Subprocess CI is not proof of native PowerShell 5.1
+or 7 execution or physical removable-drive compatibility. PowerShell's
+[native redirection behavior](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_redirection#redirecting-output-from-native-commands)
+changed in 7.4; use the named-file command for bytes rather than a generic
+text pipeline. The hardening sections below describe the exact P42 source tree
+(`cee79656a11490dc2446661f0f9f8a2c6ec741ed`) tested in
+[PR #11](https://github.com/Khayom1/layout-fixer/pull/11); see that pull
+request for its integration status. Fresh exact-head acceptance remains
+required for later changes. No device or filesystem performance claim is made.
 
-### Selected input preflight (local follow-on)
+### Selected input preflight
 
 The shared named-file readers first inspect the selected path and reject a
 known non-regular, unidentified or oversized file before opening it. Before
@@ -63,7 +78,10 @@ metadata check and open can still have OS-specific behavior, particularly
 where nonblocking open is unavailable. Use directories you control.
 The local Linux regressions instrument known non-regular/oversize paths and
 observed handle substitution to require rejection before content read.
-Fresh Windows, macOS and Linux CI is required for this follow-on.
+The exact P42 [native filesystem matrix](https://github.com/Khayom1/layout-fixer/actions/runs/51988107511)
+completed successfully: Ubuntu 110 passes, macOS 108 passes and 2
+platform-specific skips, Windows 99 passes and 11 platform-specific skips.
+This is subprocess evidence, not a native PowerShell or physical-drive test.
 
 Both the explicit legacy named-file command and the
 `layout_file.py encode/decode INPUT OUTPUT` lossless command share the same
@@ -75,7 +93,7 @@ does not reserve the path or establish adversarial-directory safety.
 The legacy command returns status 1 for these destination rejections,
 without printing the selected path or document contents.
 
-### Redirected descriptor admission (local follow-on)
+### Redirected descriptor admission
 
 On POSIX, the binary redirected legacy CLI checks actual descriptor access
 modes before reading stdin, in addition to the existing metadata and

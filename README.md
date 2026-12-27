@@ -19,7 +19,7 @@
 
 ---
 
-> **Development status:** The default `main` branch includes the browser 4.3 editor and the opt-in file and physical-profile workflows below. It is not a new packaged release. The tested source revision, platform checks and remaining limitations are listed under [Tests](#tests).
+> **Development status:** This source tree includes the browser 4.3 editor and the opt-in file and physical-profile workflows below. The latest validated integration candidate is [PR #11](https://github.com/Khayom1/layout-fixer/pull/11); see that pull request for its integration status. This is not a new packaged release. Tested revisions, platform checks and remaining limitations are listed under [Tests](#tests).
 
 ## What it does
 
@@ -245,22 +245,38 @@ AUTO does not infer a target layout for Latin or mixed-script input. Select a di
 
 ### Explicit batch conversion
 
-For local shell pipelines with redirected UTF-8 input and output, choose one legacy
-direction explicitly: `ru_en`, `en_ru`, `tj_en` or `en_tj`.
+Choose one legacy direction explicitly: `ru_en`, `en_ru`, `tj_en` or `en_tj`.
+For document conversion, start with explicit named files (Python on PATH):
+
+```text
+python layout_fixer.py --direction ru_en --input-file "source file.txt" --output-file "converted file.txt"
+```
+
+The destination must be a **new file** in an existing directory on a filesystem
+that supports hard links. Named-file publication does not overwrite an existing
+output. On Windows, if an exFAT or FAT32 output is refused, first create the result
+under a new name in a private local NTFS directory. This is a destination
+requirement, not a blanket restriction on removable-drive inputs. See the
+[named-file guide](docs/legacy-file-batch.md) for filesystem and exit-status details.
+
+For redirected UTF-8 pipelines in **Bash / POSIX shells**:
 
 ```bash
 python3 layout_fixer.py --direction ru_en < source.txt > converted.txt
 ```
 
-Use a **different, new output path**: shell redirection may overwrite or truncate
-existing files before Python starts. Shell redirection does not provide exclusive file publication. For a new destination that must not overwrite an existing file, use `--input-file source.txt --output-file converted.txt` with the same explicit direction. See [named-file conversion](docs/legacy-file-batch.md) for filesystem requirements and exit statuses.
-Input is limited to 2 MiB of strict UTF-8. The command emits only converted bytes
-to stdout, without prompts, an added newline, trimming, or newline normalization.
-The legacy conversion still follows its documented mapping and ambiguity rules;
-it is not a lossless codec. A validation failure emits no result, while a write
-failure may leave partial output and exits nonzero. Running without arguments
-still opens the interactive menu. Native subprocess tests passed on Linux, macOS and Windows Server 2025, with platform-specific skips listed below.
-
+Use a different, new output path: shell redirection may overwrite or truncate
+existing files before Python starts and does not provide exclusive publication.
+The `<` recipe is not a native PowerShell command; prefer named files there.
+Input is limited to 2 MiB of strict UTF-8. Redirected mode emits only converted
+bytes to stdout, without prompts, an added newline, trimming, or newline
+normalization. Legacy conversion follows its documented mapping and ambiguity
+rules; it is not the separate LF-TJ1 lossless codec. A validation failure emits
+no result; a redirected write failure may leave partial output and exits
+nonzero. Running without arguments still opens the interactive menu. Native
+subprocess tests passed on Linux, macOS and Windows Server 2025, with
+platform-specific skips listed below; these do not establish tested PowerShell
+syntax or physical-drive compatibility.
 
 ## Editor workflow
 
@@ -296,15 +312,43 @@ node --test tests/*.cjs
 
 The Python and Node suites cover explicit mappings, conservative AUTO behavior, the LF-TJ1 codec, profile parsing, selection/undo, local history and the offline shell. Cross-runtime fixtures require Python on PATH. Use Node 22 or newer for the development validation environment.
 
+### Latest validated source candidate
+
+The following hosted checks apply to the exact P42 source commit
+[`8d506b2`](https://github.com/Khayom1/layout-fixer/commit/8d506b24f4bb9ea7aa84811c4aa2fee76864f24d)
+in [PR #11](https://github.com/Khayom1/layout-fixer/pull/11), tested against
+the previous main commit [`f64515d`](https://github.com/Khayom1/layout-fixer/commit/f64515d6b4ab1b1b2b468b9cb197830b60a8fb9b).
+The [tested integration checkout](https://github.com/Khayom1/layout-fixer/commit/e76fc13ef9602de3583437df3afae8e03d9214e3)
+has Git tree `cee79656a11490dc2446661f0f9f8a2c6ec741ed`, identical to
+the candidate's source tree. Its successful checks were:
+
 | Acceptance | Evidence and scope |
 |---|---|
-| Engine and fixtures | 140/140 Python and 272/272 Node tests passed in hosted checks |
-| Desktop Chromium 158 | 118 editor and 377 composed-browser logged PASS assertions: selection/undo, history privacy, three languages at 320/360 px, actual 200% editor zoom, separate file/profile panels |
-| Offline shell and files | Native staged upgrade and digest verification; old shell retained on invalid updates; ordinary TXT BOM/line-ending normalization and separate LF-TJ1 byte-exact restoration verified |
-| Native file and batch CLI | Ubuntu 82/82; macOS 80 passed, 2 platform-specific skips; Windows 75 passed, 7 platform-specific skips. All eight named-file cases passed on each platform. |
-| Still to verify | Installed PWA and physical keyboard behavior on actual mobile hardware, screen readers, IME and OS clipboard integration, Firefox/WebKit, and wider filesystem compatibility |
+| Engine and fixtures | 168/168 Python and 326/326 Node tests passed in [hosted validation](https://github.com/Khayom1/layout-fixer/actions/runs/51988107492). |
+| Desktop Chromium 158 | 325 editor and 522 composed-browser logged PASS assertions in [editor acceptance](https://github.com/Khayom1/layout-fixer/actions/runs/51988107514) and [composed browser validation](https://github.com/Khayom1/layout-fixer/actions/runs/51988107500). The fixtures cover selection/undo, history privacy, three languages at 320/360 px, actual 200% editor zoom, separate file/profile panels and staged offline upgrades. |
+| Native file and batch CLI | [Filesystem matrix](https://github.com/Khayom1/layout-fixer/actions/runs/51988107511): Ubuntu 110/110 passed; macOS 108 passed, 2 platform-specific skips; Windows 99 passed, 11 platform-specific skips. Skipped cases are not counted as passes. |
+| Still to verify | Installed PWA and physical keyboard behavior on actual mobile hardware (including Galaxy A35), screen readers, real IME and OS clipboard integration, Firefox/WebKit, native PowerShell execution and wider filesystem compatibility. |
 
-Hosted test evidence: source commit [124369e](https://github.com/Khayom1/layout-fixer/commit/124369edc1ea5ab2bff650951cb01456d1f8c1e3) and [tested integration checkout](https://github.com/Khayom1/layout-fixer/commit/578697a526be556799158de0ace20db0c18d5152). The December 26 [main integration](https://github.com/Khayom1/layout-fixer/commit/92e9e17f3306b5adcb8f9c678934f2cadccb160b) has the same Git tree (`7acc29278bc959f873512da63d8dcf92106a1bc0`). [Engine validation](https://github.com/Khayom1/layout-fixer/actions/runs/51895167322), [editor browser](https://github.com/Khayom1/layout-fixer/actions/runs/51895167555), [composed browser](https://github.com/Khayom1/layout-fixer/actions/runs/51895167353) and [filesystem matrix](https://github.com/Khayom1/layout-fixer/actions/runs/51895167316). These verify the merged source tree, not a new release.
+These results verify that tested source candidate, not a packaged release,
+production deployment or physical-device benchmark. Later local changes
+require their own exact-head acceptance before integration.
+
+### Previously validated main source
+
+The prior December 26 integration
+[`92e9e17`](https://github.com/Khayom1/layout-fixer/commit/92e9e17f3306b5adcb8f9c678934f2cadccb160b)
+has the tested source tree `7acc29278bc959f873512da63d8dcf92106a1bc0`
+from [`124369e`](https://github.com/Khayom1/layout-fixer/commit/124369edc1ea5ab2bff650951cb01456d1f8c1e3)
+and its [integration checkout](https://github.com/Khayom1/layout-fixer/commit/578697a526be556799158de0ace20db0c18d5152).
+The predecessor results were 140 Python and 272 Node passes
+([engine](https://github.com/Khayom1/layout-fixer/actions/runs/51895167322)),
+118 editor and 377 composed-browser logged PASS assertions
+([editor](https://github.com/Khayom1/layout-fixer/actions/runs/51895167555),
+[composed](https://github.com/Khayom1/layout-fixer/actions/runs/51895167353)),
+and native file CLI Ubuntu 82/82, macOS 80 passes + 2 platform-specific skips,
+Windows 75 passes + 7 platform-specific skips
+([filesystem matrix](https://github.com/Khayom1/layout-fixer/actions/runs/51895167316)).
+These are historical predecessor results, not additional P42 test counts.
 
 The browser clipboard adapter was synthetic in the native fixture; it was not an actual OS clipboard test. The desktop browser viewport is not a physical-phone test. These results establish the stated test scope only, not release or comparative superiority. See [browser acceptance](docs/browser-validation.md), [file CLI guide](docs/file-cli-proposed.md), and [performance measurements](docs/performance.md).
 
