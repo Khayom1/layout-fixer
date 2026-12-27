@@ -230,3 +230,29 @@ when its observed regular-file identity matches the selected custom JSON
 profile. The check precedes the profile read and conversion/report writes;
 it cannot undo prior shell truncation or identify unexposed file identities.
 Named-file conversion and read-only verification do not write stdout.
+
+### Explicit physical-panel foreground admission (local follow-on)
+
+The physical panel requires a visible, mounted page for explicit Import,
+Remove, Clear, Preview, Inspect and Fingerprint actions, in addition to the
+existing Copy admission. Retired-page input/composition events cannot revive
+composition state after the existing pagehide privacy reset. Hidden native
+file chooser return remains a separate one-time admission rule: a chooser may
+hide the page, but no hidden selection or hidden pending read stages JSON.
+
+A fingerprint request retains its exact single-flight owner until the actual
+digest promise settles, even after input/configuration changes, clear,
+visibility changes or pagehide. Such revocation clears pending disclosure;
+an observed hidden-visible round trip cannot publish the old result.
+A fresh visible action must be explicit, and a never-settling digest remains
+busy rather than creating unlimited additional work. The lazy loader similarly
+does not start on hidden/retired clicks or open/focus on a delayed load whose
+visibility scope was invalidated. Already loaded tools can be opened again
+by an explicit visible click.
+
+Only the immutable panel UI suffix and loader admission change; the physical
+conversion engine and canonical fingerprint computation are byte-exact.
+The new immutable assets, index and fixture manifest require a coordinated
+service-worker repin by L3. This local source and synthetic browser-test
+fixture does not claim native browser, OS IME, physical keyboard, clipboard
+or device acceptance.

@@ -27,24 +27,38 @@
  const reverse=m=>Object.fromEntries(Object.entries(m).map(([a,b])=>[b,a]));
  const enRu=reverse(ruMap), enTj=reverse(tjMap);
  const words={
- en:{downloadFailed:"Download could not be confirmed. Check your downloads before trying again.",downloadBusy:"Wait briefly before downloading again.",historyOpenConfirm:"Replace the current input and result with this history entry? Unsaved text will be replaced.",ordinaryTxtHelp:"Ordinary TXT import removes a leading UTF-8 BOM; CRLF and CR line endings become LF. To restore exact UTF-8 bytes, use Lossless Tajik files (LF-TJ1).",reviewSelection:"Preview selection",reviewLastWord:"Preview last word",reviewUndo:"Undo correction",reviewTitle:"Review correction",reviewBefore:"Before",reviewAfter:"After",reviewApply:"Apply correction",reviewCancel:"Cancel",reviewEmpty:"Select text or place the caret after a complete word.",reviewBoundary:"Choose complete characters, without splitting a combined character.",reviewTooLarge:"Select a shorter passage (up to 16,384 UTF-16 units).",reviewDocumentTooLarge:"Selection preview supports documents up to 2,097,152 UTF-16 units.",reviewNoChange:"This selection would not change.",reviewStale:"The editor changed. Start a new preview.",reviewApplied:"Correction applied. You can undo this edit.",reviewUndone:"Correction undone.",reviewComposition:"Finish typing before converting.",reviewUnsupported:"Selection correction is not supported in this browser.",historyModeLabel:"History privacy",historyOff:"Off — no new entries",historyTab:"This tab only",historyDevice:"Save on this device",historyOffNote:"New conversions are not recorded. Existing history is hidden, not deleted.",historyTabNote:"New entries last until this tab closes. Existing saved entries remain on this device.",historyDeviceNote:"New entries are saved in this browser. Entries created in tab-only mode stay in memory.",historyModeFailed:"Privacy choice could not be saved for the next visit. This tab will not save new history.",historyModeChanged:"History privacy changed in another tab. Reload to use the new setting.",historyModeLegacy:"Earlier saved history remains available. New conversions stay in this tab unless you explicitly choose device storage.",clearAllHistory:"Clear all history",clearAllConfirm:"Delete all saved and tab history on this browser? Your current input and result will remain.",historyCleared:"History cleared.",historyClearFailed:"Could not clear saved history. No deletion was confirmed.",englishLayout:"English",russianLayout:"Russian",tajikLayout:"Tajik",autoLayout:"Auto",detectedLayout:"Detected",historyChanged:"History changed in another tab. Copy any text you need, then reload this tab.",interfaceLanguage:"Interface language",toggleTheme:"Toggle theme",helpLabel:"Help",clearInputLabel:"Clear input",directionLabel:"Conversion direction",copyFailed:"Could not copy automatically. Copy the result manually.",subtitle:"Keyboard layout correction · Offline",hero:"Fix your text. Instantly.",tagline:"Recover text typed with the wrong keyboard layout.",auto:"AUTO",detectReady:"Automatic detection ready",input:"INPUT",result:"RESULT",shortcut:"Ctrl / ⌘ + Enter to convert",convert:"↗ Convert text",swap:"⇄ Swap",paste:"Paste",copy:"Copy",import:"Import .txt",download:"Download",clear:"Clear",privacy:"Private by design · Processing stays on this device",history:"Recent conversions",historyEmpty:"Your recent conversions will appear here.",guide:"Quick guide",tip1:"Choose a direction or use AUTO for Cyrillic text.",tip2:"AUTO uses the Tajik layout when Tajik-specific letters are present. For shared Cyrillic letters it uses the Russian layout. For Latin text, choose the target layout.",tip3:"Swap reverses the last conversion.",tip4:"Choose whether to save new history, keep it in this tab, or turn it off.",tip5:"The web app can work offline in a supported browser after its offline cache is prepared successfully. Saving only this HTML file is not enough.",footer:"Created by Khayom · Offline keyboard layout correction",ready:"Ready",converted:"Converted",notConverted:"Not converted",codePoints:"Unicode code points",mode:"Mode",ruen:"Russian → English",enru:"English → Russian",tjen:"Tajik → English",entj:"English → Tajik",autoMode:"Automatic detection",enter:"Enter some text first",nothing:"Nothing to swap",copied:"Result copied",pasteFail:"Use your device's Paste command",pasted:"Text pasted",imported:"File imported",importFailed:"Could not read the file. Choose it again.",invalidUtf8:"This file is not valid UTF-8. Save it as UTF-8 and try again.",noResult:"No result to download",help:"Shortcut: Ctrl / ⌘ + Enter = Convert",removed:"History item removed",deleteHistory:"Delete history item",historyRemoveFailed:"Could not delete the saved item. It is still in your history.",historySessionOnly:"Some history is only available in this tab until it closes.",historyUnavailable:"Saved history is unavailable. New entries stay in this tab only.",historySessionRemoved:"Item removed from this tab.",load:"Conversion loaded",autoUsesRu:"Using Russian keyboard layout (RU → EN)",autoUsesTj:"Using Tajik keyboard layout (TJ → EN)",detectedEn:"Latin text: choose EN → RU or EN → TJ",mixedInput:"Mixed Latin and Cyrillic letters: choose a direction.",unsupportedInput:"AUTO found no supported letters. Enter text with Russian, Tajik, or English letters.",ruSelected:"Enter Russian text to convert.",tjSelected:"Enter Tajik text to convert.",enSelected:"Enter English text to convert.",tooLarge:"Text file is too large (maximum 2 MB)"},
- ru:{downloadFailed:"Не удалось подтвердить скачивание. Проверьте загрузки перед повторной попыткой.",downloadBusy:"Подождите немного перед повторным скачиванием.",historyOpenConfirm:"Заменить текущий ввод и результат этой записью истории? Несохранённый текст будет заменён.",ordinaryTxtHelp:"При обычном импорте TXT начальный BOM UTF-8 удаляется, а окончания строк CRLF и CR становятся LF. Для восстановления точных байтов UTF-8 используйте раздел файлов LF-TJ1 без потерь.",reviewSelection:"Проверить выделение",reviewLastWord:"Проверить последнее слово",reviewUndo:"Отменить исправление",reviewTitle:"Проверка исправления",reviewBefore:"До",reviewAfter:"После",reviewApply:"Применить исправление",reviewCancel:"Отмена",reviewEmpty:"Выделите текст или поставьте курсор после целого слова.",reviewBoundary:"Выделите целые символы, не разделяя составные символы.",reviewTooLarge:"Выделите более короткий фрагмент (до 16 384 единиц UTF-16).",reviewDocumentTooLarge:"Просмотр выделения поддерживает документы до 2 097 152 единиц UTF-16.",reviewNoChange:"Выделенный текст не изменится.",reviewStale:"Текст изменился. Создайте новый предварительный просмотр.",reviewApplied:"Исправление применено. Его можно отменить.",reviewUndone:"Исправление отменено.",reviewComposition:"Завершите ввод перед преобразованием.",reviewUnsupported:"Этот браузер не поддерживает исправление выделения.",historyModeLabel:"Конфиденциальность истории",historyOff:"Выкл. — без новых записей",historyTab:"Только эта вкладка",historyDevice:"Сохранять на устройстве",historyOffNote:"Новые преобразования не записываются. Существующая история скрыта, но не удалена.",historyTabNote:"Новые записи доступны до закрытия вкладки. Сохранённая история остаётся на устройстве.",historyDeviceNote:"Новые записи сохраняются в браузере. Записи из режима вкладки остаются в памяти.",historyModeFailed:"Не удалось сохранить настройку для следующего посещения. Эта вкладка не сохраняет новые записи.",historyModeChanged:"Настройка истории изменилась в другой вкладке. Обновите страницу.",historyModeLegacy:"Ранее сохранённая история доступна. Новые записи останутся во вкладке, пока вы явно не включите сохранение на устройстве.",clearAllHistory:"Очистить всю историю",clearAllConfirm:"Удалить сохранённые записи и историю этой вкладки? Текущий ввод и результат останутся.",historyCleared:"История очищена.",historyClearFailed:"Не удалось очистить сохранённую историю. Удаление не подтверждено.",englishLayout:"Английский",russianLayout:"Русский",tajikLayout:"Таджикский",autoLayout:"Авто",detectedLayout:"Автоопределение",historyChanged:"История изменилась в другой вкладке. Скопируйте нужный текст и обновите эту вкладку.",interfaceLanguage:"Язык интерфейса",toggleTheme:"Переключить тему",helpLabel:"Справка",clearInputLabel:"Очистить ввод",directionLabel:"Направление преобразования",copyFailed:"Не удалось скопировать автоматически. Скопируйте результат вручную.",subtitle:"Исправление раскладки клавиатуры · Офлайн",hero:"Исправьте текст мгновенно.",tagline:"Восстановление текста, набранного в неверной раскладке.",auto:"АВТО",detectReady:"Автоопределение готово",input:"ВВОД",result:"РЕЗУЛЬТАТ",shortcut:"Ctrl / ⌘ + Enter — преобразовать",convert:"↗ Исправить текст",swap:"⇄ Обменять",paste:"Вставить",copy:"Копировать",import:"Импорт .txt",download:"Скачать",clear:"Очистить",privacy:"Конфиденциально · Обработка только на этом устройстве",history:"Последние преобразования",historyEmpty:"Здесь появятся последние преобразования.",guide:"Краткая инструкция",tip1:"Выберите направление или используйте АВТО для кириллицы.",tip2:"АВТО выбирает таджикскую раскладку при наличии особых таджикских букв, а для общих букв кириллицы — русскую. Для латиницы выберите раскладку назначения.",tip3:"Обмен меняет направление последнего преобразования.",tip4:"Выберите, сохранять историю, хранить её только во вкладке или отключить.",tip5:"Веб-приложение может работать без интернета в поддерживаемом браузере после успешного кэширования. Сохранить только этот HTML-файл недостаточно.",footer:"Автор: Khayom · Исправление раскладки офлайн",ready:"Готово",converted:"Преобразовано",notConverted:"Не преобразовано",codePoints:"Кодовые точки Юникода",mode:"Режим",ruen:"Русский → Английский",enru:"Английский → Русский",tjen:"Таджикский → Английский",entj:"Английский → Таджикский",autoMode:"Автоопределение",enter:"Сначала введите текст",nothing:"Нет текста для обмена",copied:"Результат скопирован",pasteFail:"Используйте команду «Вставить» устройства",pasted:"Текст вставлен",imported:"Файл импортирован",importFailed:"Не удалось прочитать файл. Выберите его снова.",invalidUtf8:"Файл не в кодировке UTF-8. Сохраните его в UTF-8 и повторите попытку.",noResult:"Нет результата для скачивания",help:"Ctrl / ⌘ + Enter = исправить",removed:"Запись удалена",deleteHistory:"Удалить запись из истории",historyRemoveFailed:"Не удалось удалить сохранённую запись. Она осталась в истории.",historySessionOnly:"Некоторые записи доступны только до закрытия этой вкладки.",historyUnavailable:"Сохранённая история недоступна. Новые записи останутся только в этой вкладке.",historySessionRemoved:"Запись удалена из этой вкладки.",load:"Преобразование загружено",autoUsesRu:"Выбрана русская раскладка (RU → EN)",autoUsesTj:"Выбрана таджикская раскладка (TJ → EN)",detectedEn:"Латиница: выберите EN → RU или EN → TJ",mixedInput:"В тексте есть латиница и кириллица. Выберите направление.",unsupportedInput:"Автоопределение не нашло поддерживаемых букв. Введите текст с русскими, таджикскими или английскими буквами.",ruSelected:"Введите русский текст для преобразования.",tjSelected:"Введите таджикский текст для преобразования.",enSelected:"Введите английский текст для преобразования.",tooLarge:"Файл слишком большой (максимум 2 МБ)"},
- tg:{downloadFailed:"Боргирӣ тасдиқ нашуд. Пеш аз кӯшиши нав боргириҳоро санҷед.",downloadBusy:"Пеш аз боргирии нав каме интизор шавед.",historyOpenConfirm:"Матн ва натиҷаи ҷориро иваз карда, ин сабти таърихро кушоем? Матни захиранашуда иваз мешавад.",ordinaryTxtHelp:"Ҳангоми ворид кардани TXT нишонаи аввали BOM-и UTF-8 хориҷ мешавад ва поёни сатрҳои CRLF ва CR ба LF табдил меёбанд. Барои барқарор кардани байтҳои дақиқи UTF-8 бахши файлҳои бебохти LF-TJ1-ро истифода баред.",reviewSelection:"Пешнамоиши матни интихобшуда",reviewLastWord:"Пешнамоиши калимаи охирин",reviewUndo:"Бекор кардани ислоҳ",reviewTitle:"Пешнамоиши ислоҳ",reviewBefore:"Пеш аз ислоҳ",reviewAfter:"Пас аз ислоҳ",reviewApply:"Татбиқи ислоҳ",reviewCancel:"Бекор кардан",reviewEmpty:"Матнро интихоб кунед ё курсорро пас аз калимаи пурра гузоред.",reviewBoundary:"Рамзҳои пурраро интихоб кунед, аломатҳои таркибиро ҷудо накунед.",reviewTooLarge:"Қисми кӯтоҳтарро интихоб кунед (то 16 384 воҳиди UTF-16).",reviewDocumentTooLarge:"Пешнамоиши интихоб матнҳои то 2 097 152 воҳиди UTF-16-ро дастгирӣ мекунад.",reviewNoChange:"Матни интихобшуда тағйир намеёбад.",reviewStale:"Матн тағйир ёфт. Пешнамоиши нав созед.",reviewApplied:"Ислоҳ татбиқ шуд. Метавонед онро бекор кунед.",reviewUndone:"Ислоҳ бекор шуд.",reviewComposition:"Пеш аз табдил навиштанро ба анҷом расонед.",reviewUnsupported:"Ин браузер ислоҳи матни интихобшударо дастгирӣ намекунад.",historyModeLabel:"Махфияти таърих",historyOff:"Хомӯш — бе сабтҳои нав",historyTab:"Танҳо ҳамин ҷадвал",historyDevice:"Захира дар дастгоҳ",historyOffNote:"Табдилҳои нав сабт намешаванд. Таърихи пешина пинҳон аст, ҳазф нашудааст.",historyTabNote:"Сабтҳои нав то бастани ҷадвал мемонанд. Таърихи захирашуда дар дастгоҳ мемонад.",historyDeviceNote:"Сабтҳои нав дар браузер захира мешаванд. Сабтҳои ҳолати ҷадвал дар хотира мемонанд.",historyModeFailed:"Танзими махфият барои боздиди нав захира нашуд. Ин ҷадвал таърихи навро захира намекунад.",historyModeChanged:"Махфияти таърих дар ҷадвали дигар тағйир ёфт. Саҳифаро нав кунед.",historyModeLegacy:"Таърихи қаблан сабтшуда дастрас аст. Сабтҳои нав танҳо дар ҳамин ҷадвал мемонанд, то нигоҳдорӣ дар дастгоҳро худатон интихоб кунед.",clearAllHistory:"Пок кардани тамоми таърих",clearAllConfirm:"Таърихи захирашуда ва таърихи ин ҷадвалро ҳазф мекунед? Матн ва натиҷаи ҷорӣ мемонанд.",historyCleared:"Таърих пок шуд.",historyClearFailed:"Таърихи захирашуда пок нашуд. Ҳазф тасдиқ нашуд.",englishLayout:"Англисӣ",russianLayout:"Русӣ",tajikLayout:"Тоҷикӣ",autoLayout:"Худкор",detectedLayout:"Муайян мешавад",historyChanged:"Таърих дар ҷадвали дигар тағйир ёфт. Матни лозимро нусха бардоред, баъд ин ҷадвалро нав кунед.",interfaceLanguage:"Забони интерфейс",toggleTheme:"Иваз кардани мавзӯъ",helpLabel:"Кумак",clearInputLabel:"Пок кардани матни воридшуда",directionLabel:"Самти табдил",copyFailed:"Худкор нусхабардорӣ нашуд. Натиҷаро дастӣ нусхабардорӣ кунед.",subtitle:"Ислоҳи раскладкаи клавиатура · Бе интернет",hero:"Матнатонро фавран ислоҳ кунед.",tagline:"Барқарор кардани матне, ки бо раскладкаи нодуруст чоп шудааст.",auto:"ХУДКОР",detectReady:"Муайянкунии худкор омода аст",input:"МАТНИ ВОРИДОТӢ",result:"НАТИҶА",shortcut:"Ctrl / ⌘ + Enter барои табдил",convert:"↗ Ислоҳи матн",swap:"⇄ Иваз кардан",paste:"Гузоштан",copy:"Нусхабардорӣ",import:"Воридоти .txt",download:"Боргирӣ",clear:"Пок кардан",privacy:"Махфӣ · Коркард танҳо дар ҳамин дастгоҳ",history:"Табдилҳои охирин",historyEmpty:"Табдилҳои охирин дар ин ҷо пайдо мешаванд.",guide:"Дастури кӯтоҳ",tip1:"Самти табдилро интихоб кунед ё барои матни кириллӣ ХУДКОР-ро истифода баред.",tip2:"ХУДКОР бо ҳарфҳои хоси тоҷикӣ раскладкаи тоҷикиро интихоб мекунад, бо ҳарфҳои муштараки кириллӣ бошад, русиро. Барои матни лотинӣ раскладкаи мақсадро интихоб кунед.",tip3:"Ивазкунӣ самти табдили охиринро баръакс мекунад.",tip4:"Интихоб кунед: таърихро захира кунед, танҳо дар ҷадвал нигоҳ доред ё хомӯш кунед.",tip5:"Веббарнома дар браузери мувофиқ пас аз захиракунии бомуваффақият метавонад бе интернет кор кунад. Танҳо захира кардани ин файли HTML кофӣ нест.",footer:"Муаллиф: Khayom · Ислоҳи раскладка бе интернет",ready:"Омода",converted:"Табдил ёфт",notConverted:"Табдил нашудааст",codePoints:"Нуқтаҳои рамзии Юникод",mode:"Реҷа",ruen:"Русӣ → Англисӣ",enru:"Англисӣ → Русӣ",tjen:"Тоҷикӣ → Англисӣ",entj:"Англисӣ → Тоҷикӣ",autoMode:"Муайянкунии худкор",enter:"Аввал матн ворид кунед",nothing:"Барои иваз кардан натиҷа нест",copied:"Натиҷа нусхабардорӣ шуд",pasteFail:"Фармони «Гузоштан»-и дастгоҳро истифода баред",pasted:"Матн гузошта шуд",imported:"Файл ворид карда шуд",importFailed:"Файл хонда нашуд. Онро аз нав интихоб кунед.",invalidUtf8:"Рамзгузории файл UTF-8 нест. Онро бо UTF-8 захира карда, аз нав кӯшиш кунед.",noResult:"Барои боргирӣ натиҷа нест",help:"Ctrl / ⌘ + Enter = ислоҳи матн",removed:"Сабт ҳазф шуд",deleteHistory:"Ҳазфи сабти таърих",historyRemoveFailed:"Сабти захирашуда ҳазф нашуд. Он ҳанӯз дар таърих аст.",historySessionOnly:"Баъзе сабтҳо танҳо то бастани ҳамин ҷадвал дастрасанд.",historyUnavailable:"Таърихи захирашуда дастрас нест. Сабтҳои нав танҳо дар ҳамин ҷадвал мемонанд.",historySessionRemoved:"Сабт аз ҳамин ҷадвал ҳазф шуд.",load:"Табдил бор карда шуд",autoUsesRu:"Раскладкаи русӣ интихоб шуд (RU → EN)",autoUsesTj:"Раскладкаи тоҷикӣ интихоб шуд (TJ → EN)",detectedEn:"Матни лотинӣ: EN → RU ё EN → TJ-ро интихоб кунед",mixedInput:"Дар матн ҳарфҳои лотинӣ ва кириллӣ омехтаанд. Самтро интихоб кунед.",unsupportedInput:"Худкор ҳарфи дастгиришаванда наёфт. Матнеро бо ҳарфҳои русӣ, тоҷикӣ ё англисӣ ворид кунед.",ruSelected:"Барои табдил матни русиро ворид кунед.",tjSelected:"Барои табдил матни тоҷикиро ворид кунед.",enSelected:"Барои табдил матни англисиро ворид кунед.",tooLarge:"Файл калон аст (ҳадди аксар 2 МБ)"}};
+ en:{downloadFailed:"Download could not be confirmed. Check your downloads before trying again.",downloadBusy:"Wait briefly before downloading again.",historyOpenConfirm:"Replace the current input and result with this history entry? Unsaved text will be replaced.",ordinaryTxtHelp:"Ordinary TXT import removes a leading UTF-8 BOM; CRLF and CR line endings become LF. To restore exact UTF-8 bytes, use Lossless Tajik files (LF-TJ1).",reviewSelection:"Preview selection",reviewLastWord:"Preview last word",reviewUndo:"Undo correction",reviewTitle:"Review correction",reviewBefore:"Before",reviewAfter:"After",reviewApply:"Apply correction",reviewCancel:"Cancel",reviewEmpty:"Select text or place the caret after a complete word.",reviewBoundary:"Choose complete characters, without splitting a combined character.",reviewTooLarge:"Select a shorter passage (up to 16,384 UTF-16 units).",reviewDocumentTooLarge:"Selection preview supports documents up to 2,097,152 UTF-16 units.",reviewNoChange:"This selection would not change.",reviewStale:"The editor changed. Start a new preview.",reviewApplied:"Correction applied. You can undo this edit.",reviewUndone:"Correction undone.",reviewComposition:"Finish typing before converting.",reviewUnsupported:"Selection correction is not supported in this browser.",historyModeLabel:"History privacy",historyOff:"Off — no new entries",historyTab:"This tab only",historyDevice:"Save on this device",historyOffNote:"New conversions are not recorded. Existing history is hidden, not deleted.",historyTabNote:"New entries last until this tab closes. Existing saved entries remain on this device.",historyDeviceNote:"New entries are saved in this browser. Entries created in tab-only mode stay in memory.",historyModeFailed:"Privacy choice could not be saved for the next visit. This tab will not save new history.",historyModeChanged:"History privacy changed in another tab. Reload to use the new setting.",historyModeLegacy:"Earlier saved history remains available. New conversions stay in this tab unless you explicitly choose device storage.",clearAllHistory:"Clear all history",clearAllConfirm:"Delete all saved and tab history on this browser? Your current input and result will remain.",historyCleared:"History cleared.",historyClearFailed:"Could not clear saved history. No deletion was confirmed.",englishLayout:"English",russianLayout:"Russian",tajikLayout:"Tajik",autoLayout:"Auto",detectedLayout:"Detected",historyChanged:"History changed in another tab. Copy any text you need, then reload this tab.",interfaceLanguage:"Interface language",toggleTheme:"Light theme",helpLabel:"Help",clearInputLabel:"Clear input",directionLabel:"Conversion direction",copyFailed:"Could not copy automatically. Copy the result manually.",subtitle:"Keyboard layout correction · Offline",hero:"Fix your text. Instantly.",tagline:"Recover text typed with the wrong keyboard layout.",auto:"AUTO",detectReady:"Automatic detection ready",input:"INPUT",result:"RESULT",shortcut:"In input: Ctrl / ⌘ + Enter to convert",convert:"↗ Convert text",swap:"⇄ Swap",paste:"Paste",copy:"Copy",import:"Import .txt",download:"Download",clear:"Clear",privacy:"Private by design · Processing stays on this device",history:"Recent conversions",historyEmpty:"Your recent conversions will appear here.",guide:"Quick guide",tip1:"Choose a direction or use AUTO for Cyrillic text.",tip2:"AUTO uses the Tajik layout when Tajik-specific letters are present. For shared Cyrillic letters it uses the Russian layout. For Latin text, choose the target layout.",tip3:"Swap reverses the last conversion.",tip4:"Choose whether to save new history, keep it in this tab, or turn it off.",tip5:"The web app can work offline in a supported browser after its offline cache is prepared successfully. Saving only this HTML file is not enough.",footer:"Created by Khayom · Offline keyboard layout correction",ready:"Ready",converted:"Converted",notConverted:"Not converted",codePoints:"Unicode code points",mode:"Mode",ruen:"Russian → English",enru:"English → Russian",tjen:"Tajik → English",entj:"English → Tajik",autoMode:"Automatic detection",enter:"Enter some text first",nothing:"Nothing to swap",copied:"Result copied",pasteFail:"Automatic paste failed. Focus INPUT, then press Ctrl/⌘+V or touch and hold to choose Paste.",pasted:"Text pasted",imported:"File imported",importFailed:"Could not read the file. Choose it again.",invalidUtf8:"This file is not valid UTF-8. Save it as UTF-8 and try again.",noResult:"No result to download",help:"In input: Ctrl / ⌘ + Enter to convert",removed:"History item removed",deleteHistory:"Delete history item",historyRemoveFailed:"Could not delete the saved item. It is still in your history.",historySessionOnly:"Some history is only available in this tab until it closes.",historyUnavailable:"Saved history is unavailable. New entries stay in this tab only.",historySessionRemoved:"Item removed from this tab.",load:"Conversion loaded",autoUsesRu:"Using Russian keyboard layout (RU → EN)",autoUsesTj:"Using Tajik keyboard layout (TJ → EN)",detectedEn:"Latin text: choose EN → RU or EN → TJ",mixedInput:"Mixed Latin and Cyrillic letters: choose a direction.",unsupportedInput:"AUTO found no supported letters. Enter text with Russian, Tajik, or English letters.",ruSelected:"Enter Russian text to convert.",tjSelected:"Enter Tajik text to convert.",enSelected:"Enter English text to convert.",tooLarge:"Text file is too large (maximum 2 MB)"},
+ ru:{downloadFailed:"Не удалось подтвердить скачивание. Проверьте загрузки перед повторной попыткой.",downloadBusy:"Подождите немного перед повторным скачиванием.",historyOpenConfirm:"Заменить текущий ввод и результат этой записью истории? Несохранённый текст будет заменён.",ordinaryTxtHelp:"При обычном импорте TXT начальный BOM UTF-8 удаляется, а окончания строк CRLF и CR становятся LF. Для восстановления точных байтов UTF-8 используйте раздел файлов LF-TJ1 без потерь.",reviewSelection:"Проверить выделение",reviewLastWord:"Проверить последнее слово",reviewUndo:"Отменить исправление",reviewTitle:"Проверка исправления",reviewBefore:"До",reviewAfter:"После",reviewApply:"Применить исправление",reviewCancel:"Отмена",reviewEmpty:"Выделите текст или поставьте курсор после целого слова.",reviewBoundary:"Выделите целые символы, не разделяя составные символы.",reviewTooLarge:"Выделите более короткий фрагмент (до 16 384 единиц UTF-16).",reviewDocumentTooLarge:"Просмотр выделения поддерживает документы до 2 097 152 единиц UTF-16.",reviewNoChange:"Выделенный текст не изменится.",reviewStale:"Текст изменился. Создайте новый предварительный просмотр.",reviewApplied:"Исправление применено. Его можно отменить.",reviewUndone:"Исправление отменено.",reviewComposition:"Завершите ввод перед преобразованием.",reviewUnsupported:"Этот браузер не поддерживает исправление выделения.",historyModeLabel:"Конфиденциальность истории",historyOff:"Выкл. — без новых записей",historyTab:"Только эта вкладка",historyDevice:"Сохранять на устройстве",historyOffNote:"Новые преобразования не записываются. Существующая история скрыта, но не удалена.",historyTabNote:"Новые записи доступны до закрытия вкладки. Сохранённая история остаётся на устройстве.",historyDeviceNote:"Новые записи сохраняются в браузере. Записи из режима вкладки остаются в памяти.",historyModeFailed:"Не удалось сохранить настройку для следующего посещения. Эта вкладка не сохраняет новые записи.",historyModeChanged:"Настройка истории изменилась в другой вкладке. Обновите страницу.",historyModeLegacy:"Ранее сохранённая история доступна. Новые записи останутся во вкладке, пока вы явно не включите сохранение на устройстве.",clearAllHistory:"Очистить всю историю",clearAllConfirm:"Удалить сохранённые записи и историю этой вкладки? Текущий ввод и результат останутся.",historyCleared:"История очищена.",historyClearFailed:"Не удалось очистить сохранённую историю. Удаление не подтверждено.",englishLayout:"Английский",russianLayout:"Русский",tajikLayout:"Таджикский",autoLayout:"Авто",detectedLayout:"Автоопределение",historyChanged:"История изменилась в другой вкладке. Скопируйте нужный текст и обновите эту вкладку.",interfaceLanguage:"Язык интерфейса",toggleTheme:"Светлая тема",helpLabel:"Справка",clearInputLabel:"Очистить ввод",directionLabel:"Направление преобразования",copyFailed:"Не удалось скопировать автоматически. Скопируйте результат вручную.",subtitle:"Исправление раскладки клавиатуры · Офлайн",hero:"Исправьте текст мгновенно.",tagline:"Восстановление текста, набранного в неверной раскладке.",auto:"АВТО",detectReady:"Автоопределение готово",input:"ВВОД",result:"РЕЗУЛЬТАТ",shortcut:"В поле ввода: Ctrl / ⌘ + Enter — преобразовать",convert:"↗ Исправить текст",swap:"⇄ Обменять",paste:"Вставить",copy:"Копировать",import:"Импорт .txt",download:"Скачать",clear:"Очистить",privacy:"Конфиденциально · Обработка только на этом устройстве",history:"Последние преобразования",historyEmpty:"Здесь появятся последние преобразования.",guide:"Краткая инструкция",tip1:"Выберите направление или используйте АВТО для кириллицы.",tip2:"АВТО выбирает таджикскую раскладку при наличии особых таджикских букв, а для общих букв кириллицы — русскую. Для латиницы выберите раскладку назначения.",tip3:"Обмен меняет направление последнего преобразования.",tip4:"Выберите, сохранять историю, хранить её только во вкладке или отключить.",tip5:"Веб-приложение может работать без интернета в поддерживаемом браузере после успешного кэширования. Сохранить только этот HTML-файл недостаточно.",footer:"Автор: Khayom · Исправление раскладки офлайн",ready:"Готово",converted:"Преобразовано",notConverted:"Не преобразовано",codePoints:"Кодовые точки Юникода",mode:"Режим",ruen:"Русский → Английский",enru:"Английский → Русский",tjen:"Таджикский → Английский",entj:"Английский → Таджикский",autoMode:"Автоопределение",enter:"Сначала введите текст",nothing:"Нет текста для обмена",copied:"Результат скопирован",pasteFail:"Не удалось вставить автоматически. Выберите поле ВВОД: Ctrl/⌘+V или долгое нажатие → «Вставить».",pasted:"Текст вставлен",imported:"Файл импортирован",importFailed:"Не удалось прочитать файл. Выберите его снова.",invalidUtf8:"Файл не в кодировке UTF-8. Сохраните его в UTF-8 и повторите попытку.",noResult:"Нет результата для скачивания",help:"В поле ввода: Ctrl / ⌘ + Enter — преобразовать",removed:"Запись удалена",deleteHistory:"Удалить запись из истории",historyRemoveFailed:"Не удалось удалить сохранённую запись. Она осталась в истории.",historySessionOnly:"Некоторые записи доступны только до закрытия этой вкладки.",historyUnavailable:"Сохранённая история недоступна. Новые записи останутся только в этой вкладке.",historySessionRemoved:"Запись удалена из этой вкладки.",load:"Преобразование загружено",autoUsesRu:"Выбрана русская раскладка (RU → EN)",autoUsesTj:"Выбрана таджикская раскладка (TJ → EN)",detectedEn:"Латиница: выберите EN → RU или EN → TJ",mixedInput:"В тексте есть латиница и кириллица. Выберите направление.",unsupportedInput:"Автоопределение не нашло поддерживаемых букв. Введите текст с русскими, таджикскими или английскими буквами.",ruSelected:"Введите русский текст для преобразования.",tjSelected:"Введите таджикский текст для преобразования.",enSelected:"Введите английский текст для преобразования.",tooLarge:"Файл слишком большой (максимум 2 МБ)"},
+ tg:{downloadFailed:"Боргирӣ тасдиқ нашуд. Пеш аз кӯшиши нав боргириҳоро санҷед.",downloadBusy:"Пеш аз боргирии нав каме интизор шавед.",historyOpenConfirm:"Матн ва натиҷаи ҷориро иваз карда, ин сабти таърихро кушоем? Матни захиранашуда иваз мешавад.",ordinaryTxtHelp:"Ҳангоми ворид кардани TXT нишонаи аввали BOM-и UTF-8 хориҷ мешавад ва поёни сатрҳои CRLF ва CR ба LF табдил меёбанд. Барои барқарор кардани байтҳои дақиқи UTF-8 бахши файлҳои бебохти LF-TJ1-ро истифода баред.",reviewSelection:"Пешнамоиши матни интихобшуда",reviewLastWord:"Пешнамоиши калимаи охирин",reviewUndo:"Бекор кардани ислоҳ",reviewTitle:"Пешнамоиши ислоҳ",reviewBefore:"Пеш аз ислоҳ",reviewAfter:"Пас аз ислоҳ",reviewApply:"Татбиқи ислоҳ",reviewCancel:"Бекор кардан",reviewEmpty:"Матнро интихоб кунед ё курсорро пас аз калимаи пурра гузоред.",reviewBoundary:"Рамзҳои пурраро интихоб кунед, аломатҳои таркибиро ҷудо накунед.",reviewTooLarge:"Қисми кӯтоҳтарро интихоб кунед (то 16 384 воҳиди UTF-16).",reviewDocumentTooLarge:"Пешнамоиши интихоб матнҳои то 2 097 152 воҳиди UTF-16-ро дастгирӣ мекунад.",reviewNoChange:"Матни интихобшуда тағйир намеёбад.",reviewStale:"Матн тағйир ёфт. Пешнамоиши нав созед.",reviewApplied:"Ислоҳ татбиқ шуд. Метавонед онро бекор кунед.",reviewUndone:"Ислоҳ бекор шуд.",reviewComposition:"Пеш аз табдил навиштанро ба анҷом расонед.",reviewUnsupported:"Ин браузер ислоҳи матни интихобшударо дастгирӣ намекунад.",historyModeLabel:"Махфияти таърих",historyOff:"Хомӯш — бе сабтҳои нав",historyTab:"Танҳо ҳамин ҷадвал",historyDevice:"Захира дар дастгоҳ",historyOffNote:"Табдилҳои нав сабт намешаванд. Таърихи пешина пинҳон аст, ҳазф нашудааст.",historyTabNote:"Сабтҳои нав то бастани ҷадвал мемонанд. Таърихи захирашуда дар дастгоҳ мемонад.",historyDeviceNote:"Сабтҳои нав дар браузер захира мешаванд. Сабтҳои ҳолати ҷадвал дар хотира мемонанд.",historyModeFailed:"Танзими махфият барои боздиди нав захира нашуд. Ин ҷадвал таърихи навро захира намекунад.",historyModeChanged:"Махфияти таърих дар ҷадвали дигар тағйир ёфт. Саҳифаро нав кунед.",historyModeLegacy:"Таърихи қаблан сабтшуда дастрас аст. Сабтҳои нав танҳо дар ҳамин ҷадвал мемонанд, то нигоҳдорӣ дар дастгоҳро худатон интихоб кунед.",clearAllHistory:"Пок кардани тамоми таърих",clearAllConfirm:"Таърихи захирашуда ва таърихи ин ҷадвалро ҳазф мекунед? Матн ва натиҷаи ҷорӣ мемонанд.",historyCleared:"Таърих пок шуд.",historyClearFailed:"Таърихи захирашуда пок нашуд. Ҳазф тасдиқ нашуд.",englishLayout:"Англисӣ",russianLayout:"Русӣ",tajikLayout:"Тоҷикӣ",autoLayout:"Худкор",detectedLayout:"Муайян мешавад",historyChanged:"Таърих дар ҷадвали дигар тағйир ёфт. Матни лозимро нусха бардоред, баъд ин ҷадвалро нав кунед.",interfaceLanguage:"Забони интерфейс",toggleTheme:"Мавзӯи равшан",helpLabel:"Кумак",clearInputLabel:"Пок кардани матни воридшуда",directionLabel:"Самти табдил",copyFailed:"Худкор нусхабардорӣ нашуд. Натиҷаро дастӣ нусхабардорӣ кунед.",subtitle:"Ислоҳи раскладкаи клавиатура · Бе интернет",hero:"Матнатонро фавран ислоҳ кунед.",tagline:"Барқарор кардани матне, ки бо раскладкаи нодуруст чоп шудааст.",auto:"ХУДКОР",detectReady:"Муайянкунии худкор омода аст",input:"МАТНИ ВОРИДОТӢ",result:"НАТИҶА",shortcut:"Дар майдони воридкунӣ: Ctrl / ⌘ + Enter барои табдил",convert:"↗ Ислоҳи матн",swap:"⇄ Иваз кардан",paste:"Гузоштан",copy:"Нусхабардорӣ",import:"Воридоти .txt",download:"Боргирӣ",clear:"Пок кардан",privacy:"Махфӣ · Коркард танҳо дар ҳамин дастгоҳ",history:"Табдилҳои охирин",historyEmpty:"Табдилҳои охирин дар ин ҷо пайдо мешаванд.",guide:"Дастури кӯтоҳ",tip1:"Самти табдилро интихоб кунед ё барои матни кириллӣ ХУДКОР-ро истифода баред.",tip2:"ХУДКОР бо ҳарфҳои хоси тоҷикӣ раскладкаи тоҷикиро интихоб мекунад, бо ҳарфҳои муштараки кириллӣ бошад, русиро. Барои матни лотинӣ раскладкаи мақсадро интихоб кунед.",tip3:"Ивазкунӣ самти табдили охиринро баръакс мекунад.",tip4:"Интихоб кунед: таърихро захира кунед, танҳо дар ҷадвал нигоҳ доред ё хомӯш кунед.",tip5:"Веббарнома дар браузери мувофиқ пас аз захиракунии бомуваффақият метавонад бе интернет кор кунад. Танҳо захира кардани ин файли HTML кофӣ нест.",footer:"Муаллиф: Khayom · Ислоҳи раскладка бе интернет",ready:"Омода",converted:"Табдил ёфт",notConverted:"Табдил нашудааст",codePoints:"Нуқтаҳои рамзии Юникод",mode:"Реҷа",ruen:"Русӣ → Англисӣ",enru:"Англисӣ → Русӣ",tjen:"Тоҷикӣ → Англисӣ",entj:"Англисӣ → Тоҷикӣ",autoMode:"Муайянкунии худкор",enter:"Аввал матн ворид кунед",nothing:"Барои иваз кардан натиҷа нест",copied:"Натиҷа нусхабардорӣ шуд",pasteFail:"Гузоштани худкор нашуд. Майдони МАТНИ ВОРИДОТӢ-ро интихоб кунед: Ctrl/⌘+V ё дароз пахш карда, «Гузоштан»-ро интихоб кунед.",pasted:"Матн гузошта шуд",imported:"Файл ворид карда шуд",importFailed:"Файл хонда нашуд. Онро аз нав интихоб кунед.",invalidUtf8:"Рамзгузории файл UTF-8 нест. Онро бо UTF-8 захира карда, аз нав кӯшиш кунед.",noResult:"Барои боргирӣ натиҷа нест",help:"Дар майдони воридкунӣ: Ctrl / ⌘ + Enter барои табдил",removed:"Сабт ҳазф шуд",deleteHistory:"Ҳазфи сабти таърих",historyRemoveFailed:"Сабти захирашуда ҳазф нашуд. Он ҳанӯз дар таърих аст.",historySessionOnly:"Баъзе сабтҳо танҳо то бастани ҳамин ҷадвал дастрасанд.",historyUnavailable:"Таърихи захирашуда дастрас нест. Сабтҳои нав танҳо дар ҳамин ҷадвал мемонанд.",historySessionRemoved:"Сабт аз ҳамин ҷадвал ҳазф шуд.",load:"Табдил бор карда шуд",autoUsesRu:"Раскладкаи русӣ интихоб шуд (RU → EN)",autoUsesTj:"Раскладкаи тоҷикӣ интихоб шуд (TJ → EN)",detectedEn:"Матни лотинӣ: EN → RU ё EN → TJ-ро интихоб кунед",mixedInput:"Дар матн ҳарфҳои лотинӣ ва кириллӣ омехтаанд. Самтро интихоб кунед.",unsupportedInput:"Худкор ҳарфи дастгиришаванда наёфт. Матнеро бо ҳарфҳои русӣ, тоҷикӣ ё англисӣ ворид кунед.",ruSelected:"Барои табдил матни русиро ворид кунед.",tjSelected:"Барои табдил матни тоҷикиро ворид кунед.",enSelected:"Барои табдил матни англисиро ворид кунед.",tooLarge:"Файл калон аст (ҳадди аксар 2 МБ)"}};
  words.en.reviewLayoutBoundary="Select the full intended text; nearby punctuation may represent layout letters.";
  words.ru.reviewLayoutBoundary="Выделите весь нужный текст: соседние знаки могут обозначать буквы раскладки.";
  words.tg.reviewLayoutBoundary="Тамоми матни лозимро интихоб кунед: аломатҳои ҳамсоя метавонанд ҳарфҳои раскладка бошанд.";
+ words.en.reviewTajikSequenceBoundary="Select the whole two-character Tajik layout sequence (for example, ~g).";
+ words.ru.reviewTajikSequenceBoundary="Выделите всю двухсимвольную последовательность таджикской раскладки (например, ~g).";
+ words.tg.reviewTajikSequenceBoundary="Тамоми пайдарпаии дуаломатии раскладкаи тоҷикиро интихоб кунед (масалан, ~g).";
  words.en.copyEarlier="Another copy request is still pending. Copy manually or wait.";
  words.ru.copyEarlier="Другой запрос копирования ещё выполняется. Скопируйте вручную или подождите.";
  words.tg.copyEarlier="Дархости дигари нусхабардорӣ ҳанӯз иҷро мешавад. Дастӣ нусха гиред ё интизор шавед.";
  words.en.ingestBusy="Wait for earlier text reads to finish, then try again.";
  words.ru.ingestBusy="Дождитесь завершения предыдущих операций чтения текста, затем повторите попытку.";
  words.tg.ingestBusy="То анҷоми хондани матнҳои пешина интизор шавед, баъд боз кӯшиш кунед.";
- Object.assign(words.en,{pasteTooLarge:"Clipboard text exceeds 2 MiB. Paste a smaller part.",pasteInvalid:"Could not read clipboard text. Try again."});
- Object.assign(words.ru,{pasteTooLarge:"Текст в буфере обмена превышает 2 МиБ. Вставьте меньшую часть.",pasteInvalid:"Не удалось прочитать текст из буфера обмена. Повторите попытку."});
- Object.assign(words.tg,{pasteTooLarge:"Матни ҳофизаи муваққатӣ аз 2 МиБ зиёд аст. Қисми хурдтарро гузоред.",pasteInvalid:"Матни ҳофизаи муваққатӣ хонда нашуд. Боз кӯшиш кунед."});
+ Object.assign(words.en,{editorComposition:"Finish typing before changing the editor."});
+ Object.assign(words.ru,{editorComposition:"Завершите ввод перед изменением текста в редакторе."});
+ Object.assign(words.tg,{editorComposition:"Пеш аз тағйир додани матн навиштанро ба анҷом расонед."});
+ Object.assign(words.en,{conversionTooLarge:"Input exceeds 2 MiB of UTF-8. Split it into smaller parts to convert.",ordinaryConvertHelp:"Full-text conversion: up to 2 MiB of UTF-8 input. Split larger text into parts."});
+ Object.assign(words.ru,{conversionTooLarge:"Ввод превышает 2 МиБ UTF-8. Разделите текст на меньшие части для преобразования.",ordinaryConvertHelp:"Преобразование всего текста: до 2 МиБ UTF-8. Разделите более длинный текст на части."});
+ Object.assign(words.tg,{conversionTooLarge:"Матни воридотӣ аз 2 МиБ UTF-8 зиёд аст. Барои табдил онро ба қисмҳои хурдтар ҷудо кунед.",ordinaryConvertHelp:"Табдили тамоми матн: то 2 МиБ UTF-8. Матни калонтарро ба қисмҳо ҷудо кунед."});
+ Object.assign(words.en,{pasteEmpty:"No text was available on the clipboard. Nothing was replaced.",pasteTooLarge:"Clipboard text exceeds 2 MiB. Paste a smaller part.",pasteInvalid:"Could not read clipboard text. Try again."});
+ Object.assign(words.ru,{pasteEmpty:"В буфере обмена нет текста. Ничего не заменено.",pasteTooLarge:"Текст в буфере обмена превышает 2 МиБ. Вставьте меньшую часть.",pasteInvalid:"Не удалось прочитать текст из буфера обмена. Повторите попытку."});
+ Object.assign(words.tg,{pasteEmpty:"Дар буфери мубодила матн нест. Ҳеҷ чиз иваз нашуд.",pasteTooLarge:"Матни ҳофизаи муваққатӣ аз 2 МиБ зиёд аст. Қисми хурдтарро гузоред.",pasteInvalid:"Матни ҳофизаи муваққатӣ хонда нашуд. Боз кӯшиш кунед."});
  Object.assign(words.en,{historyOpenItem:"Open history item {n}",historyDeleteItem:"Delete history item {n}"});
  Object.assign(words.ru,{historyOpenItem:"Открыть запись истории {n}",historyDeleteItem:"Удалить запись истории {n}"});
  Object.assign(words.tg,{historyOpenItem:"Кушодани сабти таърихи {n}",historyDeleteItem:"Ҳазфи сабти таърихи {n}"});
+ // Keep the visible abbreviations in the accessible name, followed by a
+ // localized spoken direction. No inference about the editor text is made.
+ Object.assign(words.en,{directionRuEn:"RU → EN — Russian to English",directionEnRu:"EN → RU — English to Russian",directionTgEn:"TJ → EN — Tajik to English",directionEnTg:"EN → TJ — English to Tajik",directionAuto:"AUTO — Automatic detection"});
+ Object.assign(words.ru,{directionRuEn:"RU → EN — с русского на английский",directionEnRu:"EN → RU — с английского на русский",directionTgEn:"TJ → EN — с таджикского на английский",directionEnTg:"EN → TJ — с английского на таджикский",directionAuto:"АВТО — Автоопределение"});
+ Object.assign(words.tg,{directionRuEn:"RU → EN — аз русӣ ба англисӣ",directionEnRu:"EN → RU — аз англисӣ ба русӣ",directionTgEn:"TJ → EN — аз тоҷикӣ ба англисӣ",directionEnTg:"EN → TJ — аз англисӣ ба тоҷикӣ",directionAuto:"ХУДКОР — Муайянкунии худкор"});
  const languageKey="layout-fixer-interface-language-v1";
  const validLanguage=value=>["en","ru","tg"].includes(value);
  let lang="en",mode="auto",last="ruEn",history=[];
@@ -67,7 +81,7 @@
  const count=()=>{$("sourceCount").textContent=formatCodePointCount(source.value);$("resultCount").textContent=formatCodePointCount(result.value);$("copyBtn").disabled=$("downloadBtn").disabled=!result.value;};
  function invalidateResult(){result.value="";resultDirection=null;resultStatusKey="notConverted";autoHintKey=null;modeUI();count();}
  function applySource(value){source.value=value;invalidateResult();}
- function showModeHint(){const key=mode==="auto"&&autoHintKey?autoHintKey:({ruEn:"ruSelected",tgEn:"tjSelected",enRu:"enSelected",enTj:"enSelected",auto:"detectReady"})[mode];$("detectLabel").textContent=t(key);}
+ function showModeHint(){const key=mode==="auto"&&autoHintKey?autoHintKey:({ruEn:"ruSelected",tgEn:"tjSelected",enRu:"enSelected",enTj:"enSelected",auto:"detectReady"})[mode];const hint=$("detectLabel"),label=t(key);if(hint.textContent!==label)hint.textContent=label;}
  function modeUI(){
   showModeHint();
   ["ruEn","enRu","tgEn","enTg","auto"].forEach(id=>{const button=$(id),active=mode===(id==="enTg"?"enTj":id);button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active));});
@@ -77,12 +91,13 @@
   // The result label belongs to the existing output, not the next conversion.
   const outputDirection=resultDirection||mode;
   $("outputLang").textContent=t(({ruEn:"englishLayout",enRu:"russianLayout",tgEn:"englishLayout",enTj:"tajikLayout",auto:"detectedLayout"})[outputDirection]);
-  $("resultStatus").textContent=t(resultStatusKey);
+  const status=$("resultStatus"),statusText=t(resultStatusKey);if(status.textContent!==statusText)status.textContent=statusText;
  }
  function selectMode(next){if(mode!==next){historyDirectionEpoch++;autoHintKey=null;clearReview();}mode=next;modeUI();}
  // Keep keyboard focus bound to the exact rendered row, never its text
  // or a reused ordinal. A deleted row moves to a non-destructive Open action.
  function renderHistory(){
+  const samePage=captureHistoryPage();
   const renderEpoch=++historyRenderEpoch;
   const active=document.activeElement,priorIndex=historyRowRefs.findIndex(row=>row.open===active||row.del===active);
   const prior=priorIndex<0?null:historyRowRefs[priorIndex],wasDelete=prior?.del===active;
@@ -90,7 +105,7 @@
   if(renderEpoch!==historyRenderEpoch)return;
   const selector=$("historyMode"),notice=$("historyPrivacyNotice");
   function restoreHistoryFocus(){
-   if(!pageActive||!prior||renderEpoch!==historyRenderEpoch)return;
+   if(!samePage()||!prior||renderEpoch!==historyRenderEpoch)return;
    // A synchronous blur/focus listener may have chosen another control.
    if(document.activeElement!==active&&document.activeElement!==document.body&&document.activeElement!=null)return;
    const same=historyRowRefs.find(row=>row.entry===prior.entry);
@@ -100,7 +115,7 @@
   }
   // Old cached markup may lack these controls; conversion must still work.
   if(selector)selector.value=historyMode;
-  if(notice)notice.textContent=t(historyModeFailed?"historyModeFailed":historyModeChanged?"historyModeChanged":historyModeLegacy?"historyModeLegacy":({off:"historyOffNote",session:"historyTabNote",persistent:"historyDeviceNote"})[historyMode]);
+  if(notice){const privacyText=t(historyModeFailed?"historyModeFailed":historyModeChanged?"historyModeChanged":historyModeLegacy?"historyModeLegacy":({off:"historyOffNote",session:"historyTabNote",persistent:"historyDeviceNote"})[historyMode]);if(notice.textContent!==privacyText)notice.textContent=privacyText;}
   if(historyMode==="off"){restoreHistoryFocus();return;}
   if(!history.length&&historyReadable&&!historyChanged){const d=document.createElement("div");d.className="empty";d.textContent=t("historyEmpty");h.append(d);restoreHistoryFocus();return;}
   history.forEach((x,index)=>{
@@ -155,15 +170,22 @@
   if(historyMode==="off"||!history.includes(entry)){renderHistory();return false;}
   return true;
  }
+ // Deliberate history operations share the visible document lifetime. A
+ // hidden→visible or page retirement cannot revive an earlier operation.
+ function captureHistoryPage(){
+  const pageEpoch=copyPageEpoch,visibleEpoch=visibilityEpoch;
+  return ()=>editorVisible()&&copyPageEpoch===pageEpoch&&visibilityEpoch===visibleEpoch;
+ }
  // A history click is a deliberate recovery action, not permission to drop a
  // newer unsaved editor value. The current row and editor must survive the prompt.
  function openHistoryItem(entry,renderEpoch){
-  if(!pageActive||historyOpenActive||historyClearActive||composing)return;
+  const samePage=captureHistoryPage();
+  if(!samePage()||historyOpenActive||historyClearActive||composing)return;
   historyOpenActive=true;
   try{
-   if(!historyEntryAvailable(entry)||renderEpoch!==historyRenderEpoch)return;
+   if(!historyEntryAvailable(entry)||!samePage()||renderEpoch!==historyRenderEpoch)return;
    const before={revision:editorRevision,ingestAttempt,pageEpoch:copyPageEpoch,source:source.value,result:result.value,mode,lang,historyMode,historyModeRaw,directionEpoch:historyDirectionEpoch};
-   const stillCurrent=()=>pageActive&&!composing&&renderEpoch===historyRenderEpoch&&before.revision===editorRevision&&
+   const stillCurrent=()=>samePage()&&!composing&&renderEpoch===historyRenderEpoch&&before.revision===editorRevision&&
      before.ingestAttempt===ingestAttempt&&before.pageEpoch===copyPageEpoch&&
      before.source===source.value&&before.result===result.value&&before.mode===mode&&before.lang===lang&&
      before.historyMode===historyMode&&before.historyModeRaw===historyModeRaw&&before.directionEpoch===historyDirectionEpoch;
@@ -181,15 +203,21 @@
  }
  function chooseHistoryMode(next){
   if(!validHistoryMode(next))return;
+  const samePage=captureHistoryPage();
+  const restoreChoice=()=>{const selector=$("historyMode");if(selector)selector.value=historyMode;};
+  if(!samePage()){restoreChoice();return;}
   syncHistoryMode();
+  if(!samePage()){restoreChoice();return;}
   // An explicit new choice may recover from a prior failed/changed preference,
   // but only after a fresh successful read.
   try{
    const raw=localStorage.getItem(historyModeKey);
+   if(!samePage()){restoreChoice();return;}
    if(raw!==historyModeRaw)throw Error("History preference changed");
    localStorage.setItem(historyModeKey,next);
    historyModeRaw=next;historyMode=next;historyModeFailed=false;historyModeChanged=false;historyModeLegacy=false;
   }catch{
+   if(!samePage()){restoreChoice();return;}
    historyMode=next==="off"?"off":"session";
    historyModeFailed=true;historyModeLegacy=false;
   }
@@ -212,23 +240,28 @@
   return true;
  }
  function removeHistoryItem(entry,renderEpoch){
-  if(!pageActive||renderEpoch!==historyRenderEpoch)return;
-  if(!historyEntryAvailable(entry)){toast(t(historyModeChanged?"historyModeChanged":"historyChanged"));return;}
+  const samePage=captureHistoryPage();
+  const current=()=>samePage()&&renderEpoch===historyRenderEpoch;
+  if(!current())return;
+  if(!historyEntryAvailable(entry)){if(samePage())toast(t(historyModeChanged?"historyModeChanged":"historyChanged"));return;}
+  if(!current())return;
   const next=history.filter(item=>item!==entry),wasPersisted=persistedHistory.has(entry);
-  if(wasPersisted&&!saveHistory([...persistedHistory].filter(item=>item!==entry))){
+  if(wasPersisted&&!saveHistory([...persistedHistory].filter(item=>item!==entry),false,current)){
+   if(!samePage())return;
    renderHistory();
    toast(t(historyModeFailed?"historyModeFailed":historyChanged?"historyChanged":historyReadable?"historyRemoveFailed":"historyUnavailable"));return;
   }
   history=next;renderHistory();toast(t(wasPersisted?"removed":"historySessionRemoved"));
  }
  function clearAllHistory(){
-  if(!pageActive||historyClearActive||historyOpenActive)return;
+  const samePage=captureHistoryPage();
+  if(!samePage()||historyClearActive||historyOpenActive)return;
   historyClearActive=true;
   try{
-   if(!syncHistoryMode()){renderHistory();toast(t("historyModeChanged"));return;}
+   if(!syncHistoryMode()){renderHistory();if(samePage())toast(t("historyModeChanged"));return;}
+   if(!samePage())return;
    const before={history,mode:historyMode,raw:historyModeRaw,persistedRaw,readable:historyReadable,
      renderEpoch:historyRenderEpoch,pageEpoch:copyPageEpoch};
-   const samePage=()=>pageActive&&copyPageEpoch===before.pageEpoch;
    const current=()=>samePage()&&historyRenderEpoch===before.renderEpoch&&history===before.history&&
      historyMode===before.mode&&historyModeRaw===before.raw&&persistedRaw===before.persistedRaw&&
      historyReadable===before.readable;
@@ -236,7 +269,7 @@
    try{accepted=typeof window.confirm==="function"&&window.confirm(t("clearAllConfirm"))===true;}catch{}
    if(!accepted||!samePage())return;
    if(!current()||!syncHistoryMode()||!current()){
-    renderHistory();toast(t("historyChanged"));return;
+    if(samePage()){renderHistory();toast(t("historyChanged"));}return;
    }
    if(!saveHistory([],true,current)){
     if(samePage()){renderHistory();toast(t(historyChanged?"historyChanged":"historyClearFailed"));}
@@ -267,8 +300,9 @@
  function graphemeBoundary(segments,offset,length){
   return offset===0||offset===length||segments.containing(offset)?.index===offset;
  }
+ function editorVisible(){return pageActive&&document.hidden!==true;}
  function previewRange(lastWord){
-  if(!pageActive)return;
+  if(!editorVisible())return;
   // A new preview invalidates pending editor operations without discarding
   // the single undo of the last actual correction. Rebind only an exact
   // current snapshot; a failed or cancelled preview is not an edit.
@@ -277,7 +311,7 @@
   review=null;
   reviewUndo=priorUndo?{...priorUndo,revision}:null;
   reviewUI();
-  if(!pageActive||editorRevision!==revision||copyPageEpoch!==epoch)return;
+  if(!editorVisible()||editorRevision!==revision||copyPageEpoch!==epoch)return;
   if(composing){toast(t("reviewComposition"));return;}
   if(!reviewAvailable){toast(t("reviewUnsupported"));return;}
   const text=source.value,selection=rangeSelection();
@@ -320,6 +354,14 @@
    const detected=detect(before);d=detected.d;
    if(!d){toast(t(detected.key));return;}
   }
+  // The legacy Tajik reverse mapping consumes recognized ~+letter pairs
+  // before single keys. A Unicode grapheme boundary between those two
+  // ASCII keys is not a conversion-token boundary. Refuse partial review
+  // rather than silently interpreting the selected half as a different letter.
+  if(d==="enTj"){
+   const splitsPair=offset=>offset>0&&offset<text.length&&Object.hasOwn(enTj,text.slice(offset-1,offset+1));
+   if(splitsPair(start)||splitsPair(end)){toast(t("reviewTajikSequenceBoundary"));return;}
+  }
   const after=convertText(before,d);
   if(before===after){toast(t("reviewNoChange"));return;}
   review={revision:editorRevision,text,start,end,selection,mode,direction:d,before,after};
@@ -333,7 +375,7 @@
   if(typeof scrollLeft==="number")source.scrollLeft=scrollLeft;
  }
  function applyReview(){
-  if(!review)return;
+  if(!editorVisible()||!review)return;
   const r=review,selection=rangeSelection();
   if(composing||r.revision!==editorRevision||r.text!==source.value||r.mode!==mode||
      !selection||selection.start!==r.selection.start||selection.end!==r.selection.end){
@@ -352,7 +394,7 @@
   toast(t("reviewApplied"));
  }
  function undoReview(){
-  if(!reviewUndo)return;
+  if(!editorVisible()||!reviewUndo)return;
   const u=reviewUndo;
   if(composing||u.revision!==editorRevision||u.value!==source.value){
    clearReview();source.focus();toast(t("reviewStale"));return;
@@ -366,12 +408,17 @@
   toast(t("reviewUndone"));
  }
  function cancelReview(){
+  if(!editorVisible())return;
   review=null;reviewUI();source.focus();
  }
  function convert(){
+  if(!editorVisible())return;
   if(composing){toast(t("reviewComposition"));return;}
-  advanceEditor();
   const s=source.value;
+  // Direct keyboard/OS paste can bypass the explicit Paste and TXT reader.
+  // Bound ordinary full conversion before any revision or history change.
+  if(!withinIngestLimit(s)){toast(t("conversionTooLarge"));return;}
+  advanceEditor();
   if(!s.trim()){invalidateResult();toast(t("enter"));source.focus();return;}
   let d=mode;
   autoHintKey=null;
@@ -396,6 +443,7 @@
   ["helpBtn","helpLabel",true],
   ["clearInputBtn","clearInputLabel",true],
   ["directionGroup","directionLabel"],
+  ["ruEn","directionRuEn"],["enRu","directionEnRu"],["tgEn","directionTgEn"],["enTg","directionEnTg"],["auto","directionAuto"],
   ["historyMode","historyModeLabel"]
  ];
  function setLang(){document.documentElement.lang=lang;
@@ -407,7 +455,12 @@
    if(tooltip)control.title=label;
   }
   document.querySelectorAll("[data-i18n]").forEach(e=>e.textContent=t(e.dataset.i18n));source.placeholder=lang==="tg"?"Матнро дар ин ҷо нависед…":lang==="ru"?"Введите или вставьте текст…":"Type or paste text here…";result.placeholder=lang==="tg"?"Натиҷа дар ин ҷо пайдо мешавад…":lang==="ru"?"Результат появится здесь…":"Your result will appear here…";modeUI();count();renderHistory();reviewUI();}
- function clear(){advanceEditor();source.value="";result.value="";resultDirection=null;resultStatusKey="ready";autoHintKey=null;modeUI();count();source.focus();}
+ function canReplaceOrdinaryEditor(){
+  if(!editorVisible())return false;
+  if(composing){toast(t("editorComposition"));return false;}
+  return true;
+ }
+ function clear(){if(!canReplaceOrdinaryEditor())return;advanceEditor();source.value="";result.value="";resultDirection=null;resultStatusKey="ready";autoHintKey=null;modeUI();count();source.focus();}
  $("ruEn").onclick=()=>selectMode("ruEn");$("enRu").onclick=()=>selectMode("enRu");$("tgEn").onclick=()=>selectMode("tgEn");$("enTg").onclick=()=>selectMode("enTj");$("auto").onclick=()=>selectMode("auto");
  $("uiLang").onchange=e=>{
   const selected=e.target.value;
@@ -418,7 +471,7 @@
   }
   $("uiLang").value=lang;setLang();
  };$("convertBtn").onclick=convert;
- $("swapBtn").onclick=()=>{advanceEditor();if(!result.value){toast(t("nothing"));return;}const rev={ruEn:"enRu",enRu:"ruEn",tgEn:"enTj",enTj:"tgEn"}[last];source.value=result.value;result.value="";mode=rev;last=rev;invalidateResult();};
+ $("swapBtn").onclick=()=>{if(!canReplaceOrdinaryEditor())return;if(!result.value){toast(t("nothing"));return;}advanceEditor();const rev={ruEn:"enRu",enRu:"ruEn",tgEn:"enTj",enTj:"tgEn"}[last];source.value=result.value;result.value="";mode=rev;last=rev;invalidateResult();};
  $("clearInputBtn").onclick=clear;$("clearBtn").onclick=clear;
  $("copyBtn").onclick=async()=>{
   if(!pageActive||document.hidden===true||!result.value)return;
@@ -491,6 +544,9 @@
   try{
    const value=await navigator.clipboard.readText();if(!lease.current())return;
    if(typeof value!=="string"){toast(t("pasteInvalid"));return;}
+   // readText returns an empty string when the clipboard has no text.
+   // This is not a deliberate request to clear the existing editor.
+   if(value.length===0){toast(t("pasteEmpty"));return;}
    if(!withinIngestLimit(value)){toast(t("pasteTooLarge"));return;}
    advanceEditor();applySource(value);toast(t("pasted"));
   }
@@ -550,8 +606,8 @@
   if(!result.value){toast(t("noResult"));return;}
   if(downloadUnavailable){toast(t("downloadFailed"));return;}
   if(downloadOpening||ordinaryDownloads.size>=4){toast(t("downloadBusy"));return;}
-  const revision=editorRevision,pageEpoch=copyPageEpoch,value=result.value;
-  const current=()=>pageActive&&document.hidden!==true&&revision===editorRevision&&pageEpoch===copyPageEpoch&&result.value===value;
+  const revision=editorRevision,pageEpoch=copyPageEpoch,visibleEpoch=visibilityEpoch,value=result.value;
+  const current=()=>pageActive&&document.hidden!==true&&visibleEpoch===visibilityEpoch&&revision===editorRevision&&pageEpoch===copyPageEpoch&&result.value===value;
   downloadOpening=true;
   let entry=null,link=null;
   try{
@@ -574,13 +630,25 @@
    downloadOpening=false;
   }
  };
- $("themeBtn").onclick=()=>{const l=document.documentElement.classList.toggle("light");try{localStorage.setItem("layout-fixer-theme",l?"light":"dark");}catch{}};
- $("helpBtn").onclick=()=>toast(t("help"));source.oninput=()=>{advanceEditor();invalidateResult();};
+ $("themeBtn").onclick=()=>{
+  const light=document.documentElement.classList.toggle("light");
+  $("themeBtn").setAttribute("aria-pressed",String(light));
+  // A refused preference write does not undo the applied theme in this tab.
+  try{localStorage.setItem("layout-fixer-theme",light?"light":"dark");}catch{}
+ };
+ $("helpBtn").onclick=()=>toast(t("help"));source.oninput=e=>{
+  // Some input sequences report composition through InputEvent without the
+  // corresponding start/end event. Keep intermediate input protected; only
+  // an explicit non-composing, non-intermediate input may recover.
+  if(e?.isComposing||e?.inputType==="insertCompositionText")composing=true;
+  else if(composing&&e?.isComposing===false)composing=false;
+  advanceEditor();invalidateResult();
+ };
  // Composition events are dispatched on the textarea; use DOM listeners
  // rather than relying on nonportable oncomposition* expando properties.
  source.addEventListener("compositionstart",()=>{composing=true;advanceEditor();});
  source.addEventListener("compositionend",()=>{composing=false;});
- source.onkeydown=e=>{if(!composing&&!e.isComposing&&e.keyCode!==229&&(e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();convert();}};
+ source.onkeydown=e=>{if(!editorVisible()||e.defaultPrevented||composing||e.isComposing||e.keyCode===229||e.key!=="Enter"||!!e.ctrlKey===!!e.metaKey||e.altKey||e.shiftKey)return;e.preventDefault();if(!e.repeat)convert();};
  if(reviewAvailable){
   $("previewSelectionBtn").onclick=()=>previewRange(false);
   $("previewLastWordBtn").onclick=()=>previewRange(true);
@@ -589,7 +657,9 @@
   $("undoReviewBtn").onclick=undoReview;
   $("reviewControls").hidden=false;
  }
- try{if(localStorage.getItem("layout-fixer-theme")==="light")document.documentElement.classList.add("light");}catch{}
+ let lightRestored=false;
+ try{if(localStorage.getItem("layout-fixer-theme")==="light"){document.documentElement.classList.add("light");lightRestored=true;}}catch{}
+ $("themeBtn").setAttribute("aria-pressed",String(document.documentElement.classList.contains?.("light")??lightRestored));
  try{
   const raw=localStorage.getItem(historyKey),stored=JSON.parse(raw||"[]");
   if(Array.isArray(stored)){

@@ -62,3 +62,9 @@ jobs:
           # Exact P30 candidate is the predecessor for the new physical UI shell.
           git archive 124369edc1ea5ab2bff650951cb01456d1f8c1e3 index.html app.js layout_fixer_detection.js manifest.webmanifest sw.js assets/icon.svg assets/layout-fixer-hero.svg lossless-worker.d47dea7070e50e09.js lossless-panel.879304d4153fccde.js physical-panel.19ca02941a14f251.js physical-loader.37245e38937f030a.js | tar -x -C "$previous_p30"
           python3 scripts/native_file_acceptance.py --previous-root "$previous_p30" --previous-p30 --upgrade-only
+          # Actual merged P42 is a separate installed predecessor, not just a wrong-body fixture.
+          previous_p42="$(mktemp -d)"
+          trap 'rm -rf "$previous" "$rev6" "$previous_main" "$previous_p30" "$previous_p42"' EXIT
+          git archive 8188f8f65a908187ce0e37255a6427b82036f562 index.html app.js layout_fixer_detection.js manifest.webmanifest sw.js assets/icon.svg assets/layout-fixer-hero.svg assets/icon-maskable.62549ebe808aa271.svg lossless-worker.d47dea7070e50e09.js lossless-panel.ef501f4fc9a01da3.js physical-panel.1cd8ebde2e536873.js physical-loader.99375f82275cebda.js | tar -x -C "$previous_p42"
+          python3 scripts/native_p42_upgrade_acceptance.py --previous-root "$previous_p42"
+

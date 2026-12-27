@@ -3,9 +3,13 @@ const manifest=require("./fixtures/panel-manifest.json"),html=fs.readFileSync("i
 function fixture(protocol="https:"){
  const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(ids.length,new Set(ids).size);
  const nodes=new Map(ids.filter(x=>x.startsWith("lossless")).map(id=>[id,{id,handlers:{},textContent:"",value:"",disabled:false,open:false,hidden:true,addEventListener(n,f){this.handlers[n]=f;}}]));
- let active=null;
+ let active=null;const statusWrites=[];
  function enableNode(el){
   let disabled=el.disabled;
+  if(el.id==="losslessStatus"){
+   let value=el.textContent;
+   Object.defineProperty(el,"textContent",{get:()=>value,set(v){value=v;statusWrites.push(v);}});
+  }
   Object.defineProperty(el,"disabled",{get:()=>disabled,set(v){disabled=v;if(v&&active===el)active=null;}});
   el.focus=()=>{if(!el.disabled)active=el;};
   el.cloneNode=()=>enableNode({id:el.id,handlers:{},textContent:el.textContent,value:"",disabled:el.disabled,
@@ -14,10 +18,10 @@ function fixture(protocol="https:"){
   return el;
  }
  for(const el of nodes.values())enableNode(el);
- const downloads=[],urls=new Map(),revoked=[],workers=[],events={},mutations=[];
+ const downloads=[],urls=new Map(),revoked=[],workers=[],events={},mutations=[],hooks={};
  let currentId=0;
- const doc={get activeElement(){return active;},documentElement:{lang:"en"},hidden:false,addEventListener(n,f){events[n]=f;},getElementById:id=>nodes.get(id),body:{appendChild(){}},createElement(){return {click(){downloads.push({name:this.download,blob:urls.get(this.href)});},remove(){}};}};
- class URLMock extends URL{static createObjectURL(blob){const u="blob:fake/"+ ++currentId;urls.set(u,blob);return u;}static revokeObjectURL(u){revoked.push(u);urls.delete(u);}}
+ const doc={get activeElement(){return active;},documentElement:{lang:"en"},hidden:false,addEventListener(n,f){events[n]=f;},getElementById:id=>nodes.get(id),body:{appendChild(link){hooks.append?.(link);}},createElement(){return {click(){downloads.push({name:this.download,blob:urls.get(this.href)});hooks.click?.(this);},remove(){hooks.remove?.(this);}};}};
+ class URLMock extends URL{static createObjectURL(blob){const u="blob:fake/"+ ++currentId;urls.set(u,blob);return u;}static revokeObjectURL(u){revoked.push(u);hooks.revoke?.(u);urls.delete(u);}}
  class Reader{constructor(){this.readyState=0;}readAsArrayBuffer(file){this.readyState=1;file.arrayBuffer().then(bytes=>{if(this.readyState!==1)return;this.readyState=2;this.result=bytes;this.onload?.();},()=>this.onerror?.());}abort(){this.readyState=2;this.onabort?.();}}
  class WorkerMock{constructor(url){assert.equal(new URL(url).origin,"https://layout.invalid");assert.equal(new URL(url).pathname,"/layout-fixer/"+manifest.name);
   const w=new Worker(require.resolve("./fixtures/node-worker-wrapper.cjs"),{workerData:{name:manifest.name}});workers.push(w);this.worker=w;w.on("message",data=>this.onmessage?.({data}));w.on("error",e=>this.onerror?.(e));}
@@ -29,7 +33,7 @@ function fixture(protocol="https:"){
  const n=id=>nodes.get("lossless"+id),fire=(id,e)=>n(id).handlers[e]({target:n(id),preventDefault(){}});
  async function waitReady(){for(let j=0;j<300&&n("Download").disabled;j++)await new Promise(r=>setTimeout(r,10));assert.equal(n("Download").disabled,false);}
  function choose(file){fire("File","click");const selected=n("File");selected.files=[file];fire("File","change");}
- return {n,fire,choose,active:()=>active,workers,events,urls,downloads,revoked,waitReady,
+ return {n,fire,choose,statusWrites,active:()=>active,workers,events,urls,downloads,revoked,waitReady,hooks,
   setLang(lang){doc.documentElement.lang=lang;mutations.filter(m=>m.target===doc.documentElement).forEach(m=>m.fn([]));},
   setHidden(hidden){doc.hidden=hidden;events.visibilitychange?.();},
   observeCloseReopen(){mutations.filter(m=>m.target===n("Panel")).forEach(m=>m.fn([{attributeName:"open",oldValue:""},{attributeName:"open",oldValue:null}]));}};
@@ -148,4 +152,81 @@ test("hiding during a private read cancels it before worker transfer",async()=>{
  assert.match(n("Status").textContent,/Reading/);f.setHidden(true);f.setHidden(false);resolve(Uint8Array.of(65).buffer);
  await new Promise(r=>setTimeout(r,20));assert.equal(f.workers.length,0);assert.equal(n("Download").disabled,true);
  f.events.pagehide();
+});
+
+test("lossless selection reports only byte count and unchanged projections do not repeat live status",async()=>{
+ const f=fixture(),n=f.n;let resolve;
+ try{
+  n("Panel").open=true;f.fire("Panel","toggle");
+  const baseline=f.statusWrites.length;
+  f.fire("Panel","toggle");f.setLang("en");f.setHidden(false);
+  assert.equal(f.statusWrites.length,baseline,"unchanged live region must not be rewritten");
+  f.choose({name:"PRIVATE-NAME.txt",size:0,arrayBuffer:()=>new Promise(r=>resolve=r)});
+  assert.match(n("Status").textContent,/Input bytes: 0/);assert.doesNotMatch(n("Status").textContent,/PRIVATE-NAME/);
+  const selected=f.statusWrites.length;
+  f.setHidden(false);f.setLang("en");assert.equal(f.statusWrites.length,selected);
+  f.setLang("ru");assert.match(n("Status").textContent,/Входных байт: 0/);
+  f.setLang("tg");assert.match(n("Status").textContent,/Байтҳои вуруд: 0/);
+  f.fire("Start","click");assert.match(n("Status").textContent,/хондан|хонда мешавад/);
+  f.fire("Clear","click");assert.match(n("Status").textContent,/пок шуд/);assert.doesNotMatch(n("Status").textContent,/0/);
+  const cleared=f.statusWrites.length;
+  f.setLang("tg");f.setHidden(false);assert.equal(f.statusWrites.length,cleared);
+  resolve(new ArrayBuffer(0));await new Promise(r=>setTimeout(r,20));
+  assert.equal(f.workers.length,0);assert.equal(f.statusWrites.length,cleared);
+ }finally{f.events.pagehide();await Promise.all(f.workers.map(w=>w.terminate()));}
+});
+
+test("lossless download admission is revoked before actual anchor click on synchronous retirement",async()=>{
+ const f=fixture(),n=f.n;n("Panel").open=true;f.fire("Panel","toggle");
+ try{
+  f.choose(new Blob(["SYNTHETIC"]));f.fire("Start","click");await f.waitReady();
+  f.hooks.append=()=>{f.events.pagehide();f.events.pageshow();};
+  f.fire("Download","click");assert.equal(f.downloads.length,0);assert.equal(f.urls.size,0);
+  assert.equal(f.revoked.length,1);assert.equal(n("Download").disabled,true);
+ }finally{delete f.hooks.append;f.events.pagehide();await Promise.all(f.workers.map(w=>w.terminate()));}
+});
+
+test("lossless download reentrant start is denied and pagehide cannot resurrect its retired URL",async()=>{
+ const f=fixture(),n=f.n;n("Panel").open=true;f.fire("Panel","toggle");
+ try{
+  f.choose(new Blob(["SYNTHETIC"]));f.fire("Start","click");await f.waitReady();
+  f.hooks.click=()=>{delete f.hooks.click;f.fire("Download","click");f.events.pagehide();f.events.pageshow();};
+  f.fire("Download","click");assert.equal(f.downloads.length,1);
+  assert.equal(f.urls.size,0);assert.equal(f.revoked.length,1);
+  f.events.pagehide();assert.equal(f.revoked.length,1);
+ }finally{f.events.pagehide();await Promise.all(f.workers.map(w=>w.terminate()));}
+});
+
+test("failed URL retirement quarantines new lossless URL allocation and cleanup still visits other entries",async()=>{
+ const f=fixture(),n=f.n;n("Panel").open=true;f.fire("Panel","toggle");
+ try{
+  f.choose(new Blob(["SYNTHETIC"]));f.fire("Start","click");await f.waitReady();
+  f.fire("Download","click");f.fire("Download","click");
+  const first=[...f.urls.keys()][0];f.hooks.revoke=url=>{if(url===first)throw Error("synthetic revoke denial");};
+  assert.doesNotThrow(()=>f.events.pagehide());assert.equal(f.revoked.length,2);
+  f.events.pageshow();f.choose(new Blob(["NEXT"]));f.fire("Start","click");await f.waitReady();
+  f.fire("Download","click");assert.equal(f.downloads.length,2);assert.equal(f.urls.size,1);
+  assert.match(n("Status").textContent,/could not/i);
+  f.setLang("ru");assert.match(n("Status").textContent,/Не удалось/);
+  f.setLang("tg");assert.match(n("Status").textContent,/тасдиқ нашуд/);
+ }finally{delete f.hooks.revoke;f.events.pagehide();await Promise.all(f.workers.map(w=>w.terminate()));}
+});
+
+test("observed visibility ABA denies the old opening; confirmed cleanup permits an explicit same-result retry",async()=>{
+ const f=fixture(),n=f.n;n("Panel").open=true;f.fire("Panel","toggle");
+ try{
+  f.choose(new Blob(["SYNTHETIC"]));f.fire("Start","click");await f.waitReady();
+  f.hooks.append=()=>{f.setHidden(true);f.setHidden(false);};
+  f.fire("Download","click");assert.equal(f.downloads.length,0);
+  assert.equal(f.urls.size,0);assert.equal(f.revoked.length,1);assert.equal(n("Download").disabled,false);
+  delete f.hooks.append;
+  for(let i=0;i<5;i++)f.fire("Download","click");
+  assert.equal(f.downloads.length,4);assert.equal(f.urls.size,4);assert.match(n("Status").textContent,/Wait/);
+  for(let i=0;i<300&&f.urls.size;i++)await new Promise(r=>setTimeout(r,10));
+  assert.equal(f.urls.size,0);assert.equal(f.revoked.length,5);
+  assert.match(n("Status").textContent,/Wait/,"no asynchronous false save confirmation");
+  f.fire("Download","click");assert.equal(f.downloads.length,5);
+  assert.equal(await f.downloads[4].blob.text(),await f.downloads[0].blob.text());
+  assert.match(n("Status").textContent,/Ready to download/);
+ }finally{delete f.hooks.append;f.events.pagehide();await Promise.all(f.workers.map(w=>w.terminate()));}
 });

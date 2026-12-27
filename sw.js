@@ -1,40 +1,40 @@
 "use strict";
 // Bump this whenever the deployed shell files change.
-const SHELL_REVISION = "prototype-42-editor-actions";
+const SHELL_REVISION = "prototype-59-paste-guidance";
 const SCOPE = new URL(self.registration.scope);
 const SCOPE_CACHE_PREFIX = "layout-fixer-shell:" + encodeURIComponent(SCOPE.href) + ":";
 const CACHE_NAME = SCOPE_CACHE_PREFIX + SHELL_REVISION;
 // Retire only explicit known predecessor revisions. An installing/waiting
 // future worker may already have staged its own cache during activation.
-const RETIRED_REVISIONS = ["6","prototype-15-recovered","prototype-21-compiled-clipboard","prototype-22-ingest-lifecycle","prototype-23-shell-integrity","prototype-24-ingest-undo","prototype-25-explicit-repair","prototype-26-picker-admission","prototype-27-ime-events","prototype-28-history-focus","prototype-29-review-undo","prototype-30-clear-confirm","prototype-31-literal-input","prototype-32-physical-ime","prototype-33-profile-chooser","prototype-34-last-word-boundary","prototype-35-lossless-chooser","prototype-36-download-lifetime","prototype-37-maskable-ingest","prototype-38-copy-visibility","prototype-39-accent-contrast","prototype-40-control-boundaries","prototype-41-touch-targets"];
+const RETIRED_REVISIONS = ["6","prototype-15-recovered","prototype-21-compiled-clipboard","prototype-22-ingest-lifecycle","prototype-23-shell-integrity","prototype-24-ingest-undo","prototype-25-explicit-repair","prototype-26-picker-admission","prototype-27-ime-events","prototype-28-history-focus","prototype-29-review-undo","prototype-30-clear-confirm","prototype-31-literal-input","prototype-32-physical-ime","prototype-33-profile-chooser","prototype-34-last-word-boundary","prototype-35-lossless-chooser","prototype-36-download-lifetime","prototype-37-maskable-ingest","prototype-38-copy-visibility","prototype-39-accent-contrast","prototype-40-control-boundaries","prototype-41-touch-targets","prototype-42-editor-actions","prototype-45-recovered-editor","prototype-46-tool-targets","prototype-47-lossless-status","prototype-48-editor-admission","prototype-49-tool-admission","prototype-50-tajik-selection","prototype-51-history-visibility","prototype-52-control-semantics","prototype-53-no-result-swap","prototype-54-ime-input","prototype-55-download-visibility","prototype-56-editor-quota","prototype-57-review-direction","prototype-58-empty-paste"];
 const APP_SHELL = [
   "./",
   "./index.html",
   "./app.js",
   "./layout_fixer_detection.js",
   "./lossless-worker.d47dea7070e50e09.js",
-  "./lossless-panel.ef501f4fc9a01da3.js",
+  "./lossless-panel.8721174f7fe3a72f.js",
   "./manifest.webmanifest",
   "./assets/icon.svg",
   "./assets/layout-fixer-hero.svg",
-  "./physical-panel.1cd8ebde2e536873.js",
-  "./physical-loader.99375f82275cebda.js",
+  "./physical-panel.c170e8dedc338574.js",
+  "./physical-loader.17f57863b22932bb.js",
   "./assets/icon-maskable.62549ebe808aa271.svg"
 ].map(path => new URL(path, SCOPE).href);
 const SHELL_DOCUMENT = new URL("./index.html", SCOPE).href;
 const SHELL_URLS = new Set(APP_SHELL);
 const SHELL_DIGESTS = new Map(Object.entries({
-  "./": "a123e0c6e3f98b9dca43e342b457d91dc862f8525172777c0b0a2e57039d98ba",
-  "./index.html": "a123e0c6e3f98b9dca43e342b457d91dc862f8525172777c0b0a2e57039d98ba",
-  "./app.js": "3eebfcc75282131a8f9a294c9bf0d322946affdfcfb9faaac799118a136965aa",
+  "./": "20d45aceb9b54b5a105f9909ec0cd4db9b8294d2bbdf72ce8c598f83bd0cbe7b",
+  "./index.html": "20d45aceb9b54b5a105f9909ec0cd4db9b8294d2bbdf72ce8c598f83bd0cbe7b",
+  "./app.js": "01881f1ca691a8ec959758225482282744ab207a7e38f276a0c9a54f06af4176",
   "./layout_fixer_detection.js": "1ac62dd595cb5fd641014504c3443f9d278cfe30c22f4ee39689576a746fe266",
   "./lossless-worker.d47dea7070e50e09.js": "d47dea7070e50e09e74488c8d6d1f67d859c787fae22ee106d6aae39e8e8d29b",
-  "./lossless-panel.ef501f4fc9a01da3.js": "ef501f4fc9a01da3014e09e176622bb4d678f19ba516a160a81efd53fea9815b",
+  "./lossless-panel.8721174f7fe3a72f.js": "8721174f7fe3a72f252d15e4ee55ec070931a696abc8a2ce4bced5f9f07f0a89",
   "./manifest.webmanifest": "14be93a39da0ff0c625950a880e906362ea41ee474b03400dccf2cb8bc9cb13c",
   "./assets/icon.svg": "c56bd63547a1279390278e0553f270d9a768eaa490d6d5ea823229b969e79fbc",
   "./assets/layout-fixer-hero.svg": "3647d8f044cfb4a6dbb230ad81292b30165a1ef5d1cc5b205f67d3d40c210eee",
-  "./physical-panel.1cd8ebde2e536873.js": "1cd8ebde2e53687311df77976173a50fe8417517cbfb14a557d8f52676602756",
-  "./physical-loader.99375f82275cebda.js": "99375f82275cebda327901d5f18f00063acaea3d2eeef33b0b3ec49db950600c",
+  "./physical-panel.c170e8dedc338574.js": "c170e8dedc3385740446906be243a54945867a304281cc9d54c3d27654fe72be",
+  "./physical-loader.17f57863b22932bb.js": "17f57863b22932bb7d7098045394e7ffd14608a5b77a12e4c196df2462dd6cdd",
   "./assets/icon-maskable.62549ebe808aa271.svg": "62549ebe808aa271aa68e577fd0e789ede2778631c4402706897af2f5e93961e"
 }).map(([path,digest])=>[new URL(path,SCOPE).href,digest]));
 

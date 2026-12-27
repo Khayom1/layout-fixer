@@ -86,11 +86,179 @@ def check_literal_input_hints(driver):
       document.querySelector('#physicalImport').disabled && document.querySelector('#physicalProfileFile').disabled"""),"composing JSON cannot be imported, overwritten or cleared")
     driver.js("document.querySelector('#physicalJson').dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))")
     verify(driver.js("return !document.querySelector('#physicalImport').disabled && !document.querySelector('#physicalProfileFile').disabled"),"JSON import and file chooser reenabled after composition")
+    # Synthetic visibility and a held digest adapter; no clipboard or actual fingerprint bytes.
+    driver.js("""window.fixturePhysicalHidden=Object.getOwnPropertyDescriptor(document,'hidden');
+      window.fixturePhysicalDigest=Object.getOwnPropertyDescriptor(crypto.subtle,'digest');
+      window.fixturePhysicalDigests=[];
+      Object.defineProperty(crypto.subtle,'digest',{configurable:true,value:()=>new Promise(resolve=>fixturePhysicalDigests.push(resolve))});
+      const q=id=>document.getElementById('physical'+id);
+      window.fixturePhysicalBefore=[q('Input').value,q('Output').value,q('Json').value,q('Status').textContent,q('ImportStatus').textContent,q('InspectStatus').textContent];
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));
+      for(const name of ['Import','Remove','Clear','Preview','Inspect','Fingerprint'])q(name).dispatchEvent(new MouseEvent('click',{bubbles:true}));""")
+    try:
+        verify(driver.js("""const q=id=>document.getElementById('physical'+id);
+          return JSON.stringify([q('Input').value,q('Output').value,q('Json').value,q('Status').textContent,q('ImportStatus').textContent,q('InspectStatus').textContent])===JSON.stringify(fixturePhysicalBefore)
+            && fixturePhysicalDigests.length===0 && q('FingerprintValue').value==='';"""),"hidden explicit physical actions do not change input, preview or configuration")
+        driver.js("""Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));
+          document.querySelector('#physicalFingerprint').click();""")
+        verify(driver.js("return fixturePhysicalDigests.length===1"),"fresh visible action starts one synthetic digest")
+        driver.js("""Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));
+          Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));
+          for(let i=0;i<5;i++)document.querySelector('#physicalFingerprint').click();""")
+        verify(driver.js("""return fixturePhysicalDigests.length===1&&document.querySelector('#physicalFingerprint').getAttribute('aria-disabled')==='true'
+          && document.querySelector('#physicalFingerprintValue').value===''&&document.querySelector('#physicalFingerprintStatus').textContent==='';"""),"visibility ABA clears feedback but retains exact pending digest")
+        driver.js("fixturePhysicalDigests[0](new Uint8Array(32).buffer)")
+        wait_for(lambda:driver.js("return document.querySelector('#physicalFingerprint').getAttribute('aria-disabled')==='false'"),"old digest settles without disclosure")
+        verify(driver.js("return document.querySelector('#physicalFingerprintValue').value===''&&document.querySelector('#physicalFingerprintStatus').textContent===''"),"old synthetic digest never disclosed")
+        driver.click("#physicalFingerprint")
+        verify(driver.js("return fixturePhysicalDigests.length===2"),"explicit fresh action starts second digest only after settlement")
+        driver.js("fixturePhysicalDigests[1](new Uint8Array(32).fill(7).buffer)")
+        wait_for(lambda:driver.js("return document.querySelector('#physicalFingerprintValue').value==='07'.repeat(32)"),"fresh visible synthetic adapter result disclosed")
+    finally:
+        driver.js("""if(fixturePhysicalHidden)Object.defineProperty(document,'hidden',fixturePhysicalHidden);else delete document.hidden;
+          if(fixturePhysicalDigest)Object.defineProperty(crypto.subtle,'digest',fixturePhysicalDigest);else delete crypto.subtle.digest;
+          document.dispatchEvent(new Event('visibilitychange'));""")
     verify(value(driver,"source")=="" and value(driver,"result")=="" and storage(driver,HISTORY) is None,
            "physical literal preview does not change ordinary editor or store history")
     driver.click("#physicalClear")
     driver.click("#physicalHeading")
     verify(driver.js("return !document.querySelector('#physicalPanel').open"),"physical panel collapsed after explicit check")
+
+
+def check_recovered_feedback(driver):
+    for lang, pending, converted, shortcut in (
+        ("en","Not converted","Converted","In input: Ctrl / ⌘ + Enter to convert"),
+        ("ru","Не преобразовано","Преобразовано","В поле ввода: Ctrl / ⌘ + Enter — преобразовать"),
+        ("tg","Табдил нашудааст","Табдил ёфт","Дар майдони воридкунӣ: Ctrl / ⌘ + Enter барои табдил"),
+    ):
+        choose(driver,"uiLang",lang)
+        driver.click("#clearBtn");driver.click("#ruEn")
+        verify(driver.js("""const a=document.querySelector('#source'),b=document.querySelector('#result');
+          const status=document.querySelector('#resultStatus'),c=document.querySelector('#convertBtn'),h=document.querySelector('#sourceShortcut');
+          return a.labels.length===1 && b.labels.length===1 && a.getAttribute('aria-describedby')==='inputLang sourceShortcut detectLabel ordinaryConvertHelp'
+            && b.getAttribute('aria-describedby')==='outputLang resultCount resultStatus'
+            && a.getAttribute('aria-keyshortcuts')==='Control+Enter Meta+Enter' && c.getAttribute('aria-describedby')===h.id+' ordinaryConvertHelp'
+            && h.textContent===arguments[0] && status.getAttribute('role')==='status'
+            && status.getAttribute('aria-live')==='polite' && status.getAttribute('aria-atomic')==='true'
+            && document.querySelector('#directionGroup').getAttribute('aria-describedby')==='detectLabel';""",shortcut),
+               f"{lang} localized source shortcut and generic status descriptions")
+        driver.click("#helpBtn")
+        verify(driver.js("return document.querySelector('#toast').textContent===arguments[0]",shortcut), f"{lang} Help matches visible input-only shortcut")
+        driver.js("""window.__feedback=[0,0,0];window.__feedbackObservers=['#resultStatus','#historyPrivacyNotice','#detectLabel'].map((s,i)=>{
+          const o=new MutationObserver(records=>window.__feedback[i]+=records.length);o.observe(document.querySelector(s),{childList:true,characterData:true,subtree:true});return o;});""")
+        try:
+            for text in ("р","ру","руддщ"):input_text(driver,text)
+            verify(driver.js("return window.__feedback.join(',')==='1,0,0' && document.querySelector('#resultStatus').textContent===arguments[0]",pending),
+                   f"{lang} one generic stale-result mutation, unchanged privacy/mode text")
+            driver.js("""const e=document.querySelector('#source');e.focus();
+              for(const [flags,consume] of [[{ctrlKey:true,repeat:true},true],[{ctrlKey:true,shiftKey:true},false],
+                [{ctrlKey:true,altKey:true},false],[{ctrlKey:true,metaKey:true},false],[{ctrlKey:true,isComposing:true},false]]){
+                const ev=new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true,...flags});
+                if(e.dispatchEvent(ev)===consume || ev.defaultPrevented!==consume || document.querySelector('#result').value!=='')throw Error('unexpected shortcut');
+              }""")
+            driver.click("#convertBtn")
+            verify(driver.js("""return window.__feedback.join(',')==='2,0,0' && document.querySelector('#resultStatus').textContent===arguments[0]
+               && document.querySelector('#result').value==='hello'""",converted),
+                   f"{lang} one explicit result mutation, rejected chords did not convert")
+            choose(driver,"uiLang",lang)
+            verify(driver.js("return window.__feedback.join(',')==='2,0,0'"),f"{lang} unchanged locale does not rewrite status")
+        finally:
+            driver.js("window.__feedbackObservers.forEach(o=>o.disconnect());delete window.__feedbackObservers;delete window.__feedback")
+        verify(storage(driver,HISTORY) is None, f"{lang} default Off stays local and records no history")
+    choose(driver,"uiLang","en")
+    driver.click("#clearBtn")
+
+
+
+def check_ordinary_full_conversion_limit(driver):
+    # Synthetic direct DOM input, not native OS paste or a device benchmark.
+    verify(value(driver,"historyMode")=="off" and storage(driver,HISTORY) is None,
+        "full-conversion limit fixture starts in default private mode")
+    for locale,notice in (
+        ("en","Input exceeds 2 MiB of UTF-8. Split it into smaller parts to convert."),
+        ("ru","Ввод превышает 2 МиБ UTF-8. Разделите текст на меньшие части для преобразования."),
+        ("tg","Матни воридотӣ аз 2 МиБ UTF-8 зиёд аст. Барои табдил онро ба қисмҳои хурдтар ҷудо кунед.")
+    ):
+        choose(driver,"uiLang",locale);driver.click("#ruEn")
+        driver.js("""const s=document.querySelector('#source'),max=2*1024*1024;
+          s.value=arguments[0]==='en'?'a'.repeat(max)+'b':'😀'.repeat(max/4)+'b';
+          s.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',isComposing:false}));
+          s.setSelectionRange(0,1,'backward');""",locale)
+        verify(driver.js("return document.querySelector('#ordinaryConvertHelp').textContent.includes('UTF-8')&&document.querySelector('#ordinaryConvertHelp').getBoundingClientRect().height>0"),"localized visible ordinary conversion limit")
+        driver.click("#convertBtn")
+        verify(driver.js("""const s=document.querySelector('#source'),max=2*1024*1024;
+          const expected=arguments[0]==='en'?'a'.repeat(max)+'b':'😀'.repeat(max/4)+'b';
+          return s.value===expected&&document.querySelector('#result').value===''&&
+            document.querySelector('#toast').textContent===arguments[1]&&s.selectionStart===0&&s.selectionEnd===1&&
+            s.selectionDirection==='backward'&&s.value.length===expected.length;""",locale,notice)
+            and storage(driver,HISTORY) is None,"over-limit synthetic editor input remains exact with no result/history: "+locale)
+    # Exact byte boundary still works, then clear the synthetic disposable text.
+    driver.js("""const s=document.querySelector('#source');s.value='😀'.repeat(2*1024*1024/4);
+      s.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',isComposing:false}));""")
+    driver.click("#convertBtn")
+    verify(driver.js("return document.querySelector('#result').value===document.querySelector('#source').value&&document.querySelector('#result').value.length===2*1024*1024/2")
+           and storage(driver,HISTORY) is None,"exact two MiB synthetic input remains supported and private")
+    driver.click("#clearBtn");choose(driver,"uiLang","en")
+
+
+def check_control_semantics(driver):
+    # Real WebDriver computed accessible names and keyboard activation. This
+    # fixture does not stand in for listening with TalkBack or another AT.
+    names={
+        "en":("Light theme",["RU → EN — Russian to English","EN → RU — English to Russian","TJ → EN — Tajik to English","EN → TJ — English to Tajik","AUTO — Automatic detection"]),
+        "ru":("Светлая тема",["RU → EN — с русского на английский","EN → RU — с английского на русский","TJ → EN — с таджикского на английский","EN → TJ — с английского на таджикский","АВТО — Автоопределение"]),
+        "tg":("Мавзӯи равшан",["RU → EN — аз русӣ ба англисӣ","EN → RU — аз англисӣ ба русӣ","TJ → EN — аз тоҷикӣ ба англисӣ","EN → TJ — аз англисӣ ба тоҷикӣ","ХУДКОР — Муайянкунии худкор"])
+    }
+    controls=["ruEn","enRu","tgEn","enTg","auto"]
+    theme_key="layout-fixer-theme"
+    input_text(driver,"synthetic accessibility draft")
+    before=(value(driver,"source"),value(driver,"result"),storage(driver,HISTORY),storage(driver,PREFERENCE))
+    original=driver.js("return document.documentElement.classList.contains('light')")
+    stored=storage(driver,theme_key)
+    verify(driver.js("return document.querySelector('#themeBtn').getAttribute('aria-pressed')===String(document.documentElement.classList.contains('light'))"),
+           "initial theme pressed state matches applied document")
+    # A synthetic preference failure affects only this disposable test origin.
+    driver.js("""window.__themeSetItem=Storage.prototype.setItem;
+      const old=window.__themeSetItem,key=arguments[0];
+      Storage.prototype.setItem=function(k,v){if(k===key)throw Error('fixture theme write denied');return old.call(this,k,v);};""",theme_key)
+    try:
+        driver.type_keys("#themeBtn","\ue007")
+        verify(driver.js("""return document.activeElement.id==='themeBtn' &&
+          document.documentElement.classList.contains('light')!==arguments[0] &&
+          document.querySelector('#themeBtn').getAttribute('aria-pressed')===String(!arguments[0])""",original),
+               "keyboard light-theme toggle reports applied state despite refused storage write")
+        verify(storage(driver,theme_key)==stored,"refused theme write preserves saved preference")
+        for lang,(theme_name,directions) in names.items():
+            choose(driver,"uiLang",lang)
+            verify(driver.call("GET",f"/element/{driver.element('#themeBtn')}/computedlabel")==theme_name,
+                   f"{lang} computed light-theme toggle name stays stable")
+            verify(driver.js("return document.querySelector('#themeBtn').getAttribute('aria-pressed')===String(!arguments[0])",original),
+                   f"{lang} locale switch does not change applied theme")
+            for ident,expected in zip(controls,directions):
+                selector="#"+ident
+                verify(driver.call("GET",f"/element/{driver.element(selector)}/computedlabel")==expected,
+                       f"{lang} {ident} computed name contains visible code and full localized direction")
+                verify(driver.js("""const e=document.getElementById(arguments[0]);return e.textContent.trim()!=='' &&
+                    e.getAttribute('aria-label').startsWith(e.textContent.trim()+' — ');""",ident),
+                       f"{lang} {ident} exact visible label is a prefix of accessible name")
+                driver.type_keys(selector,"\ue007")
+                verify(driver.js("""return document.activeElement.id===arguments[0] &&
+                  document.getElementById(arguments[0]).getAttribute('aria-pressed')==='true' &&
+                  document.querySelectorAll('#directionGroup [aria-pressed=true]').length===1""",ident),
+                       f"{lang} {ident} keyboard activation retains focus and exactly one pressed direction")
+            verify((value(driver,"source"),value(driver,"result"),storage(driver,HISTORY),storage(driver,PREFERENCE))==before,
+                   f"{lang} accessible direction and theme changes preserve editor and history")
+    finally:
+        # Return to the exact original applied theme without changing saved bytes.
+        try:
+            if driver.js("return document.documentElement.classList.contains('light')")!=original:
+                driver.type_keys("#themeBtn","\ue007")
+        finally:
+            driver.js("Storage.prototype.setItem=window.__themeSetItem;delete window.__themeSetItem")
+    verify(storage(driver,theme_key)==stored and driver.js("return document.querySelector('#themeBtn').getAttribute('aria-pressed')===String(document.documentElement.classList.contains('light'))"),
+           "restored applied theme, unchanged saved preference and matching pressed state")
+    choose(driver,"uiLang","en")
+    driver.click("#clearBtn")
 
 
 def check_keyboard(driver):
@@ -107,6 +275,39 @@ def check_keyboard(driver):
     verify(value(driver,"result")=="" and driver.js("return document.querySelector('#copyBtn').disabled"),
            "empty conversion leaves no stale copy action")
     verify(driver.js("return document.activeElement.id")=="source","empty conversion returns useful source focus")
+
+
+def check_review_direction_context(driver):
+    # The focused title and Apply refer to the same visible localized
+    # direction; no raw before/after text is added to accessible descriptions.
+    labels={
+        "en":("Russian → English","Tajik → English","English → Tajik"),
+        "ru":("Русский → Английский","Таджикский → Английский","Английский → Таджикский"),
+        "tg":("Русӣ → Англисӣ","Тоҷикӣ → Англисӣ","Англисӣ → Тоҷикӣ"),
+    }
+    try:
+        for language,directions in labels.items():
+            choose(driver,"uiLang",language)
+            for button,text,direction in zip(("ruEn","auto","enTg"),("руддщ","ғ","~g"),directions):
+                driver.click("#"+button)
+                input_text(driver,text)
+                driver.js("const e=document.querySelector('#source');e.focus();e.setSelectionRange(0,e.value.length,'backward')")
+                before=(value(driver,"source"),value(driver,"result"),storage(driver,HISTORY),storage(driver,PREFERENCE))
+                driver.click("#previewSelectionBtn")
+                verify(driver.js("""const d=document.querySelector('#reviewDirection');
+                  return document.activeElement.id==='reviewTitle'&&!document.querySelector('#reviewPanel').hidden&&
+                    d.textContent===arguments[0]&&['reviewTitle','applyReviewBtn'].every(id=>{
+                      const e=document.getElementById(id);
+                      return e.getAttribute('aria-describedby')==='reviewDirection'&&
+                        document.getElementById(e.getAttribute('aria-describedby'))===d;
+                    });""",direction),"focused review and Apply describe exact visible "+language+" "+direction)
+                verify((value(driver,"source"),value(driver,"result"),storage(driver,HISTORY),storage(driver,PREFERENCE))==before,
+                       "review direction description leaves editor/history unchanged")
+                driver.click("#cancelReviewBtn")
+                verify(driver.js("return document.querySelector('#reviewPanel').hidden&&document.querySelector('#reviewDirection').textContent===''&&document.activeElement.id==='source'"),
+                       "cancel clears direction text and returns focus")
+    finally:
+        choose(driver,"uiLang","en")
 
 
 def check_review(driver):
@@ -133,6 +334,16 @@ def check_review(driver):
     driver.click("#previewSelectionBtn")
     verify(driver.js("return document.querySelector('#reviewAfter').textContent==='world' && !document.querySelector('#undoReviewBtn').disabled"),
            "second preview retains last actual correction undo")
+    saved=(value(driver,"source"),value(driver,"result"),storage(driver,HISTORY))
+    for language,notice in (("en","Nothing to swap"),("ru","Нет текста для обмена"),("tg","Барои иваз кардан натиҷа нест")):
+        choose(driver,"uiLang",language)
+        driver.click("#swapBtn")
+        verify(driver.js("""const s=document.querySelector('#source');return !document.querySelector('#reviewPanel').hidden&&
+            document.querySelector('#reviewAfter').textContent==='world'&&!document.querySelector('#undoReviewBtn').disabled&&
+            s.selectionStart===6&&s.selectionEnd===11&&document.querySelector('#toast').textContent===arguments[0];""",notice)
+            and (value(driver,"source"),value(driver,"result"),storage(driver,HISTORY))==saved,
+            "empty Swap retains exact editor, pending preview and Undo: "+language)
+    choose(driver,"uiLang","en")
     driver.click("#cancelReviewBtn")
     driver.js("document.querySelector('#source').setSelectionRange(5,5)")
     driver.click("#previewSelectionBtn")
@@ -164,6 +375,31 @@ def check_review(driver):
             driver.js("const e=document.querySelector('#source');e.setSelectionRange(0,e.value.length)")
             driver.click("#previewSelectionBtn")
             verify(driver.js("return document.querySelector('#reviewAfter').textContent===arguments[0]",corrected),"explicit full selection remains available")
+    pair_hints={"en":"Select the whole two-character Tajik layout sequence (for example, ~g).",
+                "ru":"Выделите всю двухсимвольную последовательность таджикской раскладки (например, ~g).",
+                "tg":"Тамоми пайдарпаии дуаломатии раскладкаи тоҷикиро интихоб кунед (масалан, ~g)."}
+    for language,hint in pair_hints.items():
+        choose(driver,"uiLang",language)
+        driver.click("#enTg")
+        input_text(driver,"A ~g Z")
+        before=(value(driver,"source"),value(driver,"result"),storage(driver,HISTORY))
+        for start,end in ((2,3),(3,4)):
+            driver.js("const e=document.querySelector('#source');e.setSelectionRange(arguments[0],arguments[1],'backward')",start,end)
+            driver.click("#previewSelectionBtn")
+            verify(driver.js("""const s=document.querySelector('#source');return document.querySelector('#reviewPanel').hidden&&document.querySelector('#applyReviewBtn').disabled&&
+               document.querySelector('#toast').textContent===arguments[0]&&s.selectionStart===arguments[1]&&
+               s.selectionEnd===arguments[2]&&s.selectionDirection==='backward';""",hint,start,end)
+                   and (value(driver,"source"),value(driver,"result"),storage(driver,HISTORY))==before,
+                   "partial Tajik conversion token refuses without touching editor/history: "+language)
+        driver.js("document.querySelector('#source').setSelectionRange(2,4,'backward')")
+        driver.click("#previewSelectionBtn")
+        verify(driver.js("return document.querySelector('#reviewAfter').textContent==='ғ'"),"complete Tajik two-key range previews exactly")
+        driver.click("#applyReviewBtn")
+        verify(value(driver,"source")=="A ғ Z","complete Tajik pair replaces only reviewed range")
+        driver.click("#undoReviewBtn")
+        verify(driver.js("""const s=document.querySelector('#source');return s.value==='A ~g Z'&&
+            s.selectionStart===2&&s.selectionEnd===4&&s.selectionDirection==='backward';""")
+               and storage(driver,HISTORY)==before[2],"undo restores full token and history: "+language)
     choose(driver,"uiLang","en")
     driver.click("#enRu")
     input_text(driver,"rf .,rf")
@@ -192,7 +428,7 @@ def check_history_focus(driver):
     verify(driver.js("""const rows=[...document.querySelectorAll('.history-item')];return rows.length===2&&
       rows.every((r,i)=>{const [label,open,del]=r.children;return open.getAttribute('aria-label')==='Open history item '+(i+1)&&
         del.getAttribute('aria-label')==='Delete history item '+(i+1)&&open.getAttribute('aria-describedby')===label.id&&
-        del.getAttribute('aria-describedby')===label.id&&open.getBoundingClientRect().height>=40&&del.getBoundingClientRect().width>=40;});"""),
+        del.getAttribute('aria-describedby')===label.id&&[open,del].every(e=>e.getBoundingClientRect().height>=43.99&&e.getBoundingClientRect().width>=43.99);});"""),
         "native history actions have distinct labels, matching descriptions and usable target sizes")
     driver.js("window.staleHistoryDelete=document.querySelector('.history-item button:nth-of-type(2)');window.staleHistoryDelete.focus()")
     choose(driver,"uiLang","ru")
@@ -233,6 +469,23 @@ def check_file_and_privacy(driver,origin):
     verify(value(driver,"historyMode")=="persistent" and storage(driver,HISTORY) is not None,"history survives actual reload")
     saved=storage(driver,HISTORY)
     input_text(driver,"unsaved draft")
+    verify(driver.js("""const key=arguments[0],pref=arguments[1],row=document.querySelector('.history-item'),
+      [label,open,remove]=row.children,clear=document.querySelector('#clearHistoryBtn'),select=document.querySelector('#historyMode'),
+      input=document.querySelector('#source'),result=document.querySelector('#result'),saved=localStorage.getItem(key),
+      mode=localStorage.getItem(pref),original=window.confirm,hidden=Object.getOwnPropertyDescriptor(document,'hidden');
+      let calls=0;
+      const visibility=value=>{Object.defineProperty(document,'hidden',{configurable:true,value});document.dispatchEvent(new Event('visibilitychange'));};
+      const intact=()=>input.value==='unsaved draft'&&result.value===''&&row.isConnected&&document.querySelectorAll('.history-item').length===1&&
+        localStorage.getItem(key)===saved&&localStorage.getItem(pref)===mode&&select.value===mode;
+      try{
+        window.confirm=()=>{calls++;return true;};visibility(true);
+        open.click();remove.click();clear.click();select.value='session';select.dispatchEvent(new Event('change',{bubbles:true}));
+        if(calls!==0||!intact())return false;
+        visibility(false);window.confirm=()=>{calls++;visibility(true);visibility(false);return true;};
+        open.click();clear.click();return calls===2&&intact();
+      }finally{window.confirm=original;if(hidden)Object.defineProperty(document,'hidden',hidden);else delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));}""",HISTORY,PREFERENCE),
+      "synthetic visibility retirement denies history mutations and confirmation ABA, preserving exact stored bytes and editor")
     driver.click(".history-item button")
     verify("Replace the current input and result" in driver.call("GET","/alert/text"),"history replacement confirmation is explicit")
     driver.call("POST","/alert/dismiss",{})
@@ -281,7 +534,7 @@ def check_ingest_lifecycle(driver):
     driver.js("""window.fixtureReads=0;window.fixturePicker=0;window.fixturePayload=null;
       Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText(){
         window.fixtureReads++;if(window.fixturePayload!==null)return Promise.resolve(window.fixturePayload);
-        return new Promise(resolve=>window.fixtureResolve=resolve);
+        return new Promise((resolve,reject)=>{window.fixtureResolve=resolve;window.fixtureReject=reject;});
       }}});
       window.fixturePickerClick=HTMLInputElement.prototype.click;
       HTMLInputElement.prototype.click=function(){if(this.id==='fileInput')window.fixturePicker++;else window.fixturePickerClick.call(this);};""")
@@ -290,20 +543,26 @@ def check_ingest_lifecycle(driver):
         verify(driver.js("return window.fixtureReads===1"),"deliberate paste starts one synthetic clipboard read")
         driver.js("""window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));
           document.querySelector('#pasteBtn').click();document.querySelector('#importBtn').click();
+          for(const id of ['clearInputBtn','clearBtn','swapBtn','convertBtn','previewSelectionBtn','previewLastWordBtn'])document.getElementById(id).click();
+          const key=new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true,cancelable:true});document.getElementById('source').dispatchEvent(key);window.fixtureRetiredKeyConsumed=key.defaultPrevented;
           window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
           window.fixtureResolve('old page text');""")
         verify(driver.js("return window.fixtureReads===1 && window.fixturePicker===0"),"hidden document admits no synthetic clipboard or picker action")
         verify([value(driver,"source"),value(driver,"result")]==before,"old pending paste cannot overwrite restored DOM editor")
+        verify(driver.js("return !window.fixtureRetiredKeyConsumed && document.querySelector('#reviewPanel').hidden"),"retired page cannot preview, clear, swap, convert or consume shortcut")
         driver.js("""const source=document.querySelector('#source');
           window.fixtureCompositionStart=0;window.fixtureCompositionEnd=0;
           source.addEventListener('compositionstart',()=>window.fixtureCompositionStart++,{once:true});
           source.addEventListener('compositionend',()=>window.fixtureCompositionEnd++,{once:true});
           window.fixtureBeforeIMEPicker=document.querySelector('#fileInput');
           source.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:'synthetic'}));
-          document.querySelector('#pasteBtn').click();document.querySelector('#importBtn').click();""")
+          document.querySelector('#pasteBtn').click();document.querySelector('#importBtn').click();
+          window.fixtureCompositionSelection=[source.selectionStart,source.selectionEnd,source.selectionDirection];
+          for(const id of ['clearInputBtn','clearBtn','swapBtn','convertBtn'])document.getElementById(id).click();""")
         verify(driver.js("return window.fixtureCompositionStart===1 && window.fixtureCompositionEnd===0"),"actual DOM start event received before composition ends")
         verify(driver.js("return window.fixtureReads===1 && window.fixturePicker===0 && document.querySelector('#fileInput')===window.fixtureBeforeIMEPicker"),"composition blocks both ingest actions")
         verify([value(driver,"source"),value(driver,"result")]==before,"composition retains existing editor text and result")
+        verify(driver.js("const s=document.querySelector('#source');return JSON.stringify([s.selectionStart,s.selectionEnd,s.selectionDirection])===JSON.stringify(window.fixtureCompositionSelection)"),"composition retains selection after destructive editor controls")
         driver.js("document.querySelector('#source').dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'synthetic'}))")
         verify(driver.js("return window.fixtureCompositionEnd===1"),"actual DOM end event received before new chooser")
         # Two dialog admissions, actual detached/native input nodes and
@@ -321,6 +580,27 @@ def check_ingest_lifecycle(driver):
         wait_for(lambda:value(driver,"source")=="fresh picker text","latest explicit chooser accepts exact file")
         input_text(driver,"руддщ");driver.click("#convertBtn")
         verify([value(driver,"source"),value(driver,"result")]==before,"restore synthetic editor for paste acceptance")
+        # Synthetic permission denial only: never access an OS clipboard or
+        # execute the suggested manual paste action.
+        manual_guidance={
+            "en":"Automatic paste failed. Focus INPUT, then press Ctrl/⌘+V or touch and hold to choose Paste.",
+            "ru":"Не удалось вставить автоматически. Выберите поле ВВОД: Ctrl/⌘+V или долгое нажатие → «Вставить».",
+            "tg":"Гузоштани худкор нашуд. Майдони МАТНИ ВОРИДОТӢ-ро интихоб кунед: Ctrl/⌘+V ё дароз пахш карда, «Гузоштан»-ро интихоб кунед.",
+        }
+        paste_history=storage(driver,HISTORY)
+        for language,message in manual_guidance.items():
+            choose(driver,"uiLang",language)
+            driver.js("window.fixturePayload=null;delete window.fixtureReject;window.fixtureBeforeDenied=window.fixtureReads;const s=document.querySelector('#source');s.setSelectionRange(0,5,'backward')")
+            driver.click("#pasteBtn")
+            wait_for(lambda:driver.js("return typeof window.fixtureReject==='function'&&window.fixtureReads===window.fixtureBeforeDenied+1"),"one deliberate synthetic clipboard read "+language)
+            driver.js("document.querySelector('#result').focus();window.fixtureReject(new DOMException('synthetic private failure','NotAllowedError'));delete window.fixtureReject")
+            wait_for(lambda:driver.js("return document.querySelector('#toast').textContent===arguments[0]",message),"localized manual paste guidance "+language)
+            verify(driver.js("""const s=document.querySelector('#source');return document.activeElement.id==='result'&&
+                s.selectionStart===0&&s.selectionEnd===5&&s.selectionDirection==='backward'&&
+                window.fixtureReads===window.fixtureBeforeDenied+1;""") and
+                [value(driver,"source"),value(driver,"result")]==before and storage(driver,HISTORY)==paste_history,
+                "denied paste retains editor, selection, external focus and history with no retry")
+        choose(driver,"uiLang","en")
         driver.js("window.fixturePayload='😀'.repeat(524288)+'x';document.querySelector('#pasteBtn').click()")
         wait_for(lambda:driver.js("return document.querySelector('#toast').textContent.includes('Clipboard text exceeds 2 MiB')"),"oversized UTF-8 paste reports local limit")
         verify([value(driver,"source"),value(driver,"result")]==before,"oversized paste preserves existing editor")
@@ -332,11 +612,58 @@ def check_ingest_lifecycle(driver):
         driver.js("window.fixturePayload='😀'.repeat(524288)+'x';document.querySelector('#pasteBtn').click()")
         wait_for(lambda:driver.js("return document.querySelector('#toast').textContent.includes('Clipboard text exceeds 2 MiB')"),"failed paste while correction undo exists")
         verify(value(driver,"source")=="hello" and driver.js("return !document.querySelector('#undoReviewBtn').disabled"),"failed paste retains exact undo")
+        # Empty readText also means no text may exist on the clipboard.
+        # It is not an explicit Clear action and cannot discard correction Undo.
+        empty_messages={
+            "en":"No text was available on the clipboard. Nothing was replaced.",
+            "ru":"В буфере обмена нет текста. Ничего не заменено.",
+            "tg":"Дар буфери мубодила матн нест. Ҳеҷ чиз иваз нашуд.",
+        }
+        empty_history=storage(driver,HISTORY)
+        for language,message in empty_messages.items():
+            choose(driver,"uiLang",language)
+            driver.js("window.fixturePayload='';document.querySelector('#pasteBtn').click()")
+            wait_for(lambda:driver.js("return document.querySelector('#toast').textContent===arguments[0]",message),"empty synthetic clipboard "+language)
+            verify(value(driver,"source")=="hello" and value(driver,"result")=="" and
+                   driver.js("return !document.querySelector('#undoReviewBtn').disabled") and
+                   storage(driver,HISTORY)==empty_history,"empty clipboard keeps exact pending Undo "+language)
+        choose(driver,"uiLang","en")
         driver.click("#undoReviewBtn")
         verify([value(driver,"source"),value(driver,"result")]==before,"undo after failed paste restores exact editor and result")
+        driver.js("window.fixturePayload='';document.querySelector('#pasteBtn').click()")
+        wait_for(lambda:driver.js("return document.querySelector('#toast').textContent===arguments[0]",empty_messages["en"]),"empty read with existing result")
+        verify([value(driver,"source"),value(driver,"result")]==before and storage(driver,HISTORY)==empty_history,
+               "empty clipboard does not erase actual result or history")
+        driver.js("window.fixturePayload=' \t ';document.querySelector('#pasteBtn').click()")
+        wait_for(lambda:value(driver,"source")==" \t ","actual whitespace remains valid clipboard text")
+        verify(value(driver,"result")=="" and storage(driver,HISTORY)==empty_history,"whitespace is deliberately admitted text")
         driver.js("window.fixturePayload='fresh synthetic text';document.querySelector('#pasteBtn').click()")
         wait_for(lambda:value(driver,"source")=="fresh synthetic text","explicit fresh paste succeeds after invalidation")
         verify(value(driver,"result")=="" and driver.js("return document.querySelector('#copyBtn').disabled"),"fresh paste invalidates the old result")
+        # No-result Swap is a no-op, not a newer accepted editor replacement.
+        # Both delayed adapters are synthetic and the origin is disposable.
+        saved_history=storage(driver,HISTORY)
+        driver.js("window.fixturePayload=null;delete window.fixtureResolve;")
+        driver.click("#pasteBtn")
+        wait_for(lambda:driver.js("return typeof window.fixtureResolve==='function'"),"explicit pending synthetic paste")
+        driver.click("#swapBtn")
+        verify(driver.js("return document.querySelector('#toast').textContent==='Nothing to swap'") and value(driver,"source")=="fresh synthetic text","empty Swap leaves pending paste")
+        driver.js("window.fixtureResolve('after empty swap paste');delete window.fixtureResolve;")
+        wait_for(lambda:value(driver,"source")=="after empty swap paste","original paste settles without another action")
+        driver.js("""window.fixtureSwapFileOriginal=File.prototype.arrayBuffer;
+          File.prototype.arrayBuffer=function(){if(this.name==='empty-swap.txt')return new Promise(resolve=>window.fixtureSwapFileResolve=resolve);return window.fixtureSwapFileOriginal.call(this);};""")
+        try:
+            driver.click("#importBtn")
+            driver.js("""const p=document.querySelector('#fileInput'),d=new DataTransfer();
+              d.items.add(new File(['synthetic'],'empty-swap.txt'));p.files=d.files;p.dispatchEvent(new Event('change',{bubbles:true}));""")
+            wait_for(lambda:driver.js("return typeof window.fixtureSwapFileResolve==='function'"),"explicit pending synthetic TXT read")
+            driver.click("#swapBtn")
+            verify(driver.js("return document.querySelector('#toast').textContent==='Nothing to swap'") and value(driver,"source")=="after empty swap paste","empty Swap leaves pending TXT")
+            driver.js("window.fixtureSwapFileResolve(new TextEncoder().encode('after empty swap file').buffer);delete window.fixtureSwapFileResolve;")
+            wait_for(lambda:value(driver,"source")=="after empty swap file","original TXT settles without another action")
+            verify(value(driver,"result")=="" and storage(driver,HISTORY)==saved_history,"no-result Swap and accepted synthetic reads create no history")
+        finally:
+            driver.js("File.prototype.arrayBuffer=window.fixtureSwapFileOriginal;delete window.fixtureSwapFileOriginal;")
         # Bound actual unresolved adapter operations, not just the newest
         # logical editor admission; PageTransitionEvent cannot release them.
         input_text(driver,"руддщ");driver.click("#convertBtn")
@@ -377,6 +704,46 @@ def check_ingest_lifecycle(driver):
         driver.js("""HTMLInputElement.prototype.click=window.fixturePickerClick;delete navigator.clipboard;
           if(window.fixtureLeaseFileOriginal)File.prototype.arrayBuffer=window.fixtureLeaseFileOriginal;
           if(Object.hasOwn(window,'fixtureHiddenOwn')){if(window.fixtureHiddenOwn)Object.defineProperty(document,'hidden',window.fixtureHiddenOwn);else delete document.hidden;}""")
+
+
+def check_ordinary_ime_input_events(driver):
+    # Actual DOM InputEvents with explicit synthetic flag/type combinations,
+    # not an OS keyboard, IME, clipboard or real composition claim.
+    choose(driver,"uiLang","en")
+    driver.click("#ruEn")
+    for started,flag,kind in ((True,True,"insertCompositionText"),(False,True,"insertText"),(False,False,"insertCompositionText")):
+        input_text(driver,"руддщ")
+        driver.js("""const s=document.querySelector('#source');
+            if(arguments[0])s.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true,data:'synthetic'}));
+            s.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:arguments[1],inputType:arguments[2]}));
+            s.dispatchEvent(new Event('input',{bubbles:true}));s.setSelectionRange(0,5,'backward');""",started,flag,kind)
+        before=(value(driver,"source"),value(driver,"result"),storage(driver,HISTORY))
+        driver.js("""const s=document.querySelector('#source');
+            const key=new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true,cancelable:true});
+            s.dispatchEvent(key);window.fixtureImeKeyConsumed=key.defaultPrevented;""")
+        driver.click("#convertBtn")
+        verify(driver.js("return !window.fixtureImeKeyConsumed && document.querySelector('#toast').textContent==='Finish typing before converting.'") and
+               (value(driver,"source"),value(driver,"result"),storage(driver,HISTORY))==before,
+               "ordinary intermediate input protects conversion with or without compositionstart")
+        driver.click("#previewSelectionBtn")
+        driver.click("#clearInputBtn")
+        verify(driver.js("""const s=document.querySelector('#source');return document.querySelector('#reviewPanel').hidden&&
+               s.selectionStart===0&&s.selectionEnd===5&&s.selectionDirection==='backward';""") and
+               (value(driver,"source"),value(driver,"result"),storage(driver,HISTORY))==before,
+               "ordinary intermediate input protects selection and clear")
+        # An intermediate input type wins over its false flag, whereas a
+        # generic input event has no isComposing observation at all.
+        driver.js("""const s=document.querySelector('#source');s.dispatchEvent(new InputEvent('input',
+            {bubbles:true,isComposing:false,inputType:'insertCompositionText'}));""")
+        driver.click("#convertBtn")
+        verify((value(driver,"source"),value(driver,"result"),storage(driver,HISTORY))==before,
+               "intermediate input with false flag does not recover prematurely")
+        driver.js("""document.querySelector('#source').dispatchEvent(new InputEvent('input',
+            {bubbles:true,isComposing:false,inputType:'insertText'}));""")
+        verify((value(driver,"source"),value(driver,"result"),storage(driver,HISTORY))==before,
+               "explicit final input without compositionend never replays conversion")
+        driver.click("#convertBtn")
+        verify(value(driver,"source")=="руддщ" and value(driver,"result")=="hello","fresh explicit conversion works after final input")
 
 
 def check_copy_visibility(driver):
@@ -425,6 +792,119 @@ def check_copy_visibility(driver):
           document.dispatchEvent(new Event('visibilitychange'));""")
 
 
+def check_ordinary_download_visibility(driver):
+    # Disposable DOM and generated-anchor interceptor only: no real OS save
+    # or native visibility transition is claimed.
+    choose(driver,"uiLang","en")
+    driver.click("#ruEn")
+    input_text(driver,"руддщ")
+    driver.click("#convertBtn")
+    before=(value(driver,"source"),value(driver,"result"),storage(driver,HISTORY))
+    driver.js("""window.ordinaryDownloadFixture={create:URL.createObjectURL,revoke:URL.revokeObjectURL,
+      append:document.body.appendChild,appendOwn:Object.getOwnPropertyDescriptor(document.body,'appendChild'),
+      hiddenOwn:Object.getOwnPropertyDescriptor(document,'hidden'),click:HTMLAnchorElement.prototype.click,
+      created:[],revoked:[],clicks:[],phase:'url'};
+      const f=ordinaryDownloadFixture;
+      f.restoreHidden=()=>{if(f.hiddenOwn)Object.defineProperty(document,'hidden',f.hiddenOwn);else delete document.hidden;};
+      f.retire=()=>{try{Object.defineProperty(document,'hidden',{configurable:true,value:true});
+        document.dispatchEvent(new Event('visibilitychange'));
+        Object.defineProperty(document,'hidden',{configurable:true,value:false});
+        document.dispatchEvent(new Event('visibilitychange'));}finally{f.restoreHidden();}};
+      URL.createObjectURL=function(blob){const u=f.create.call(URL,blob);f.created.push(u);
+        if(f.phase==='url')f.retire();return u;};
+      URL.revokeObjectURL=function(url){f.revoked.push(url);return f.revoke.call(URL,url);};
+      document.body.appendChild=function(node){const result=f.append.call(this,node);
+        if(node instanceof HTMLAnchorElement&&node.download==='layout-fixed.txt'&&f.phase==='append')f.retire();
+        return result;};
+      HTMLAnchorElement.prototype.click=function(){
+        if(this.download!=='layout-fixed.txt')return f.click.call(this);
+        f.clicks.push(this.getAttribute('href'));
+      };""")
+    try:
+        for count,phase in enumerate(("url","append"),1):
+            driver.js("ordinaryDownloadFixture.phase=arguments[0]",phase)
+            driver.click("#downloadBtn")
+            verify(driver.js("""const f=ordinaryDownloadFixture;return f.created.length===arguments[0]&&
+                f.revoked.length===arguments[0]&&f.revoked.every((url,i)=>url===f.created[i])&&f.clicks.length===0&&
+                !document.querySelector('a[download="layout-fixed.txt"]');""",count),
+                "observed hidden-visible retirement at "+phase+" prevents generated anchor dispatch and revokes exact startup URL")
+            verify((value(driver,"source"),value(driver,"result"),storage(driver,HISTORY))==before,
+                "retired ordinary download preserves editor and saved history")
+        driver.js("ordinaryDownloadFixture.phase='none'")
+        driver.click("#downloadBtn")
+        verify(driver.js("""const f=ordinaryDownloadFixture;return f.created.length===3&&f.clicks.length===1&&
+            f.clicks[0]===f.created[2]&&!document.querySelector('a[download="layout-fixed.txt"]');"""),
+            "fresh deliberate visible retry creates one intercepted anchor")
+        wait_for(lambda:driver.js("""const f=ordinaryDownloadFixture;return f.revoked.length===3&&
+            f.revoked.every((url,i)=>url===f.created[i]);"""),"all exact synthetic startup URLs revoked once")
+        verify((value(driver,"source"),value(driver,"result"),storage(driver,HISTORY))==before,
+            "fresh intercepted retry preserves editor/history")
+    finally:
+        driver.js("""const f=ordinaryDownloadFixture;f.restoreHidden();
+          // Release any outstanding app-owned startup before restoring the hooks.
+          window.dispatchEvent(new Event('pagehide'));window.dispatchEvent(new Event('pageshow'));
+          URL.createObjectURL=f.create;URL.revokeObjectURL=f.revoke;
+          if(f.appendOwn)Object.defineProperty(document.body,'appendChild',f.appendOwn);else delete document.body.appendChild;
+          HTMLAnchorElement.prototype.click=f.click;
+          for(const url of f.created){if(!f.revoked.includes(url))f.revoke.call(URL,url);}
+          delete window.ordinaryDownloadFixture;""")
+
+
+def check_lossless_download_scope(driver):
+    # Actual disposable DOM + Worker, synthetic generated-anchor interception
+    # and lifecycle events only. No OS file download, picker or BFCache claim.
+    choose(driver,"uiLang","en")
+    before=(value(driver,"source"),value(driver,"result"),storage(driver,HISTORY))
+    if not driver.js("return document.querySelector('#losslessPanel').open"):
+        driver.click("#losslessFileTitle")
+    wait_for(lambda:driver.js("return !document.querySelector('#losslessFile').disabled"),"lossless picker available")
+    def stage():
+        driver.js("""const p=document.querySelector('#losslessFile');
+          p.addEventListener('click',event=>event.preventDefault(),{once:true});
+          p.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+          const dt=new DataTransfer();dt.items.add(new File(['synthetic fixture'],'fixture.txt'));
+          p.files=dt.files;p.dispatchEvent(new Event('change',{bubbles:true}));""")
+        verify(driver.js("return !document.querySelector('#losslessStart').disabled"),"synthetic lossless input admitted")
+        driver.click("#losslessStart")
+        wait_for(lambda:driver.js("return !document.querySelector('#losslessDownload').disabled"),"synthetic lossless Worker ready")
+    driver.js("""window.losslessFixture={create:URL.createObjectURL,revoke:URL.revokeObjectURL,
+      append:document.body.appendChild,appendOwn:Object.getOwnPropertyDescriptor(document.body,'appendChild'),
+      click:HTMLAnchorElement.prototype.click,created:[],revoked:[],clicks:0,phase:'append'};
+      const f=losslessFixture;f.retire=()=>{window.dispatchEvent(new Event('pagehide'));window.dispatchEvent(new Event('pageshow'));};
+      URL.createObjectURL=function(blob){const u=f.create.call(URL,blob);f.created.push(u);return u;};
+      URL.revokeObjectURL=function(url){f.revoked.push(url);return f.revoke.call(URL,url);};
+      document.body.appendChild=function(node){const result=f.append.call(this,node);
+        if(node instanceof HTMLAnchorElement&&node.download==='layout-fixer.lf-tj1'&&f.phase==='append')f.retire();
+        return result;};
+      HTMLAnchorElement.prototype.click=function(){
+        if(this.download!=='layout-fixer.lf-tj1')return f.click.call(this);
+        f.clicks++;if(f.phase==='click'){f.phase='nested';document.querySelector('#losslessDownload').click();f.retire();}
+      };""")
+    try:
+        stage();driver.click("#losslessDownload")
+        verify(driver.js("""const f=losslessFixture;return f.created.length===1&&f.revoked.length===1&&
+          f.revoked[0]===f.created[0]&&f.clicks===0&&document.querySelector('#losslessDownload').disabled"""),
+          "synthetic retirement before generated anchor click revokes exact URL and admits no click")
+        driver.js("losslessFixture.phase='click'")
+        stage();driver.click("#losslessDownload")
+        verify(driver.js("""const f=losslessFixture;return f.created.length===2&&f.revoked.length===2&&
+          f.revoked.every((url,i)=>url===f.created[i])&&f.clicks===1&&document.querySelector('#losslessDownload').disabled"""),
+          "nested synthetic activation is denied and retirement during click revokes exact URL once")
+        driver.js("losslessFixture.retire()")
+        verify(driver.js("return losslessFixture.revoked.length===2&&losslessFixture.clicks===1"),
+          "subsequent retirement does not resurrect or revoke a retired startup URL twice")
+        verify((value(driver,"source"),value(driver,"result"),storage(driver,HISTORY))==before,
+          "lossless download retirement preserves editor and saved history")
+    finally:
+        driver.js("""const f=losslessFixture;
+          URL.createObjectURL=f.create;URL.revokeObjectURL=f.revoke;
+          if(f.appendOwn)Object.defineProperty(document.body,'appendChild',f.appendOwn);else delete document.body.appendChild;
+          HTMLAnchorElement.prototype.click=f.click;
+          for(const url of f.created){if(!f.revoked.includes(url))f.revoke.call(URL,url);}
+          delete window.losslessFixture;""")
+        if driver.js("return document.querySelector('#losslessPanel').open"):driver.click("#losslessFileTitle")
+
+
 def check_accent_contrast(driver):
     # Disposable native Chromium computed-style evidence, not a physical device test.
     driver.call("POST","/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride",
@@ -455,7 +935,7 @@ def check_accent_contrast(driver):
                 probe.style.backgroundColor=root.getPropertyValue(k).trim();
                 return lum(getComputedStyle(probe).backgroundColor);});probe.remove();
               return ['#uiLang','#themeBtn','#swapBtn','#clearInputBtn','.pane',
-                '.physical-panel textarea'].map(selector=>{
+                '.physical-panel textarea','#physicalHeading','#losslessFileTitle','#physicalProfileFile','#losslessFile','#physicalFingerprintValue'].map(selector=>{
                 const s=getComputedStyle(document.querySelector(selector)),a=lum(s.borderTopColor);
                 return {selector,ratio:Math.min(...backgrounds.map(b=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05))),
                   width:parseFloat(s.borderTopWidth),style:s.borderTopStyle};});""")
@@ -486,12 +966,12 @@ def check_accent_contrast(driver):
         choose(driver,"uiLang","en")
 
 
-def check_compact_targets(driver, context):
+def check_compact_targets(driver, context, selectors=None):
     # Actual CSS geometry + hit testing of each compact button. No clipboard,
     # help, or clear action is activated for this measurement.
-    for selector in ("#themeBtn","#helpBtn","#clearInputBtn","#copyBtn",
+    for selector in (selectors or ("#themeBtn","#helpBtn","#clearInputBtn","#copyBtn",
                      "#ruEn","#enRu","#tgEn","#enTg","#auto",
-                     "#convertBtn","#swapBtn","#pasteBtn","#importBtn","#downloadBtn","#clearBtn"):
+                     "#convertBtn","#swapBtn","#pasteBtn","#importBtn","#downloadBtn","#clearBtn")):
         result=driver.js("""const e=document.querySelector(arguments[0]);
           e.scrollIntoView({block:'center',inline:'nearest'});
           const r=e.getBoundingClientRect(),inset=5;
@@ -504,6 +984,156 @@ def check_compact_targets(driver, context):
                and result["left"]>=-1 and result["right"]<=result["viewport"]+1
                and result["top"]>=-1 and result["bottom"]<=result["vheight"]+1
                and result["hits"],f"{context} accessible 44px compact target {selector}: {result}")
+
+
+def review_key(driver, key):
+    # Genuine W3C keyboard action on the current active element. No synthetic
+    # KeyboardEvent and no automatic click fallback.
+    driver.call("POST","/actions",{"actions":[{"type":"key","id":"review-native-keys",
+        "actions":[{"type":"keyDown","value":key},{"type":"keyUp","value":key}]}]})
+
+
+def check_review_targets(driver, context):
+    history=storage(driver,HISTORY);privacy=storage(driver,PREFERENCE)
+    verify(value(driver,"historyMode")=="off" and not driver.js("return !!document.querySelector('.history-item')"),
+           f"{context} review target fixture starts with history Off and no displayed rows")
+    original="prefix руддщ suffix"
+    driver.click("#ruEn");input_text(driver,original)
+    driver.js("const e=document.querySelector('#source');e.focus();e.setSelectionRange(7,12,'backward')")
+    def exact_original():
+        return driver.js("""const e=document.querySelector('#source');return e.value===arguments[0]&&
+            e.selectionStart===7&&e.selectionEnd===12&&e.selectionDirection==='backward';""",original)
+    def opened():
+        return driver.js("""return !document.querySelector('#reviewPanel').hidden&&
+          document.activeElement.id==='reviewTitle'&&
+          document.querySelector('#reviewBefore').textContent==='руддщ'&&
+          document.querySelector('#reviewAfter').textContent==='hello'&&
+          ['reviewBefore','reviewAfter'].every(id=>{
+            const e=document.getElementById(id),label=document.getElementById(e.getAttribute('aria-labelledby'));
+            return e.getAttribute('role')==='region'&&e.tabIndex===0&&label&&label.textContent.trim();
+          });""")
+    def tab_to(ident):
+        review_key(driver,"\ue004")
+        verify(driver.js("""const e=document.getElementById(arguments[0]),s=getComputedStyle(e);
+          return document.activeElement===e&&e.matches(':focus-visible')&&
+          s.outlineStyle==='solid'&&parseFloat(s.outlineWidth)>=2;""",ident),
+               f"{context} actual Tab exposes focus on {ident}")
+    check_compact_targets(driver,context,("#previewSelectionBtn","#previewLastWordBtn"))
+    driver.click("#previewSelectionBtn")
+    verify(opened() and exact_original(),f"{context} exact backward preview and labelled regions")
+    verify(driver.js("return document.documentElement.scrollWidth<=innerWidth"),f"{context} open review does not add horizontal overflow")
+    check_compact_targets(driver,context,("#applyReviewBtn","#cancelReviewBtn"))
+    for ident in ("reviewBefore","reviewAfter","applyReviewBtn","cancelReviewBtn"):
+        tab_to(ident)
+    review_key(driver,"\ue007")
+    verify(exact_original() and driver.js("return document.querySelector('#reviewPanel').hidden&&document.activeElement.id==='source'"),
+           f"{context} real Enter on Cancel preserves exact backward selection and source focus")
+    driver.click("#previewSelectionBtn")
+    verify(opened() and exact_original(),f"{context} new explicit preview after Cancel")
+    for ident in ("reviewBefore","reviewAfter","applyReviewBtn"):
+        tab_to(ident)
+    review_key(driver,"\ue007")
+    verify(value(driver,"source")=="prefix hello suffix" and value(driver,"result")=="" and
+           driver.js("return document.querySelector('#reviewPanel').hidden&&!document.querySelector('#undoReviewBtn').disabled&&document.activeElement.id==='source'"),
+           f"{context} real Enter applies exactly the reviewed selection and invalidates result")
+    check_compact_targets(driver,context,("#undoReviewBtn",))
+    # Focus the explicitly enabled Undo control, then use native Enter.
+    driver.js("document.querySelector('#undoReviewBtn').focus()")
+    verify(driver.js("return document.activeElement.id==='undoReviewBtn'"),f"{context} Undo is independently focusable")
+    review_key(driver,"\ue007")
+    verify(exact_original() and driver.js("return document.querySelector('#undoReviewBtn').disabled&&document.activeElement.id==='source'"),
+           f"{context} real Enter on Undo restores exact source, offsets, direction")
+    verify(storage(driver,HISTORY)==history and storage(driver,PREFERENCE)==privacy and value(driver,"historyMode")=="off" and
+           not driver.js("return !!document.querySelector('.history-item')"),
+           f"{context} review and Undo create no history or privacy change")
+    # Restore an ordinary synthetic conversion for the next context's enabled
+    # Copy/Download geometry; history remains Off.
+    input_text(driver,"руддщ");driver.click("#convertBtn")
+    verify(value(driver,"result")=="hello" and storage(driver,HISTORY)==history,
+           f"{context} ordinary conversion restored for next target check")
+
+
+def check_history_targets(driver, context):
+    prior=storage(driver,HISTORY)
+    verify(value(driver,"historyMode")=="off" and driver.js("return !document.querySelector('.history-item')"),
+           f"{context} starts disposable history check with Off")
+    verify(driver.js("""try {const raw=localStorage.getItem(arguments[0]);const rows=JSON.parse(raw??'[]');
+      return Array.isArray(rows)&&rows.length===0;}catch{return false;}""",HISTORY),
+           f"{context} no saved history rows admitted to target fixture")
+    synthetic="руддщ "+context
+    created=False
+    choose(driver,"historyMode","session")
+    try:
+        verify(driver.js("return !document.querySelector('.history-item')"),f"{context} tab history also empty")
+        driver.click("#ruEn");input_text(driver,synthetic);driver.click("#convertBtn")
+        created=driver.js("""const rows=document.querySelectorAll('.history-item');
+          if(rows.length!==1||rows[0].querySelector('.history-text')?.textContent!==arguments[0])return false;
+          window.__historyTargetRow=rows[0];return true;""",synthetic)
+        verify(created,f"{context} exact synthetic tab row admitted")
+        check_compact_targets(driver,context,("#historyMode","#clearHistoryBtn",".history-item button:first-of-type",".history-item button:nth-of-type(2)"))
+        verify(storage(driver,HISTORY)==prior,f"{context} history target measurement preserves saved bytes")
+    finally:
+        try:
+            # Only the exact disposable row admitted above, never Clear All.
+            if created:
+                verify(driver.js("""const rows=document.querySelectorAll('.history-item'),row=window.__historyTargetRow;
+                  if(rows.length!==1||rows[0]!==row||row.querySelector('.history-text')?.textContent!==arguments[0])return false;
+                  row.querySelector('button:nth-of-type(2)').click();
+                  return !document.querySelector('.history-item');""",synthetic),f"{context} exact disposable row removed")
+        finally:
+            driver.js("delete window.__historyTargetRow")
+            choose(driver,"historyMode","off")
+    verify(storage(driver,HISTORY)==prior and value(driver,"historyMode")=="off",f"{context} Off restored after target checks")
+
+
+def check_tool_targets(driver,context):
+    # Separate disposable panels, no real chooser, clipboard, or download.
+    before=(value(driver,"source"),value(driver,"result"),storage(driver,HISTORY))
+    wait_for(lambda:driver.js("return !document.querySelector('#openPhysicalPanel').hidden||!document.querySelector('#physicalPanel').hidden"),"physical tool available")
+    if driver.js("return document.querySelector('#physicalPanel').hidden"):
+        check_compact_targets(driver,context,("#openPhysicalPanel",))
+        driver.click("#openPhysicalPanel")
+        wait_for(lambda:driver.js("return !document.querySelector('#physicalPanel').hidden&&document.querySelector('#physicalPanel').open"),"physical tool loaded")
+    elif not driver.js("return document.querySelector('#physicalPanel').open"):
+        driver.click("#physicalHeading")
+    verify(driver.js("return document.querySelector('#physicalInput').value===''&&document.querySelector('#physicalJson').value===''"),f"{context} physical fixture starts empty")
+    if not driver.js("return document.querySelector('.physical-custom').open"):
+        driver.click("#physicalCustomHeading")
+    try:
+        choose(driver,"physicalCaps","off")
+        driver.js("const e=document.querySelector('#physicalInput');e.value='wso-=m';e.dispatchEvent(new Event('input',{bubbles:true}));")
+        driver.click("#physicalPreview")
+        verify(value(driver,"physicalOutput")=="қҷҳғӯӣ" and driver.js("return document.querySelector('#physicalCopy').getAttribute('aria-disabled')==='false'"),f"{context} isolated synthetic preview enables Copy without using clipboard")
+        check_compact_targets(driver,context,("#physicalHeading","#physicalFrom","#physicalTo","#physicalCaps",
+            "#physicalInspect","#physicalFingerprint","#physicalFingerprintValue","#physicalPreview",
+            "#physicalClear","#physicalCopy","#physicalCustomHeading","#physicalProfileFile","#physicalImport"))
+        verify(driver.js("return document.documentElement.scrollWidth<=innerWidth"),f"{context} open physical panel has no horizontal overflow")
+        driver.js("document.querySelector('#physicalHeading').focus()")
+        for target in ("physicalFrom","physicalTo","physicalCaps"):
+            review_key(driver,"\ue004")
+            verify(driver.js("""const e=document.getElementById(arguments[0]),s=getComputedStyle(e);
+            return document.activeElement===e&&e.matches(':focus-visible')&&s.outlineStyle==='solid'&&parseFloat(s.outlineWidth)>=2;""",target),f"{context} native Tab focus {target}")
+    finally:
+        driver.click("#physicalClear")
+        if driver.js("return document.querySelector('.physical-custom').open"):driver.click("#physicalCustomHeading")
+        if driver.js("return document.querySelector('#physicalPanel').open"):driver.click("#physicalHeading")
+    wait_for(lambda:driver.js("return !document.querySelector('#losslessPanel').hidden"),"lossless tool available")
+    if not driver.js("return document.querySelector('#losslessPanel').open"):driver.click("#losslessFileTitle")
+    wait_for(lambda:driver.js("return !document.querySelector('#losslessFile').disabled&&!document.querySelector('#losslessMode').disabled"),"lossless initial controls enabled")
+    try:
+        check_compact_targets(driver,context,("#losslessFileTitle","#losslessMode","#losslessFile"))
+        driver.js("document.querySelector('#losslessFileTitle').focus()")
+        for target in ("losslessMode","losslessFile"):
+            review_key(driver,"\ue004")
+            verify(driver.js("""const e=document.getElementById(arguments[0]),s=getComputedStyle(e);
+            return document.activeElement===e&&e.matches(':focus-visible')&&s.outlineStyle==='solid'&&parseFloat(s.outlineWidth)>=2;""",target),f"{context} native Tab focus {target}")
+        verify(driver.js("""return ['#physicalProfileFile','#losslessFile'].every(selector=>{
+          const e=document.querySelector(selector),s=getComputedStyle(e,'::file-selector-button');
+          return e.type==='file'&&parseFloat(s.minHeight)>=44&&s.borderTopStyle==='solid'&&parseFloat(s.borderTopWidth)>=1
+        })&&document.querySelector('#losslessFile').files.length===0&&document.documentElement.scrollWidth<=innerWidth;"""),f"{context} native picker styling and no selected lossless file")
+    finally:
+        if driver.js("return document.querySelector('#losslessPanel').open"):driver.click("#losslessFileTitle")
+    verify((value(driver,"source"),value(driver,"result"),storage(driver,HISTORY))==before,f"{context} panel target checks preserve editor and saved history")
 
 
 def check_viewports(driver):
@@ -537,6 +1167,9 @@ def check_viewports(driver):
             verify(rect["height"]>0 and rect["left"]>=-1 and rect["right"]<=width+1 and rect["top"]>=-1 and rect["bottom"]<=801 and rect["order"] and rect["beforeHistory"],
                    f"{lang} {width}px primary action reachable after input and before history")
             check_compact_targets(driver,f"{lang} {width}px")
+            check_history_targets(driver,f"{lang} {width}px")
+            check_review_targets(driver,f"{lang} {width}px")
+            check_tool_targets(driver,f"{lang} {width}px")
 
 
 def zoom_metrics(driver):
@@ -569,6 +1202,9 @@ def check_page_zoom(driver, baseline):
         driver.click("#convertBtn")
         verify(value(driver,"result")=="hello",f"{lang} actual conversion works at 200% zoom")
         check_compact_targets(driver,f"{lang} 200% page zoom")
+        check_history_targets(driver,f"{lang} 200% page zoom")
+        check_review_targets(driver,f"{lang} 200% page zoom")
+        check_tool_targets(driver,f"{lang} 200% page zoom")
     verify(storage(driver,HISTORY) is None,"zoomed conversion retains default Off privacy")
 
 
@@ -577,7 +1213,7 @@ def run(root):
         work=Path(temporary);site=work/"site";site.mkdir();(work/"downloads").mkdir()
         # Serve unchanged editor resources only. Deliberately omit the service worker
         # so this diagnostic cannot consume a cached or cross-PR app release.
-        for name in ("index.html","app.js","layout_fixer_detection.js","manifest.webmanifest","assets/icon.svg","assets/icon-maskable.62549ebe808aa271.svg","assets/layout-fixer-hero.svg","physical-loader.99375f82275cebda.js","physical-panel.1cd8ebde2e536873.js","lossless-panel.ef501f4fc9a01da3.js","lossless-worker.d47dea7070e50e09.js"):
+        for name in ("index.html","app.js","layout_fixer_detection.js","manifest.webmanifest","assets/icon.svg","assets/icon-maskable.62549ebe808aa271.svg","assets/layout-fixer-hero.svg","physical-loader.17f57863b22932bb.js","physical-panel.c170e8dedc338574.js","lossless-panel.8721174f7fe3a72f.js","lossless-worker.d47dea7070e50e09.js"):
             target=site/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(root/name,target)
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=site))
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
@@ -589,12 +1225,19 @@ def run(root):
             wait_for(lambda:driver.js("return !document.querySelector('#reviewControls').hidden"),"editor scripts")
             baseline=zoom_metrics(driver)
             check_literal_input_hints(driver)
+            check_recovered_feedback(driver)
+            check_ordinary_full_conversion_limit(driver)
+            check_control_semantics(driver)
             check_keyboard(driver)
+            check_review_direction_context(driver)
             check_review(driver)
             check_file_and_privacy(driver,origin)
             check_history_focus(driver)
             check_ingest_lifecycle(driver)
+            check_ordinary_ime_input_events(driver)
             check_copy_visibility(driver)
+            check_ordinary_download_visibility(driver)
+            check_lossless_download_scope(driver)
             check_accent_contrast(driver)
             check_viewports(driver)
             driver.close();driver=None

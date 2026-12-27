@@ -17,16 +17,17 @@ function storage(initial={}) {
     };
 }
 function setup(store,lang="en") {
-    const nodes=new Map(), events={}, dialogs=[]; let confirm=true, confirmHook=null, focused=null;const pending=[];
+    const nodes=new Map(), events={}, documentEvents=new Map(), dialogs=[]; let confirm=true, confirmHook=null, focused=null;const pending=[];
     const el=()=>Object.assign(new EventTarget(), {value:"",textContent:"",children:[],classList:{add(){},remove(){},toggle(){}},
         setAttribute(){},focus(){focused=this;},append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}});
     const get=id=>{if(!nodes.has(id))nodes.set(id,el());return nodes.get(id);};
-    vm.runInNewContext(app,{document:{getElementById:get,documentElement:el(),createElement:el,querySelectorAll:()=>[]},
+    const doc={hidden:false,getElementById:get,documentElement:el(),createElement:el,querySelectorAll:()=>[],addEventListener(name,fn){const list=documentEvents.get(name)||[];list.push(fn);documentEvents.set(name,list);}};
+    vm.runInNewContext(app,{document:doc,
         window:{LayoutFixerDetection:detection,confirm:message=>{dialogs.push(message);if(confirmHook)confirmHook();return confirm;},addEventListener:(name,fn)=>events[name]=fn},
         navigator:{clipboard:{readText(){return new Promise(resolve=>pending.push(resolve));}}},
         localStorage:store,setTimeout:()=>0,clearTimeout(){}});
     get("uiLang").onchange({target:{value:lang}});
-    return {get,pending,page:name=>events[name]?.({persisted:true}),choose:value=>get("historyMode").onchange({target:{value}}),mode:()=>get("historyMode").value,
+    return {get,pending,visibility:hidden=>{doc.hidden=hidden;for(const fn of documentEvents.get("visibilitychange")||[])fn();},page:name=>events[name]?.({persisted:true}),choose:value=>get("historyMode").onchange({target:{value}}),mode:()=>get("historyMode").value,
         convert(value){get("source").value=value;get("source").oninput();get("convertBtn").onclick();},
         rows:()=>get("history").children.filter(x=>x.children.length===3).map(x=>x.children[0].textContent),
         notice:()=>get("historyPrivacyNotice").textContent,clear:()=>get("clearHistoryBtn").onclick(),
@@ -295,4 +296,47 @@ test("prepublication storage read cannot bypass clear confirmation after observe
  a.onConfirm(()=>{s.onRead=k=>{if(k===key){s.onRead=null;a.choose("off");a.choose("session");}};});
  a.clear();assert.deepEqual(JSON.parse(s.map.get(key)),[seed]);
  assert.equal(s.writes.filter(([k])=>k===key).length,0);
+});
+
+
+test("hidden history controls cannot open, remove, clear or change privacy",()=>{
+    for(const mode of ["session","persistent"]){
+        const s=storage({[key]:JSON.stringify([seed]),[pref]:mode}),a=setup(s);
+        a.get("source").value="unsaved synthetic";a.get("source").oninput();
+        const row=a.get("history").children[0],before=s.map.get(key),writes=s.writes.length;
+        a.visibility(true);
+        row.children[1].onclick();row.children[2].onclick();a.clear();a.choose("persistent");
+        assert.equal(a.get("source").value,"unsaved synthetic");assert.equal(a.get("result").value,"");
+        assert.deepEqual(a.rows(),[seed.input]);assert.equal(a.mode(),mode);
+        assert.equal(s.map.get(key),before);assert.equal(s.map.get(pref),mode);
+        assert.equal(s.writes.length,writes);assert.equal(a.dialogs.length,0);
+        a.visibility(false);row.children[1].onclick();
+        assert.equal(a.get("source").value,seed.input);assert.equal(a.get("result").value,seed.output);
+        assert.equal(a.dialogs.length,1);assert.equal(s.writes.length,writes);
+    }
+});
+test("history Open and Clear confirmation cannot cross hidden-visible ABA",()=>{
+    const s=storage({[key]:JSON.stringify([seed]),[pref]:"persistent"}),a=setup(s);
+    a.get("source").value="unsaved synthetic";a.get("source").oninput();
+    const before=s.map.get(key),row=a.get("history").children[0];
+    a.onConfirm(()=>{a.visibility(true);a.visibility(false);});
+    row.children[1].onclick();
+    assert.equal(a.get("source").value,"unsaved synthetic");assert.equal(a.get("result").value,"");
+    a.clear();assert.equal(s.map.get(key),before);assert.equal(s.writes.length,0);
+    assert.deepEqual(a.rows(),[seed.input]);assert.equal(a.dialogs.length,2);
+    a.onConfirm(null);row.children[1].onclick();assert.equal(a.get("source").value,seed.input);
+    a.clear();assert.deepEqual(JSON.parse(s.map.get(key)),[]);assert.equal(s.writes.length,1);
+});
+test("history Delete and privacy choice cannot cross visibility change during storage observation",()=>{
+    for(const action of ["delete","mode"]){
+        const s=storage({[key]:JSON.stringify([seed]),[pref]:"session"}),a=setup(s);
+        const before=s.map.get(key),row=a.get("history").children[0];
+        s.onRead=()=>{s.onRead=null;a.visibility(true);a.visibility(false);};
+        if(action==="delete")row.children[2].onclick();else a.choose("persistent");
+        assert.equal(s.map.get(key),before);assert.equal(s.map.get(pref),"session");assert.equal(s.writes.length,0);
+        assert.deepEqual(a.rows(),[seed.input]);assert.equal(a.mode(),"session");
+        if(action==="delete"){row.children[2].onclick();assert.deepEqual(a.rows(),[]);}
+        else{a.choose("persistent");assert.equal(a.mode(),"persistent");}
+        assert.equal(s.writes.length,1);
+    }
 });

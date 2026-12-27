@@ -99,12 +99,13 @@ test('explicit fingerprint matches standalone engine; no document action or clip
  for(const locale of ['ru','tg','en']){f.language(locale);assert.equal(f.get('FingerprintValue').value,expected.sha256);assert.ok(f.get('FingerprintStatus').textContent.length>0);}
  assert.match(html,/id="physicalFingerprintValue" readonly/);
 });
-test('pending fingerprint invalidated on A-B-A selection; new owner wins',async()=>{
+test('pending fingerprint invalidated on A-B-A selection; fresh owner waits for old exact flight',async()=>{
  const pending=[];const f=fixture(null,undefined,{subtle:{digest:(alg,bytes)=>new Promise(resolve=>pending.push(()=>crypto.webcrypto.subtle.digest(alg,bytes).then(resolve)))}});
  const old=press(f,'Fingerprint');assert.equal(f.get('Fingerprint').getAttribute('aria-disabled'),'true');await press(f,'Fingerprint');assert.equal(pending.length,1);
  change(f,'To','ru');change(f,'To','tg');
+ await press(f,'Fingerprint');assert.equal(pending.length,1);pending[0]();await old;assert.equal(f.get('FingerprintValue').value,'');
  const current=press(f,'Fingerprint');assert.equal(pending.length,2);pending[1]();await current;
- const value=f.get('FingerprintValue').value;assert.match(value,/^[0-9a-f]{64}$/);pending[0]();await old;assert.equal(f.get('FingerprintValue').value,value);
+ const value=f.get('FingerprintValue').value;assert.match(value,/^[0-9a-f]{64}$/);
 });
 test('clear, pagehide and custom replacement invalidate pending digest; no stale disclosure',async()=>{
  for(const reset of [f=>press(f,'Clear'),f=>f.exit(),f=>{f.get('Json').value=custom();press(f,'Import');}]){
@@ -268,4 +269,70 @@ test('hidden-visible ABA revokes physical clipboard feedback but holds exact sha
   const next=press(f,'Copy');finish();await next;assert.equal(writes,2);
   assert.match(f.get('CopyStatus').textContent,outcome==='resolve'?/Preview copied/:/Could not copy/);
  }
+});
+
+test('executed local XKB fixture remains explicit custom selection, not a Windows replacement',async()=>{
+ const f=fixture(),raw=fs.readFileSync('tests/fixtures/tj-xkb-basic-evdev.json','utf8'),id='tj-xkb-basic-evdev';
+ const editor=[f.nodes.get('source').value,f.nodes.get('result').value];
+ await chooseFile(f,fileOf(raw));
+ assert.equal(f.get('Json').value,raw);assert.ok(!f.get('To').children.some(n=>n.value===id));
+ press(f,'Import');assert.equal(f.get('To').value,'tg');assert.equal(f.get('Output').value,'');
+ change(f,'From','us');change(f,'Caps','on');source(f,'\\');press(f,'Preview');
+ assert.equal(f.get('Output').value,'/');
+ change(f,'To',id);assert.equal(f.get('Output').value,'');press(f,'Preview');assert.equal(f.get('Output').value,'\\');
+ for(const [locale,windows] of [['ru','Таджикская (Windows)'],['tg','Тоҷикӣ (Windows)'],['en','Tajik (Windows)']]){
+  f.language(locale);assert.equal(f.get('To').value,id);assert.equal(f.get('Output').value,'\\');
+  assert.equal(f.get('To').children.find(x=>x.value==='tg').textContent,windows);
+  assert.equal(f.get('To').children.find(x=>x.value===id).textContent,id);
+ }
+ source(f,'|');press(f,'Preview');assert.equal(f.get('Output').value,'/');
+ change(f,'Caps','off');source(f,'wso-=m');press(f,'Preview');assert.equal(f.get('Output').value,'қҷҳғӯӣ');
+ press(f,'Remove');assert.ok(!f.get('To').children.some(x=>x.value===id));assert.equal(f.get('Output').value,'');
+ assert.deepEqual([f.nodes.get('source').value,f.nodes.get('result').value],editor);
+});
+
+test('hidden and retired physical click handlers cannot import/remove/clear/preview/inspect/digest',async()=>{
+ for(const retired of [false,true]){
+  let digestCalls=0;const f=fixture(null,undefined,{subtle:{digest:async(...args)=>{digestCalls++;return crypto.webcrypto.subtle.digest(...args)}}});
+  f.get('Json').value=custom();press(f,'Import');change(f,'To','my-layout');source(f,'wso-=m');press(f,'Preview');press(f,'Inspect');
+  if(retired)f.exit();else f.hidden(true);
+  f.get('Json').value=custom('different');
+  const before={json:f.get('Json').value,input:f.get('Input').value,output:f.get('Output').value,to:f.get('To').value,choices:f.get('To').children.map(n=>n.value),status:f.get('Status').textContent,imp:f.get('ImportStatus').textContent,inspect:f.get('InspectStatus').textContent};
+  for(const name of ['Import','Remove','Clear','Preview','Inspect','Fingerprint'])await press(f,name);
+  assert.deepEqual({json:f.get('Json').value,input:f.get('Input').value,output:f.get('Output').value,to:f.get('To').value,choices:f.get('To').children.map(n=>n.value),status:f.get('Status').textContent,imp:f.get('ImportStatus').textContent,inspect:f.get('InspectStatus').textContent},before);
+  assert.equal(digestCalls,0);assert.equal(f.get('FingerprintValue').value,'');
+  if(retired)f.show();else f.hidden(false);
+  await press(f,'Fingerprint');assert.equal(digestCalls,1);assert.match(f.get('FingerprintValue').value,/^[a-f0-9]{64}$/);
+  press(f,'Import');assert.ok(f.get('To').children.some(n=>n.value==='different'));
+ }
+});
+test('hidden-visible and pagehide/pageshow revoke pending digest disclosure while retaining one exact flight',async()=>{
+ for(const retired of [false,true])for(const outcome of ['resolve','reject']){
+  const pending=[],f=fixture(null,undefined,{subtle:{digest:(alg,bytes)=>new Promise((resolve,reject)=>pending.push(()=>outcome==='resolve'?crypto.webcrypto.subtle.digest(alg,bytes).then(resolve):reject(Error('fake denied'))))}});
+  const old=press(f,'Fingerprint');assert.equal(pending.length,1);
+  if(retired){f.exit();f.show();}else{f.hidden(true);f.hidden(false);}
+  assert.equal(f.get('FingerprintValue').value,'');assert.equal(f.get('FingerprintStatus').textContent,'');
+  assert.equal(f.get('Fingerprint').getAttribute('aria-disabled'),'true');
+  for(let i=0;i<5;i++)await press(f,'Fingerprint');assert.equal(pending.length,1);
+  pending[0]();await old;assert.equal(f.get('FingerprintValue').value,'');assert.equal(f.get('FingerprintStatus').textContent,'');
+  assert.equal(f.get('Fingerprint').getAttribute('aria-disabled'),'false');
+  const fresh=press(f,'Fingerprint');assert.equal(pending.length,2);pending[1]();await fresh;
+  if(outcome==='resolve')assert.match(f.get('FingerprintValue').value,/^[a-f0-9]{64}$/);else assert.match(f.get('FingerprintStatus').textContent,/unavailable/);
+ }
+});
+
+test('physical lazy loader cannot begin hidden or auto-open after observed visibility ABA',()=>{
+ const name=html.match(/<script src="(physical-loader\.[a-f0-9]+\.js)" defer><\/script>/)[1],code=fs.readFileSync(name,'utf8');
+ const handlers=new Map(),scripts=[];let focus=0;
+ const button={addEventListener(n,f){handlers.set('button:'+n,f)}},panel={hidden:true,open:false,querySelector(){return {focus(){focus++}}}},status={};
+ const doc={hidden:false,documentElement:{lang:'en'},baseURI:'https://layout.example/',getElementById(id){return {openPhysicalPanel:button,physicalPanel:panel,physicalLoadStatus:status}[id]},addEventListener(n,f){handlers.set('document:'+n,f)},createElement(){return {}},head:{appendChild(s){scripts.push(s)}}};
+ const ctx={document:doc,URL,window:{addEventListener(n,f){handlers.set('window:'+n,f)}},MutationObserver:class{observe(){}}};vm.runInNewContext(code,ctx);
+ const click=()=>handlers.get('button:click')(),hidden=value=>{doc.hidden=value;handlers.get('document:visibilitychange')?.()};
+ hidden(true);click();assert.equal(scripts.length,0);
+ hidden(false);click();assert.equal(scripts.length,1);
+ hidden(true);hidden(false);panel.hidden=false;scripts[0].onload();
+ assert.equal(panel.open,false);assert.equal(focus,0);
+ click();assert.equal(panel.open,true);assert.equal(focus,1);assert.equal(scripts.length,1);
+ panel.open=false;handlers.get('window:pagehide')();click();assert.equal(panel.open,false);assert.equal(focus,1);
+ handlers.get('window:pageshow')();click();assert.equal(panel.open,true);assert.equal(focus,2);
 });

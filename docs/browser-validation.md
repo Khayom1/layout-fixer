@@ -263,3 +263,190 @@ caches until complete verified activation. The native file fixture adds P41
 stale HTML, and the native file matrix includes profile-output alias tests
 when descriptor identity is exposed. Native execution remains a separate
 gate; no deployment or physical-device claim.
+
+### P45 recovered editor shell
+
+This newly reconstructed narrow candidate follows the exact hosted P42
+source. Former local P43 and P44 drafts were not published and their
+exact bytes are unavailable after workspace recovery; P45 uses a distinct
+revision. The reviewed source shortcut, generic state feedback and
+history target changes repin root, entry and app only. Exact P42 worker,
+entry and app are retained as test-only fixtures. Root and subpath stale
+P42 bodies are rejected independently, keep prior and future caches
+until the complete verified replacement activates, and preserve earlier
+fault tests. Native upgrade fixture adds exact P42 wrong responses;
+fresh actual browser/native validation remains required.
+
+### P46 tool accessibility shell
+
+P46 uses the exact reviewed P45 shell plus the separate physical/lossless
+control target and focus CSS. Only the root/index digests change; app,
+physical/lossless scripts, manifest and assets remain byte-identical.
+The exact P45 index/app/worker are archived and P45 is explicitly retired
+only on natural verified P46 activation. The Node cache/lifecycle fixture
+independently substitutes wrong P45 root and index at both mount scopes,
+preserving the exact active P45 and unrelated future until verified staging.
+P45 app is intentionally identical and accepted; earlier differing P42
+app remains a separate fault. Actual real loopback compression tests
+retain prior stale and repair cases; the native fixture adds the distinct
+P45 HTML fault, but no native browser run occurred here. Do not merge or
+publish until coordinated exact native/CI gates pass.
+
+### P47 lossless selection status shell
+
+The P47 composition includes the exact independently reviewed L2 lossless
+selection feedback: generic localized byte count and no repeated unchanged
+live status writes. The new immutable panel URL and root/index digests are
+pinned. P46 index/app/worker and the old immutable panel are retained exactly;
+the previous app and codec worker remain unchanged. P46 is explicitly
+retired only on verified natural activation. The Node fixture rejects
+independent P46 root/index and prior panel responses under the new URL
+at both root and nested scopes; the compressed-origin diagnostic also
+tests explicit repair and coalesced exact replacement of the panel.
+Historical P34/P35 reconstruction still uses the original P35 URL and
+digest, not the P47 filename. Native fixture source checks old panel and
+HTML faults plus localized byte count. This is prepared source, not a
+fresh browser, assistive technology, physical-device or production result.
+
+### P48 ordinary editor admission shell
+
+P48 incorporates the independently reviewed ordinary-editor foreground and
+composition admission rules. Only `app.js` changes among the twelve
+runtime pins; index, immutable tools, manifest and assets remain byte-exact.
+The exact P47 index/app/worker archive is retained. The scoped worker refuses
+the archived P47 app under the current URL at both root and nested scope,
+keeps old and unknown future caches intact during a failed or successful
+install, and retires P47 only upon verified natural activation.
+Historical P45/P46 app-byte equality is checked against the P47 archive.
+The prepared native file fixture adds the P47 app fault to the existing
+historical negative cases; native editor tests are unchanged from the reviewed
+L2 candidate. No new browser, device, hosted or production acceptance is
+claimed. See the measured [P48 loopback transport follow-on](compressed-shell-transport.md).
+
+### P49 physical and lossless admission shell
+
+The exact reviewed P48→physical admission→lossless download admission
+sequence introduces three new immutable tool script names and entry pins.
+The ordinary editor app and codec worker remain byte-identical; all older
+immutable assets and the exact P48 HTML/app/worker are retained for tests.
+The worker explicitly retires P48 only after natural verified activation.
+Both mount scopes reject exact old entry and each old tool script under
+the current URL while retaining the previous and unrelated future caches.
+The prepared native fixture adds the exact P48 wrong bodies and retains
+historical P47 app and earlier fault cases. Native browser, filesystem,
+device and production acceptance remain separate gates.
+
+### P50 Tajik selection token boundary shell
+
+P50 incorporates the reviewed explicit legacy EN→Tajik selection-token
+boundary check. The app is the only changed runtime digest among twelve
+pins; the entry, immutable tools, manifest and other assets are unchanged.
+The exact P49 app, entry and worker are retained as test-only fixtures.
+Both root and nested mounts refuse the prior P49 app body at the new URL,
+preserving older and unrelated future caches until natural verified
+activation retires P49. The same P49 HTML remains valid, not a fault.
+Historical P48 HTML and three immutable tool fault tests remain distinct.
+The prepared native editor and upgrade fixtures verify full-pair selection,
+undo and stale app refusal. Actual native/browser, physical-device and
+production acceptance remain separate gates.
+
+### P51 history action presentation lifetime shell
+
+P51 adopts the reviewed history visibility/presentation guards. Only the app
+digest changes among twelve pins; the entry and immutable tools remain exact.
+The exact P50 app, entry and worker are retained as test-only fixtures.
+Root and nested mounts refuse the prior app at the current URL while keeping
+old and unrelated future graphs; natural activation alone retires P50.
+P50 HTML remains valid. Earlier distinct historical fault controls remain.
+Prepared native history and upgrade fixtures remain separate from actual
+browser, operating-system and physical-device acceptance.
+
+### P52 truthful editor control semantics shell
+
+P52 adopts the reviewed editor control semantics, including localized
+accessible names and visible disabled state. Entry and app are the only
+changed bytes among twelve runtime asset pins. Exact P51 entry, app and
+worker are retained as fixtures; both root and index plus the app are
+independent wrong-body tests, without treating identical immutable assets
+as faults. Earlier exact historic faults remain, prior/future cache
+preservation and natural verified retirement are checked. Prepared native
+control semantics and upgrade checks remain separate from actual browser,
+OS/device and deployment verification.
+
+### P53 no-result Swap shell
+
+P53 adopts the reviewed no-result Swap admission and preservation of current
+editor state. Only the app digest changes among twelve runtime pins. The
+exact P52 entry remains valid and is not treated as a wrong current body.
+P52 app, entry and worker are archived for test-only comparison; old P52 app
+at the new app URL is refused, while distinct P51 root/index and app and
+earlier historic faults remain covered. Prior and unrelated future caches
+are preserved until natural verified activation. Native editor and upgrade
+fixtures are prepared, not actual browser, OS/device or production evidence.
+
+### P54 ordinary IME input recovery shell
+
+P54 adopts the exact reviewed ordinary editor composition-input fallback.
+Only the app digest changes among twelve runtime pins. The exact P53
+entry remains valid, and P53 app, entry and worker are archived for test-only
+comparison. An incorrect P53 app at the new app URL is refused; distinct P51
+and earlier changed bodies remain covered. Prior and unrelated future caches
+survive until natural verified activation. Native fixtures are prepared, not
+actual browser, OS/device or production evidence.
+
+### P55 download visibility shell
+
+P55 adopts the exact reviewed download visibility admission. Only the app
+digest changes among twelve runtime pins. The exact P54 entry remains valid,
+and P54 app, entry and worker are archived for test-only comparison. Incorrect
+P54 app at the new app URL is refused; distinct P51 and earlier changed bodies
+remain covered. Prior and unrelated future caches survive until natural
+verified activation. Native fixtures are prepared, not actual browser,
+OS/device or production evidence.
+
+### P56 editor conversion input quota shell
+
+P56 adopts the exact reviewed ordinary editor conversion input cap and localized
+help. Root/index and app digests change together among twelve runtime pins.
+Exact P55 app, entry and worker are archived for test-only comparison. Wrong
+P55 root, index and app at current URLs are refused independently in synthetic
+acceptance; earlier distinct entry and immutable faults remain covered. The
+P52–P54 entry equals P55, not P56. Prior and unrelated future caches survive
+until natural verified activation. Native fixtures are prepared, not actual
+browser, OS/device or production evidence.
+
+### P57 review direction context shell
+
+P57 adopts the exact reviewed accessibility description of review direction.
+Root/index digests change among twelve runtime pins; the app bytes are unchanged.
+Exact P56 app, entry and worker are archived for test-only comparison. Wrong
+P56 root and index at current URLs are refused independently in synthetic
+acceptance; P56 app remains valid, not a fabricated stale fault. P55 app and
+older distinct entries and immutable tools still exercise rejection. Prior and
+unrelated future caches survive until natural verified activation. Native
+fixtures are prepared, not actual browser, assistive technology, OS/device or
+production evidence.
+
+### P58 empty paste shell
+
+P58 adopts the exact reviewed empty-paste admission. Only the app digest
+changes among twelve runtime pins. The exact P57 entry remains valid,
+and P57 app, entry and worker are archived for test-only comparison. The
+shared P56/P57 app at the current app URL is refused once as a distinct
+historical body; P56 root/index and older distinct entries and app/immutable
+faults remain covered. Prior and unrelated future caches survive until natural
+verified activation. Native fixtures are prepared, not actual browser,
+OS/device or production evidence.
+
+### P59 paste fallback guidance and merged predecessor
+
+P59 adopts the exact reviewed paste fallback guidance and preserves the two
+merged documentation files. Only the app digest changes among twelve runtime
+pins. P58 app, entry and worker are archived; P58 entry remains exact current
+bytes and P58 app is independently refused. Shared P56/P57 app and distinct
+older entry/app/immutable faults remain covered. Separate native fixture
+prepares a real installed exact merged P42 graph, independently wrong
+root/index/app/three immutable bodies with old/future preservation, waiting
+exact replacement, natural activation, explicit repair and stopped origin.
+This fixture is source-prepared only until actual hosted Chromium execution.
+Prior native cases unchanged except current pin references.

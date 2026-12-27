@@ -140,3 +140,62 @@ short samples. The bounded ordinary result is not a file I/O, browser, memory,
 physical-device or production measurement. Neither short sample establishes
 p95 or a universal speedup. Local automated tests preserve decoded text and
 first-error order; fresh exact-head native CI remains required.
+
+## P47 exact lossless worker host diagnostic (27 December 2026)
+
+Run the separate diagnostic:
+
+    node scripts/benchmark-file-worker.cjs
+
+The actual P47 immutable worker and panel SHA-256 pins, worker protocol version
+and every service-worker shell asset digest are verified. Each synthetic case
+uses two warm-ups plus 12 measured fresh Node worker_threads instances. There
+are 84 verified operations, not browser sessions. Independent reference output
+for the mixed BOM/CRLF/CR/LF/emoji/tilde text and maximum tilde expansion is
+constructed before starting the worker; every result must match all bytes.
+The exact input is transferred and confirmed detached. Startup includes worker
+creation to hello; request includes actual post-message transfer to result;
+total measures both. Input generation/clone, assertions, termination, FileReader,
+DOM, network, device and real browser overhead are excluded.
+
+Measured Node v24.24.0 Linux x86-64, AMD EPYC 7763 host, p50/p95 (ms).
+With 12 samples, nearest-rank p95 is the observed maximum.
+
+| Synthetic input | Mode | Fresh-worker startup | Request | Total |
+|---|---|---:|---:|---:|
+| 10,000 mixed code points | Encode | 187.385 / 284.624 | 9.331 / 18.330 | 195.713 / 294.708 |
+| 10,000 mixed code points | Decode | 160.884 / 247.272 | 7.879 / 27.770 | 173.174 / 258.541 |
+| 2 MiB mixed UTF-8 | Encode | 178.253 / 257.195 | 217.499 / 358.156 | 407.792 / 554.499 |
+| 2 MiB mixed UTF-8 | Decode | 218.893 / 455.673 | 252.477 / 452.311 | 509.791 / 665.674 |
+| 2 MiB maximum tilde expansion | Encode | 190.498 / 347.333 | 471.989 / 577.384 | 670.700 / 864.113 |
+| Maximum encoded file (6,291,463 bytes) | Decode | 206.281 / 462.148 | 272.032 / 555.163 | 495.224 / 913.506 |
+
+All simulated maximum file operations returned exact results within the
+observed host 1 second envelope; this is not an Android performance gate.
+Small files are dominated by fresh worker startup here. The existing one-worker-
+per-operation design provides cancellation isolation; replacing it with a
+persistent worker solely for speed would require new lifecycle/cancellation
+proof. The mixed synthetic body encodes to 1,468,023 bytes from 2,097,152 bytes;
+the maximum tilde input encodes to exactly 6,291,463 bytes. These measurements
+are not general compression ratios or actual payload transfer. Preserve the
+existing user-visible cancellation boundary and test the unchanged worker in
+a real supported browser and physical Galaxy A35 before altering it.
+
+The existing full engine-only benchmark was also run on this same host and
+exact P47 runtime (three warmups, 20 measured samples per direction). This
+uses different corpora from the worker test. Legacy 10k codepoints encode /
+decode p50/p95 were 4.04/8.64 and 1.02/3.01 ms; 2 MiB were 402.17/597.76
+and 224.75/381.09 ms. LF-TJ1 pure library 10k were 1.84/3.90 and 1.37/3.75 ms;
+2 MiB were 173.93/223.84 and 160.85/251.45 ms. Exact round-trips passed.
+The editor likely needs the most attention on its large synchronous path,
+but compare on identical hardware and native UI before allocating more
+worker complexity. Whole-process high-water RSS for the engine run was
+432,472 KiB, not tab or mobile memory.
+
+The eleven unique exact pinned files total 162,033 raw bytes, above the
+proposed 100 KiB investigation target. The duplicated root/index responses
+total 186,829 bytes; service worker adds 12,496 bytes. The earlier actual
+loopback P47 transport diagnostic measured 199,325 identity body bytes,
+64,070 gzip and 53,860 Brotli including worker, not a deployed transfer.
+No runtime assets were changed by adding this diagnostic or the explicit
+custom XKB import fixture.

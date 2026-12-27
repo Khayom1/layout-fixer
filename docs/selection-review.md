@@ -96,3 +96,42 @@ application read requests, not browser/provider allocations or cancellation
 capabilities. Synthetic DOM/clipboard/File adapter tests do not establish
 physical picker behavior, OS clipboard access, actual BFCache restoration
 or Galaxy A35 results.
+
+### Ordinary editor action admission (local candidate)
+
+Clear (both controls) and Swap do not overwrite the editor while IME
+composition is active. They report a short localized instruction to finish
+typing. Conversion retains its existing composition guard. Hidden or retired
+documents cannot execute Clear, Swap, Convert (including the keyboard shortcut)
+or selection preview/apply/cancel/undo actions. A visible document may accept
+a fresh deliberate action; the denied click is never replayed automatically.
+An unchanged prior preview/undo remains available for exact existing validation.
+This is not a guarantee of the ordering of native keyboard or browser IME
+events: the checks depend on the events and visibility observed by the document.
+The synthetic lifecycle and composition tests are not native OS IME or device
+validation.
+
+
+### Tajik two-key conversion boundary (development follow-on)
+
+The legacy English → Tajik mapping recognizes twelve case-sensitive two-key
+sequences such as `~g` → `ғ`, consuming them before single keys. A Unicode
+grapheme boundary between the two ASCII keys is therefore not necessarily a
+conversion-token boundary. A manual selection preview now refuses if either
+endpoint splits an actual recognized pair in the original editor text. It
+does not widen the selection, guess a replacement, reinterpret a partial
+key or consume a still-current undo. Selecting the entire pair remains
+explicitly available. A standalone or unmatched tilde (including the first
+tilde in `~~g`), noncontiguous keys separated by a combining or variation
+mark, and the Russian mapping's distinct single-key behavior are unchanged.
+
+All twelve pairs and both endpoints were covered with English, Russian and
+Tajik feedback in isolated browser-shaped Node fixtures: three regressions
+against the prior editor refused to pass; after the boundary guard, the same
+tests pass, including full-pair apply, previous undo, exact surrounding text
+and no saved history change. The prepared native WebDriver fixture checks
+localized refusal, exact range and direction, successful full-pair Apply and
+Undo. No Chrome, OS picker, physical IME or screen reader was executed for
+this follow-on. Whole-text conversion, lossless/physical tools, saved history
+policy and ranker integration are unchanged. Service-worker repinning and
+native acceptance remain separate L3 work.

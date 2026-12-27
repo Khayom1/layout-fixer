@@ -1,0 +1,204 @@
+"use strict";
+// Exact P59 candidate, P58 predecessor and historical P48 tool/HTML faults; real loopback HTTP/Fetch plus a
+// deliberately simulated Cache API/lifecycle. No browser or production claim.
+const assert=require("node:assert/strict");
+const fs=require("node:fs");const path=require("node:path");const http=require("node:http");const vm=require("node:vm");
+const {createHash,webcrypto}=require("node:crypto");
+const {gzipSync,gunzipSync,brotliCompressSync,brotliDecompressSync,constants}=require("node:zlib");
+const ROOT=path.resolve(__dirname,"..");
+const file=n=>fs.readFileSync(path.join(ROOT,n));
+const sha=b=>createHash("sha256").update(b).digest("hex");
+const blob=b=>createHash("sha1").update(Buffer.concat([Buffer.from("blob "+b.length+"\0"),b])).digest("hex");
+const currentWorker=file("sw.js"),oldWorker=file("tests/fixtures/p58-sw.js");
+const newEntry=file("index.html"),oldEntry=file("tests/fixtures/p58-index.html");
+const oldApp=file("tests/fixtures/p58-app.js"),staleApp=oldApp,historicalApp57=file("tests/fixtures/p57-app.js"),historicalApp55=file("tests/fixtures/p55-app.js"),staleEntry=file("tests/fixtures/p56-index.html"),historicalApp=file("tests/fixtures/p49-app.js"),historicalApp50=file("tests/fixtures/p50-app.js"),historicalApp51=file("tests/fixtures/p51-app.js"),historicalApp52=file("tests/fixtures/p52-app.js"),historicalApp53=file("tests/fixtures/p53-app.js"),historicalApp54=file("tests/fixtures/p54-app.js"),historicalEntry55=file("tests/fixtures/p55-index.html"),historicalEntry51=file("tests/fixtures/p51-index.html"),historicalEntry=file("tests/fixtures/p48-index.html");
+assert.equal(blob(currentWorker),"104094522b8f263a05dfc269ecd2094fd9e761a6");
+assert.equal(blob(oldWorker),"d160815bf1827ea53b997f5b99396f147942f212");
+assert.equal(blob(oldEntry),"c5e86165573e4b42c965c65ce36118df1f5389ec");
+assert.equal(blob(oldApp),"e390ae3ea29ce621e0d5be2bcf89715dc4c3ff42");
+assert.equal(sha(historicalEntry),"16191c12af556e06f2b05bdba5710176d15747cd4a986456c1c89f6b09c8dbf2");
+assert.equal(sha(newEntry),"20d45aceb9b54b5a105f9909ec0cd4db9b8294d2bbdf72ce8c598f83bd0cbe7b");
+assert.equal(blob(historicalApp),"b18099ce5019a36e44fe260984ee05523599d62f");assert.notEqual(sha(historicalApp),sha(oldApp));assert.equal(blob(historicalApp50),"c0236b5380cce2a0e872fd76b3eb5f9c1bd06189");assert.notEqual(sha(historicalApp50),sha(oldApp));assert.deepEqual(oldEntry,newEntry);assert.equal(blob(historicalApp51),"9cac2777e87e87421ae18c0041cc450f377cdace");assert.notEqual(sha(historicalApp51),sha(oldApp));assert.equal(blob(historicalApp52),"e4c434a7a642b252a203c9b40ad5e502eefe2443");assert.notEqual(sha(historicalApp52),sha(oldApp));assert.equal(blob(historicalApp53),"7b9c3fba9886811db53bab1ea212b2166e539b05");assert.notEqual(sha(historicalApp53),sha(oldApp));assert.equal(blob(historicalApp54),"f7864c9eeaf75dae6f2141800b55df5cdd42902c");assert.notEqual(sha(historicalApp54),sha(oldApp));assert.equal(blob(historicalEntry51),"b59159de09c8c858110575fe3bbc6c66b29b8be8");assert.notEqual(sha(historicalEntry51),sha(newEntry));assert.notEqual(sha(historicalEntry),sha(newEntry));assert.notEqual(sha(oldApp),sha(file("app.js")));assert.deepEqual(historicalApp57,file("tests/fixtures/p56-app.js"));assert.notEqual(sha(historicalApp57),sha(oldApp));assert.equal(blob(historicalApp55),"bbf6f91c11a66f3a5ba279bbf8074ebc2f5e8972");assert.notEqual(sha(historicalApp55),sha(oldApp));assert.equal(blob(staleEntry),"ba9daf8fdff8c2a6aa9667534d1496685ed76782");assert.notEqual(sha(staleEntry),sha(newEntry));assert.equal(blob(historicalEntry55),"263aa024094fdec79639328a1084b0e7d491430c");assert.notEqual(sha(historicalEntry55),sha(oldEntry));assert.notEqual(sha(historicalEntry55),sha(newEntry));
+const pins=b=>Object.fromEntries([...b.toString().matchAll(/^  "(\.\/[^"]*)": "([a-f0-9]{64})"[,]?$/gm)].map(m=>[m[1],m[2]]));
+const currentPins=pins(currentWorker),oldPins=pins(oldWorker);
+assert.equal(Object.keys(currentPins).length,12);
+const replacements=new Map([["./physical-panel.c170e8dedc338574.js", "./physical-panel.1cd8ebde2e536873.js"], ["./physical-loader.17f57863b22932bb.js", "./physical-loader.99375f82275cebda.js"], ["./lossless-panel.8721174f7fe3a72f.js", "./lossless-panel.11eef5c66e16479b.js"]]);
+const name=url=>url.slice(2)||"index.html";
+const previous=p=>name(p)==="index.html"?oldEntry:name(p)==="app.js"?oldApp:file(name(p));
+assert.deepEqual(Object.keys(currentPins),Object.keys(oldPins));
+const historicalPins=pins(file("tests/fixtures/p48-sw.js"));
+for(const [p,d] of Object.entries(currentPins)){
+ assert.equal(sha(file(name(p))),d);
+ assert.equal(sha(previous(p)),oldPins[p]);
+ if(replacements.has(p)){const old=replacements.get(p);assert.equal(sha(file(name(old))),historicalPins[old]);assert.notEqual(d,historicalPins[old]);}
+}
+function mime(n){
+ if(n.endsWith(".js"))return "text/javascript";
+ if(n.endsWith(".svg"))return "image/svg+xml";
+ if(n.endsWith(".webmanifest"))return "application/manifest+json";
+ return "text/html; charset=utf-8";
+}
+function compressed(raw,coding){
+ const payload=coding==="gzip"?gzipSync(raw,{level:9}):brotliCompressSync(raw,{params:{[constants.BROTLI_PARAM_QUALITY]:11}});
+ assert.deepEqual(coding==="gzip"?gunzipSync(payload):brotliDecompressSync(payload),raw);
+ return payload;
+}
+function storage(){
+ const entries=new Map();
+ return {entries,api:{
+  async keys(){return [...entries.keys()];},
+  async open(key){
+   if(!entries.has(key))entries.set(key,new Map());
+   const records=entries.get(key);
+   return {async match(url){return records.get(url)?.clone();},async put(url,response){records.set(url,response.clone());}};
+  },
+  async delete(key){return entries.delete(key);}
+ }};
+}
+function worker(source,scope,cache,coding) {
+ const handlers={};let requests=0,skip=0,claims=0;
+ vm.runInNewContext(source.toString(),{
+  URL,Request,Response,Uint8Array,AbortController,crypto:webcrypto,
+  setTimeout,clearTimeout,caches:cache.api,
+  self:{registration:{scope},location:{origin:new URL(scope).origin},addEventListener(n,fn){handlers[n]=fn;},
+    skipWaiting(){skip++;},clients:{claim(){claims++;}}},
+  async fetch(req){
+   requests++;
+   if(req instanceof Request){
+    assert.equal(req.redirect,"error");assert.equal(req.cache,"reload");assert.equal(req.credentials,"same-origin");
+   }
+   const headers=new Headers(req.headers);headers.set("Accept-Encoding",coding);
+   return fetch(new Request(req,{headers}));
+  }
+ });
+ function life(n){let p;handlers[n]({waitUntil(v){p=v;}});assert.ok(p);return p;}
+ function request(relative,mode="cors"){
+  let p;handlers.fetch({request:{url:new URL(relative,scope).href,method:"GET",mode},respondWith(v){p=v;}});
+  assert.ok(p);return p;
+ }
+ return {install:()=>life("install"),activate:()=>life("activate"),request,counts:()=>[requests,skip,claims]};
+}
+async function observe(w,relative,expected,mode="cors"){
+ const r=await w.request(relative,mode);assert.equal(r.status,200);assert.deepEqual(Buffer.from(await r.arrayBuffer()),expected);
+}
+async function trial(mount,coding){
+ const assets=new Map();
+ for(const key of Object.keys(currentPins)){
+  const raw=file(name(key));assets.set(mount+key.slice(2),{raw,packed:compressed(raw,coding),type:mime(name(key))});
+ }
+ assets.set(mount+"sw.js",{raw:currentWorker,packed:compressed(currentWorker,coding),type:mime("sw.js")});
+ const oldAssets=new Map();
+ for(const p of Object.keys(oldPins)){const raw=previous(p);oldAssets.set(mount+p.slice(2),{raw,packed:compressed(raw,coding),type:mime(name(p))});}
+ const staleAssets=new Map(oldAssets);
+ for(const p of [mount,mount+"index.html"])staleAssets.set(p,{raw:staleEntry,packed:compressed(staleEntry,coding),type:mime("index.html")});staleAssets.set(mount+"app.js",{raw:staleApp,packed:compressed(staleApp,coding),type:mime("app.js")});
+ for(const [newPath,oldPath] of replacements){const raw=file(name(oldPath));staleAssets.set(mount+newPath.slice(2),{raw,packed:compressed(raw,coding),type:mime(name(newPath))});}
+ let prior=true,bad=null,corrupt=null;const delivered=[];
+ const server=http.createServer((req,res)=>{
+  let asset=assets.get(req.url);
+  if(prior&&oldAssets.has(req.url))asset=oldAssets.get(req.url);
+  else if(bad===req.url&&staleAssets.has(req.url))asset=staleAssets.get(req.url);
+  if(!asset){res.writeHead(404);res.end();return;}
+  const encoded=req.headers["accept-encoding"]===coding;
+  const truncated=encoded&&corrupt===req.url;
+  const body=truncated?asset.packed.subarray(0,Math.floor(asset.packed.length/2)):encoded?asset.packed:asset.raw;
+  const headers={"content-type":asset.type,"content-length":body.length,"cache-control":"no-store","vary":"Accept-Encoding"};
+  if(encoded)headers["content-encoding"]=coding;
+  delivered.push({url:req.url,coding:encoded?coding:"identity",bytes:body.length,sha:sha(asset.raw),truncated});
+  res.writeHead(200,headers);res.end(body);
+ });
+ await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
+ const base="http://127.0.0.1:"+server.address().port,scope=base+mount;
+ const cache=storage(),key=rev=>"layout-fixer-shell:"+encodeURIComponent(scope)+":"+rev;
+ const oldKey=key("prototype-58-empty-paste"),newKey=key("prototype-59-paste-guidance"),future=key("future-compressed-fixture");
+ const close=async()=>{if(server.listening){const done=new Promise(r=>server.close(r));server.closeAllConnections();await done;}};
+ try{
+  // Fetch exact current worker and every identity/coded response from real origin.
+  prior=false;
+  for(const [url,asset] of assets){
+   const r=await fetch(base+url,{headers:{"Accept-Encoding":coding}});
+   assert.equal(r.status,200);assert.equal(r.url,base+url);assert.equal(r.headers.get("content-type"),asset.type);assert.equal(r.headers.get("content-encoding"),coding);assert.equal(Number(r.headers.get("content-length")),asset.packed.length);
+   assert.deepEqual(Buffer.from(await r.arrayBuffer()),asset.raw);
+   const identity=await fetch(base+url,{headers:{"Accept-Encoding":coding+";q=0"}});
+   assert.equal(identity.status,200);assert.equal(identity.url,base+url);assert.equal(identity.headers.get("content-encoding"),null);assert.equal(Number(identity.headers.get("content-length")),asset.raw.length);assert.deepEqual(Buffer.from(await identity.arrayBuffer()),asset.raw);
+  }
+  assert.equal((await fetch(scope+"missing")).status,404);
+  assert.equal(delivered.length,26);
+  const compressedBytes=delivered.filter(x=>x.coding===coding).reduce((n,x)=>n+x.bytes,0);
+  const identityBytes=delivered.filter(x=>x.coding==="identity").reduce((n,x)=>n+x.bytes,0);
+  prior=true;const oldW=worker(oldWorker,scope,cache,coding);await oldW.install();await oldW.activate();
+  const futureValue=new Response("future bytes",{status:200});cache.entries.set(future,new Map([[scope+"future",futureValue]]));
+  async function preserved(){
+   const oldRequests=oldW.counts()[0];
+   assert.ok(cache.entries.has(oldKey)&&cache.entries.has(future));assert.ok(!cache.entries.has(newKey));
+   assert.equal(await cache.entries.get(future).get(scope+"future").clone().text(),"future bytes");
+   for(const p of Object.keys(oldPins))await observe(oldW,p,previous(p),p==="./"||p==="./index.html"?"navigate":"cors");
+   assert.equal(oldW.counts()[0],oldRequests);
+  }
+  prior=false;const next=worker(currentWorker,scope,cache,coding);
+  for(const wrong of [mount,mount+"index.html",mount+"app.js",...[...replacements.keys()].map(p=>mount+p.slice(2))]){
+   bad=wrong;const start=delivered.length;
+   await assert.rejects(next.install(),/Pinned shell content mismatch/);
+   assert.ok(delivered.slice(start).some(x=>x.url===wrong&&x.coding===coding&&x.sha===sha(staleAssets.get(wrong).raw)&&!x.truncated));
+   await preserved();
+  }
+  for(const wrong of [mount,mount+"index.html"]){
+   for(const raw of [historicalEntry,historicalEntry51,historicalEntry55]){
+    bad=wrong;staleAssets.set(bad,{raw,packed:compressed(raw,coding),type:mime("index.html")});
+    const historicStart=delivered.length;await assert.rejects(next.install(),/Pinned shell content mismatch/);
+    assert.ok(delivered.slice(historicStart).some(x=>x.url===bad&&x.coding===coding&&x.sha===sha(raw)&&!x.truncated));await preserved();
+   }
+   staleAssets.set(bad,{raw:staleEntry,packed:compressed(staleEntry,coding),type:mime("index.html")});
+  }
+  for(const raw of [historicalApp,historicalApp50,historicalApp51,historicalApp52,historicalApp53,historicalApp54,historicalApp55,historicalApp57]){
+   bad=mount+"app.js";staleAssets.set(bad,{raw,packed:compressed(raw,coding),type:mime("app.js")});
+   const historicStart=delivered.length;await assert.rejects(next.install(),/Pinned shell content mismatch/);
+   assert.ok(delivered.slice(historicStart).some(x=>x.url===bad&&x.coding===coding&&x.sha===sha(raw)&&!x.truncated));await preserved();
+  }
+  staleAssets.set(mount+"app.js",{raw:staleApp,packed:compressed(staleApp,coding),type:mime("app.js")});
+  bad=null;corrupt=mount+"app.js";const corruptStart=delivered.length;
+  await assert.rejects(next.install());
+  assert.ok(delivered.slice(corruptStart).some(x=>x.url===corrupt&&x.coding===coding&&x.truncated));
+  await preserved();corrupt=null;
+  await next.install();
+  assert.ok(cache.entries.has(oldKey)&&cache.entries.has(future));await observe(oldW,"./",oldEntry,"navigate");await observe(oldW,"app.js",oldApp);for(const p of replacements.keys())await observe(oldW,p,previous(p));
+  for(const p of Object.keys(currentPins))await observe(next,p,file(name(p)),p==="./"||p==="./index.html"?"navigate":"cors");
+  await next.activate();assert.ok(!cache.entries.has(oldKey));assert.ok(cache.entries.has(future)&&cache.entries.has(newKey));
+  const current=cache.entries.get(newKey);assert.ok(current.delete(scope+"index.html"));assert.ok(current.delete(scope+"app.js"));
+  const before=delivered.length;const missing=await next.request("index.html","navigate");
+  assert.equal(missing.status,503);await missing.text();assert.equal(delivered.length,before);
+  bad=mount+"index.html";const failed=await next.request("index.html?lf-repair=1","navigate");
+  assert.equal(failed.status,503);await failed.text();
+  assert.ok(!current.has(scope+"index.html")&&!current.has(scope+"app.js"));
+  assert.ok(delivered.slice(before).some(x=>x.url===bad&&x.sha===sha(staleEntry)&&x.coding===coding));
+  bad=mount+"app.js";const partialStart=delivered.length;
+  const partial=await next.request("index.html?lf-repair=1","navigate");assert.equal(partial.status,503);await partial.text();
+  assert.ok(current.has(scope+"index.html")&&!current.has(scope+"app.js"));
+  assert.deepEqual(delivered.slice(partialStart).map(x=>[x.url,x.sha]),[[mount+"index.html",sha(newEntry)],[mount+"app.js",sha(staleApp)]]);
+  assert.deepEqual(Buffer.from(await current.get(scope+"index.html").clone().arrayBuffer()),newEntry);
+  bad=null;const finalStart=delivered.length;
+  await Promise.all([observe(next,"index.html?lf-repair=1",newEntry,"navigate"),observe(next,"./?lf-repair=1",newEntry,"navigate")]);
+  assert.deepEqual(delivered.slice(finalStart).map(x=>[x.url,x.sha]),[[mount+"app.js",sha(file("app.js"))]]);
+  assert.ok(current.has(scope+"app.js")&&cache.entries.has(future));assert.equal(await cache.entries.get(future).get(scope+"future").clone().text(),"future bytes");
+  // A valid old immutable bundle under the new URL cannot repair the shell.
+  for(const [newPanel,oldPanel] of replacements){
+  assert.ok(current.delete(scope+newPanel.slice(2)));bad=mount+newPanel.slice(2);
+  const panelStart=delivered.length;
+  const panelFailure=await next.request("index.html?lf-repair=1","navigate");assert.equal(panelFailure.status,503);await panelFailure.text();
+  assert.ok(!current.has(scope+newPanel.slice(2)));
+  assert.deepEqual(delivered.slice(panelStart).map(x=>[x.url,x.sha]),[[bad,sha(previous(oldPanel))]]);
+  bad=null;const panelRepair=delivered.length;
+  await Promise.all([observe(next,"index.html?lf-repair=1",newEntry,"navigate"),observe(next,"./?lf-repair=1",newEntry,"navigate")]);
+  assert.deepEqual(delivered.slice(panelRepair).map(x=>[x.url,x.sha]),[[mount+newPanel.slice(2),sha(file(name(newPanel)))]]);
+  }
+  await close();
+  const stopped=delivered.length,stoppedRequests=next.counts()[0];
+  for(const p of Object.keys(currentPins))await observe(next,p,file(name(p)),p==="./"||p==="./index.html"?"navigate":"cors");
+  assert.equal(delivered.length,stopped);assert.equal(next.counts()[0],stoppedRequests);assert.equal(next.counts()[1],0);assert.equal(next.counts()[2],0);
+  return {mount,coding,encoded_bytes:compressedBytes,identity_bytes:identityBytes,origin_rows:delivered.length,actual_worker_fetches:next.counts()[0],stale_root_entry_app_and_three_immutable_assets_rejected:true,truncated_encoding_rejected:true,partial_repair_and_duplicate_request_coalesced:true,origin_stopped:true};
+ }finally{await close();}
+}
+(async()=>{
+ const rows=[];
+ for(const mount of ["/","/layout-fixer/"])for(const coding of ["gzip","br"])rows.push(await trial(mount,coding));
+ console.log(JSON.stringify(rows,null,2));
+})().catch(error=>{console.error(error);process.exitCode=1;});
