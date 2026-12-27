@@ -107,3 +107,29 @@ test("two direct clicks during one pending write do not start a second write",as
  const count=writes.length;for(const resolve of pending)resolve();await Promise.all([first,second]);
  assert.equal(count,1);
 });
+
+test("hidden editor cannot initiate a new clipboard write",async()=>{
+ const writes=[],f=editor("en","direct",value=>{writes.push(value);return Promise.resolve();});
+ f.doc.hidden=true;f.events.get("visibilitychange")?.();
+ await f.copy();
+ assert.deepEqual(writes,[]);assert.deepEqual(f.counts(),[0,0]);
+ f.doc.hidden=false;f.events.get("visibilitychange")?.();await f.copy();
+ assert.deepEqual(writes,["hello"]);
+});
+test("observed hiding revokes late copy feedback and fallback even across visibility ABA",async()=>{
+ for(const mode of ["deny","resolve"])for(const visibleReturn of [false,true]) {
+  let settle,writes=[];
+  const f=editor("en","legacy",value=>{writes.push(value);return new Promise((resolve,reject)=>settle=mode==="deny"?()=>reject(Error("synthetic denial")):resolve);});
+  const gate=f.doc[Symbol.for("layout-fixer.clipboard-flight-v1")];
+  f.get("toast").textContent="unchanged notification";
+  const pending=f.copy();f.doc.hidden=true;f.events.get("visibilitychange")?.();
+  if(visibleReturn){f.doc.hidden=false;f.events.get("visibilitychange")?.();}
+  assert.equal(gate.claim(),null);
+  settle();await pending;
+  assert.equal(f.get("toast").textContent,"unchanged notification");
+  assert.deepEqual(f.counts(),[0,0]);
+  assert.deepEqual(writes,["hello"]);assert.equal(f.doc.activeElement,f.get("copyBtn"));
+  assert.deepEqual([f.get("result").selectionStart,f.get("result").selectionEnd],[1,3]);
+  const next=gate.claim();assert.ok(next);gate.release(next);
+ }
+});

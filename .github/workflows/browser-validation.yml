@@ -45,7 +45,8 @@ jobs:
           previous="$(mktemp -d)"
           rev6="$(mktemp -d)"
           previous_main="$(mktemp -d)"
-          trap 'rm -rf "$previous" "$rev6" "$previous_main"' EXIT
+          previous_p30="$(mktemp -d)"
+          trap 'rm -rf "$previous" "$rev6" "$previous_main" "$previous_p30"' EXIT
           git archive 40383304a72dde5aaf80d2eb55524db3a4b905a2 index.html app.js layout_fixer_detection.js manifest.webmanifest sw.js assets/icon.svg assets/layout-fixer-hero.svg | tar -x -C "$previous"
           cp -a "$previous/." "$rev6/"
           git archive 273c0f6a3eebdf97fb4af1ac58c2641e30b3dbc9 index.html app.js layout_fixer_detection.js | tar -x -C "$rev6"
@@ -58,3 +59,6 @@ jobs:
           # Exercise the actual merged, digest-pinned predecessor, not only historical fixtures.
           git archive dd37f8e5bc3e091f1dddfcec8cbf257a55665892 index.html app.js layout_fixer_detection.js manifest.webmanifest sw.js assets/icon.svg assets/layout-fixer-hero.svg lossless-worker.d47dea7070e50e09.js lossless-panel.879304d4153fccde.js physical-panel.1b40d7d347f95727.js physical-loader.3d0af01a809b070e.js | tar -x -C "$previous_main"
           python3 scripts/native_file_acceptance.py --previous-root "$previous_main" --previous-main --upgrade-only
+          # Exact P30 candidate is the predecessor for the new physical UI shell.
+          git archive 124369edc1ea5ab2bff650951cb01456d1f8c1e3 index.html app.js layout_fixer_detection.js manifest.webmanifest sw.js assets/icon.svg assets/layout-fixer-hero.svg lossless-worker.d47dea7070e50e09.js lossless-panel.879304d4153fccde.js physical-panel.19ca02941a14f251.js physical-loader.37245e38937f030a.js | tar -x -C "$previous_p30"
+          python3 scripts/native_file_acceptance.py --previous-root "$previous_p30" --previous-p30 --upgrade-only

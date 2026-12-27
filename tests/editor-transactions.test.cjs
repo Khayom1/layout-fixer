@@ -16,7 +16,8 @@ function deferred() {
 }
 
 function setup(lang = "en", helper = detection, noReview = false, modelTextarea = false) {
-    const nodes = new Map(), copies = [], downloads = [];
+    const nodes = new Map(), copies = [], downloads = [], revoked=[], clicks=[], downloadTimers=new Map();
+    let downloadFault=null, nextUrl=0, nextTimer=0, downloadHook=null;
     let history = [], historyRaw = null, historyWrites = 0;
     const root = { lang: "en" }, theme = new Set();
     root.classList = { add: value => theme.add(value), toggle(value) { if (theme.delete(value)) return false; theme.add(value); return true; } };
@@ -47,19 +48,21 @@ function setup(lang = "en", helper = detection, noReview = false, modelTextarea 
     }
     const convertLabel = Object.assign(get("convertBtn"), { dataset: { i18n: "convert" } });
     const txtHelp = Object.assign(get("ordinaryTxtHelp"), { dataset: { i18n: "ordinaryTxtHelp" } });
-    const pending = [], windowEvents = new Map();
+    const pending = [], windowEvents = new Map(), documentEvents=new Map();
+    let documentHidden=false;
     const guide = Object.assign(el(), { dataset: { i18n: "tip2" } });
     vm.runInNewContext(app, {
         window: { LayoutFixerDetection: helper, addEventListener(name, callback) { windowEvents.set(name, callback); } },
-        document: { documentElement: root, getElementById: get, createElement: el, querySelectorAll: selector => selector === "[data-i18n]" ? [guide, convertLabel, txtHelp] : [] },
+        document: { get hidden(){return documentHidden;}, addEventListener(name,callback){documentEvents.set(name,callback);}, documentElement: root, getElementById: get, body:{appendChild(){if(downloadFault==="append")throw Error("fixture append denial");}},
+            createElement: tag => {const node=el();if(tag==="a"){node.remove=()=>{};node.click=()=>{if(downloadFault==="click")throw Error("fixture click denial");clicks.push(node.href);downloadHook?.();};}return node;}, querySelectorAll: selector => selector === "[data-i18n]" ? [guide, convertLabel, txtHelp] : [] },
         navigator: { clipboard: {
             readText() { const next = deferred(); pending.push(next); return next.promise; },
             async writeText(value) { copies.push(value); },
         } },
         localStorage: { getItem: key => key === "layout-fixer-history-v41" ? historyRaw : key === "layout-fixer-history-mode-v1" ? "persistent" : null, setItem(key, data) { if (key === "layout-fixer-history-v41") { historyWrites++; historyRaw = data; history = JSON.parse(data); } } },
-        URL: { createObjectURL(blob) { downloads.push(blob); return "blob:fixture"; }, revokeObjectURL() {} },
+        URL: { createObjectURL(blob) { if(downloadFault==="url")throw Error("fixture URL denial");downloads.push(blob);return "blob:fixture/"+(++nextUrl); }, revokeObjectURL(url) {revoked.push(url);} },
         Blob, TextDecoder,
-        setTimeout: () => 0, clearTimeout() {},
+        setTimeout(fn,delay){const id=++nextTimer;if(delay===1000){if(downloadFault==="timer")throw Error("fixture timer denial");downloadTimers.set(id,fn);}return id;}, clearTimeout(id){downloadTimers.delete(id);},
     });
     const click = id => get(id).onclick();
     const type = value => { get("source").value = value; get("source").oninput(); };
@@ -73,7 +76,7 @@ function setup(lang = "en", helper = detection, noReview = false, modelTextarea 
     const select = (read, size = 20) => choose({ size, arrayBuffer: () => Promise.resolve(read).then(value => new TextEncoder().encode(value).buffer) });
     get("uiLang").onchange({ target: { value: lang } });
     type("руддщ"); click("convertBtn");
-    return { get, click, type, toast, guide, select, choose, openPicker, deliver, pending, copies, downloads, root, theme, markup, page(name) { windowEvents.get(name)?.({persisted:true}); }, history: () => history, historyWrites: () => historyWrites };
+    return { get, click, type, toast, guide, select, choose, openPicker, deliver, pending, copies, downloads, revoked, clicks, downloadTimers, failDownload(mode){downloadFault=mode;},onDownload(fn){downloadHook=fn;},expireDownloads(){for(const [id,fn] of [...downloadTimers]){downloadTimers.delete(id);fn();}}, root, theme, markup, page(name) { windowEvents.get(name)?.({persisted:true}); }, visible(value){documentHidden=!value;documentEvents.get("visibilitychange")?.({});}, history: () => history, historyWrites: () => historyWrites };
 }
 
 test("an older import cannot replace a newer accepted import or change its picker and toast", async () => {
@@ -553,6 +556,39 @@ test("last complete word before caret uses selected mode and preserves surroundi
     selectRange(f,7); f.click("previewLastWordBtn");
     assert.equal(f.get("reviewPanel").hidden,true,"caret inside word must not guess");
 });
+const ambiguousHint={en:"Select the full intended text; nearby punctuation may represent layout letters.",ru:"Выделите весь нужный текст: соседние знаки могут обозначать буквы раскладки.",tg:"Тамоми матни лозимро интихоб кунед: аломатҳои ҳамсоя метавонанд ҳарфҳои раскладка бошанд."};
+for(const [mode,text,corrected] of [["enRu",".,rf","юбка"],["enRu","[kt,","хлеб"],["enTg","~g","ғ"],["enRu","rf.","каю"],["enRu","'rf","эка"],["enRu",".\u0301rf","ю\u0301ка"],["enTg","~\uFE0Fg","Ё\uFE0Fп"],["enRu","rf.\u0301","каю\u0301"]]){
+    test("ambiguous last-word punctuation refuses a partial preview: "+text,()=>{
+        for(const [lang,hint] of Object.entries(ambiguousHint)){
+            const f=setup(lang);
+            f.type(text);f.click(mode);selectRange(f,text.length);
+            const before=editorState(f);f.click("previewLastWordBtn");
+            assert.equal(f.get("reviewPanel").hidden,true);
+            assert.equal(f.toast(),hint);
+            f.click("applyReviewBtn");assert.deepEqual(editorState(f),before);
+            selectRange(f,0,text.length);f.click("previewSelectionBtn");
+            assert.equal(f.get("reviewBefore").textContent,text);
+            assert.equal(f.get("reviewAfter").textContent,corrected);
+        }
+    });
+}
+test("ambiguous caret boundary and punctuation-only refusal preserve valid undo",()=>{
+    const f=setup();f.type("rf .,rf");f.click("enRu");selectRange(f,0,2);f.click("previewSelectionBtn");f.click("applyReviewBtn");
+    assert.equal(f.get("source").value,"ка .,rf");selectRange(f,7);f.click("previewLastWordBtn");
+    assert.equal(f.toast(),ambiguousHint.en);assert.equal(f.get("reviewPanel").hidden,true);assert.equal(f.get("undoReviewBtn").disabled,false);
+    f.click("undoReviewBtn");assert.equal(f.get("source").value,"rf .,rf");
+    f.type("rf.");selectRange(f,2);f.click("previewLastWordBtn");
+    assert.equal(f.toast(),ambiguousHint.en);assert.equal(f.get("reviewPanel").hidden,true);
+    f.type(".");selectRange(f,1);f.click("previewLastWordBtn");assert.equal(f.toast(),ambiguousHint.en);
+});
+test("unmapped emoji, normal space boundaries and explicit word-internal apostrophe stay ordinary",()=>{
+    const f=setup();f.click("enRu");
+    for(const [text,expected] of [["🙂rf","rf"],["., rf","rf"],["rf 🙂","rf"],["r'f","r'f"]]){
+        f.type(text);selectRange(f,text.endsWith(" 🙂")?2:text.length);f.click("previewLastWordBtn");
+        assert.equal(f.get("reviewBefore").textContent,expected);
+    }
+    f.type("руддщ.");f.click("auto");selectRange(f,5);f.click("previewLastWordBtn");assert.equal(f.get("reviewAfter").textContent,"hello");
+});
 for(const action of ["edit","mode","selection","compose","cancel","clear"]) {
     test("stale or cancelled selection preview cannot apply after "+action,()=>{
         const f=setup(); f.type("руддщ world"); f.click("ruEn"); selectRange(f,0,5);
@@ -859,4 +895,74 @@ test("a nested editor action during second preview admission cannot be overwritt
     assert.equal(f.get("source").value,"руддщ цщкдв");
     assert.equal(panel.hidden,true);
     assert.equal(f.get("undoReviewBtn").disabled,true);
+});
+
+test("ordinary download failure is localized and does not throw or change editor",()=>{
+ for(const lang of ["en","ru","tg"]){
+  const f=setup(lang);f.failDownload("url");
+  const before=[f.get("source").value,f.get("result").value,f.history().length];
+  assert.doesNotThrow(()=>f.click("downloadBtn"));
+  assert.deepEqual([f.get("source").value,f.get("result").value,f.history().length],before);
+  assert.equal(f.downloads.length,0);
+  assert.match(f.toast(),{en:/Download could not be confirmed/,ru:/Не удалось подтвердить скачивание/,tg:/Боргирӣ тасдиқ нашуд/}[lang]);
+ }
+});
+test("ordinary downloads are bounded, revoke on timer and pagehide, and never resume automatically",()=>{
+ const f=setup();
+ for(let i=0;i<5;i++)f.click("downloadBtn");
+ assert.equal(f.downloads.length,4);assert.equal(f.clicks.length,4);assert.equal(f.downloadTimers.size,4);assert.match(f.toast(),/Wait briefly/);
+ f.expireDownloads();assert.equal(f.revoked.length,4);assert.equal(f.downloadTimers.size,0);
+ f.click("downloadBtn");assert.equal(f.clicks.length,5);const pending=[...f.downloadTimers.values()];
+ f.page("pagehide");assert.equal(f.revoked.length,5);assert.equal(f.downloadTimers.size,0);
+ f.click("downloadBtn");assert.equal(f.clicks.length,5);
+ f.page("pageshow");pending.forEach(fn=>fn());assert.equal(f.revoked.length,5);assert.equal(f.clicks.length,5);
+ f.click("downloadBtn");assert.equal(f.clicks.length,6);assert.equal(awaitableBlob(f.downloads.at(-1)),true);
+ function awaitableBlob(blob){return blob instanceof Blob||typeof blob.text==="function";}
+});
+
+test("ordinary download append, click and scheduler failures revoke owned URL without retry; pagehide during click leaves no timer",()=>{
+ for(const fault of ["append","click","timer"]){
+  const f=setup();f.failDownload(fault);assert.doesNotThrow(()=>f.click("downloadBtn"));
+  assert.equal(f.downloads.length,1);assert.equal(f.revoked.length,1);assert.equal(f.downloadTimers.size,0);
+  assert.match(f.toast(),/Download could not be confirmed/);assert.equal(f.get("result").value,"hello");
+  f.failDownload(null);f.click("downloadBtn");assert.equal(f.downloads.length,2);
+ }
+ const f=setup();f.onDownload(()=>f.page("pagehide"));f.click("downloadBtn");
+ assert.equal(f.clicks.length,1);assert.equal(f.revoked.length,1);assert.equal(f.downloadTimers.size,0);
+ f.page("pageshow");f.onDownload(null);f.click("downloadBtn");assert.equal(f.clicks.length,2);
+});
+
+test("ordinary paste and file reads share a bounded outstanding lease even after restoration",async()=>{
+ const f=setup(),a=f.click("pasteBtn"),b=f.click("pasteBtn"),c=f.click("pasteBtn"),file=deferred();
+ let reads=0;
+ const last=f.choose({size:5,arrayBuffer(){reads++;return file.promise;}});
+ assert.equal(reads,1);assert.equal(f.pending.length,3);
+ const picker=f.get("fileInput");
+ const refused=f.click("pasteBtn");if(f.pending.length>3)f.pending.at(-1).resolve("extra read");await refused;
+ f.click("importBtn");
+ assert.equal(f.pending.length,3);assert.equal(f.get("fileInput"),picker);
+ assert.equal(f.toast(),"Wait for earlier text reads to finish, then try again.");
+ f.page("pagehide");f.page("pageshow");
+ const after=f.click("pasteBtn");if(f.pending.length>3)f.pending.at(-1).resolve("unexpected restoration read");await after;
+ assert.equal(f.pending.length,3);
+ f.pending[0].resolve("old clipboard");await a;
+ const fresh=f.click("pasteBtn");assert.equal(f.pending.length,4);f.pending[3].resolve("fresh clipboard");await fresh;
+ f.pending[1].resolve("older");f.pending[2].reject(Error("old denied"));file.resolve(new TextEncoder().encode("older").buffer);
+ await Promise.all([b,c,last]);
+ assert.equal(f.get("source").value,"fresh clipboard");assert.equal(f.get("result").value,"");
+});
+test("observed document hiding revokes in-flight reads across visibility ABA but a visible picker return is allowed",async()=>{
+ const f=setup(),p=f.click("pasteBtn"),before=editorState(f);
+ f.visible(false);const hidden=f.click("pasteBtn");if(f.pending.length>1)f.pending.at(-1).resolve("unexpected hidden read");await hidden;
+ f.visible(true);f.pending[0].resolve("stale clipboard");await p;
+ assert.deepEqual(editorState(f),before);assert.equal(f.pending.length,1);
+ const picker=f.openPicker();f.visible(false);f.visible(true);
+ await f.deliver(picker,new File(["fresh chooser return"],"safe.txt"));
+ assert.equal(f.get("source").value,"fresh chooser return");
+ const late=deferred(),op=f.choose({size:4,arrayBuffer(){return late.promise;}});
+ f.visible(false);f.visible(true);late.resolve(new TextEncoder().encode("late").buffer);await op;
+ assert.equal(f.get("source").value,"fresh chooser return");
+ const hiddenPicker=f.openPicker();let reads=0;f.visible(false);
+ await f.deliver(hiddenPicker,{size:1,arrayBuffer(){reads++;return Promise.resolve(new ArrayBuffer(1));}});f.visible(true);
+ assert.equal(reads,0);assert.equal(f.get("source").value,"fresh chooser return");
 });

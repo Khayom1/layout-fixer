@@ -138,3 +138,95 @@ previous engine. Independent key-table fixtures cover all built-in pairs,
 custom astral glyphs, large ambiguity sets, thresholds and deceptive samples.
 Windows/macOS revalidation, actual device performance, browser/UI latency and
 overall product superiority remain unverified for this candidate.
+
+### Explicit single selection in the physical CLI (local follow-on)
+
+Specify each named option at most once. A repeated source, target, Caps Lock
+state, custom profile path, input/output/verification path, fingerprint guard,
+or report switch is rejected before opening configuration or document data,
+checking destinations, or waiting for stdin. The same rule applies to
+`--option value` and `--option=value`, even when the repeated values agree.
+A single omitted Caps Lock state still defaults to `unknown`; valid single
+selections, exact byte verification, and isolated redirected/report operation
+are unchanged. Existing legacy conversion already requires one direction and
+one pair of named paths.
+
+The local synthetic tests instrument all duplicate-option forms to prove no
+mapping/document/destination admission, exercise normal equals-form/default
+selection, and keep stdin open during a real isolated CLI rejection. No
+private path values are printed for the duplicate error. Native Windows,
+macOS and Linux acceptance of this follow-on remains separate.
+
+
+### Paired saved-output verification admission (local follow-on)
+
+The physical CLI verifier first observes metadata for both the selected
+source and candidate before reading either document. A missing, known
+non-regular, unidentified, denied or oversized candidate therefore cannot
+trigger a private source read or conversion. Each subsequent read must
+match its own original path observation before opening, and the actual
+regular-file handle before reading. The candidate cannot be substituted
+between the source read/conversion and comparison without rejection of an
+observed identity change, even if the replacement has the same bytes.
+The existing complete bounded descriptor reads, Windows path/handle
+time distinction and final pair identity checks remain in force.
+
+Verification still never modifies either file, compares exact conversion
+bytes, reports status 0 for a match, 1 for a stable mismatch, and 2 for
+unavailable/invalid/changed observations. This is not an atomic snapshot
+or a hostile-directory race guarantee, and is not a promise of crash or
+concurrent writer protection. Local synthetic Linux tests and simulated
+Windows metadata checks cover the new admission; native Windows/macOS
+execution is still required.
+
+
+### Physical named-output admission (local follow-on)
+
+The physical named-file conversion uses the same destination preflight as
+legacy and lossless file conversion. It observes absence with `lstat`, rejecting
+an existing directory entry (including a dangling symlink), unavailable
+metadata, invalid path or unavailable/non-directory parent before reading
+the selected document. An unavailable destination is not treated as an
+absent destination. The existing status-two setup rejection is preserved;
+the exclusive hard-link publication still arbitrates concurrent occupancy
+and retains its existing no-overwrite, readback and cleanup semantics.
+The preflight does not reserve a pathname or certify a hostile directory.
+Native Windows and macOS execution is still required.
+
+### Physical redirected descriptor admission (local follow-on)
+
+The standalone physical CLI checks POSIX descriptor access modes before
+reading stdin. A read-only stdout is not a usable output even if its stat
+succeeds; it now returns status 2 without reading or waiting for source
+bytes. Write-only, directory and Linux path-only input descriptors also
+fail closed. The check uses metadata only, performs no probe read/write,
+and preserves isolated Python operation, interactive terminal output,
+named-file/verification behavior and valid redirected conversion. It does
+not promise that a later output write cannot fail. Local Linux synthetic
+fixtures cover the observed idle-pipe regression; macOS and Windows
+native execution remains pending. Windows continues using its existing
+descriptor and binary-mode checks, not the POSIX access-mode check.
+
+The same redirected conversion also rejects an observed shared regular-file
+identity between stdin and stdout before reading. Duplicated handles, separate
+opens and hard-link aliases cannot append to or overwrite their own input when
+the descriptors identify the same file. Distinct files and pipes remain valid.
+Where open-file identity is unavailable, detection is not guaranteed; this
+cannot undo earlier shell truncation. Use the named-file workflow for
+no-overwrite publication. Native platform verification is required.
+
+Physical conversion, verification and metadata reports refuse an observed regular-file identity match between stderr and a selected source, output, verification candidate or custom profile, returning status 2 without a diagnostic or content read. This protects recognized non-truncating redirections and hard-link aliases after successful argument parsing. It cannot undo truncation performed by the shell before launch, guarantee identity where the operating system does not expose it, or prevent every concurrent rename. Do not redirect diagnostics to any selected file.
+
+Redirected physical conversion refuses an observed regular-file identity shared
+by stderr and either stdin or stdout before reading the mapping or document.
+Metadata reports likewise refuse stderr sharing their regular-file stdout.
+The rejection is silent (status 2), preventing diagnostics from contaminating
+a known conversion/report file. Distinct streams and ordinary pipe/terminal
+redirection retain their behavior; prior shell truncation and unknown identity
+are not covered.
+
+Physical redirected conversion and metadata reporting also refuse stdout
+when its observed regular-file identity matches the selected custom JSON
+profile. The check precedes the profile read and conversion/report writes;
+it cannot undo prior shell truncation or identify unexposed file identities.
+Named-file conversion and read-only verification do not write stdout.

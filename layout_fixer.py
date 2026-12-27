@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import stat
 import sys
 from io import StringIO
 from pathlib import Path
@@ -348,23 +349,70 @@ def _write_all(fd: int, payload: bytes) -> None:
         remaining = remaining[count:]
 
 
+def _redirected_diagnostic_alias(streams):
+    """Check observed regular-file identity without reading any stream."""
+    try:
+        diagnostic_fd = sys.stderr.fileno()
+        diagnostic = os.fstat(diagnostic_fd)
+    except (AttributeError, OSError, ValueError):
+        return False
+    if not stat.S_ISREG(diagnostic.st_mode):
+        return False
+    for stream in streams:
+        try:
+            selected_fd = stream.fileno()
+            selected = os.fstat(selected_fd)
+        except (AttributeError, OSError, ValueError):
+            continue
+        if (stat.S_ISREG(selected.st_mode) and
+                (diagnostic_fd == selected_fd or
+                 (diagnostic.st_ino > 0 and selected.st_ino > 0 and
+                  (diagnostic.st_dev, diagnostic.st_ino) ==
+                  (selected.st_dev, selected.st_ino)))):
+            return True
+    return False
+
+
+def _named_diagnostic_alias(paths):
+    """Return true only for an observed regular-file stderr/selected-file alias."""
+    try:
+        diagnostic = os.fstat(sys.stderr.fileno())
+    except (AttributeError, OSError, ValueError):
+        return False  # In-process capture or unavailable diagnostic; existing reporting handles it.
+    if not stat.S_ISREG(diagnostic.st_mode) or diagnostic.st_ino <= 0:
+        return False
+    for path in paths:
+        if path is None:
+            continue
+        try:
+            selected = os.stat(path)
+        except (OSError, ValueError):
+            continue  # The selected path will be checked separately.
+        if (stat.S_ISREG(selected.st_mode) and selected.st_ino > 0 and
+                (selected.st_dev, selected.st_ino) == (diagnostic.st_dev, diagnostic.st_ino)):
+            return True
+    return False
+
+
 def _batch_file_cli(direction: str, source: Path, target: Path) -> int:
     """Explicit named-file legacy conversion with the shared exclusive writer."""
     try:
         from layout_file import (read_regular_file, publish_new_file, CleanupFailure,
-                                 PublicationUncertain)
+                                 PublicationUncertain, preflight_new_output)
     except ImportError:
         print("Named-file conversion is unavailable.", file=sys.stderr)
         return 2
     # Don't access document contents when the selected destination is already
     # known to be unusable. Exclusive publication still handles later races.
     try:
-        if os.path.lexists(target):
-            print("Output already exists; no file overwritten.", file=sys.stderr)
-            return 1
-        if not target.parent.is_dir():
-            print("Output parent is unavailable.", file=sys.stderr)
-            return 1
+        preflight_new_output(target)
+    except FileExistsError:
+        print("Output already exists; no file overwritten.", file=sys.stderr)
+        return 1
+    except OSError:
+        print("Output destination is unavailable.", file=sys.stderr)
+        return 1
+    try:
         raw = read_regular_file(source, BATCH_INPUT_LIMIT)
         original = raw.decode("utf-8", errors="strict")
         payload = convert(original, direction).encode("utf-8", errors="strict")
@@ -405,7 +453,11 @@ def batch_cli(argv: list[str]) -> int:
     if options.input_file is not None or options.output_file is not None:
         if len(options.input_file or []) != 1 or len(options.output_file or []) != 1:
             parser.error("Specify both --input-file and --output-file exactly once.")
+        if _named_diagnostic_alias((options.input_file[0], options.output_file[0])):
+            return 2
         return _batch_file_cli(options.direction[0], options.input_file[0], options.output_file[0])
+    if _redirected_diagnostic_alias((sys.stdin, sys.stdout)):
+        return 2
     # Do not read an interactive console or send raw UTF-8 to a Windows
     # console handle. No text-mode newline or locale-encoding translation.
     try:
@@ -413,8 +465,30 @@ def batch_cli(argv: list[str]) -> int:
             raise ValueError("Redirect both stdin and stdout.")
         source_fd = sys.stdin.fileno()
         target_fd = sys.stdout.fileno()
-        os.fstat(source_fd)
-        os.fstat(target_fd)
+        source_info = os.fstat(source_fd)
+        target_info = os.fstat(target_fd)
+        # A shared regular file can append or overwrite its own input even
+        # if the shell did not truncate it. Compare observed open-file
+        # identity, not paths, offsets or access modes. Unknown inode
+        # metadata is not evidence of an alias (notably on Windows).
+        if (stat.S_ISREG(source_info.st_mode) and stat.S_ISREG(target_info.st_mode) and
+                (source_fd == target_fd or
+                 (source_info.st_ino > 0 and target_info.st_ino > 0 and
+                  (source_info.st_dev, source_info.st_ino) ==
+                  (target_info.st_dev, target_info.st_ino)))):
+            raise ValueError("Input and output refer to the same regular file.")
+        # Check descriptor access without probing with a write/read. On
+        # POSIX fstat succeeds even for stdout opened read-only; otherwise
+        # an invalid destination can consume private stdin or wait for EOF.
+        if os.name == "posix":
+            import fcntl
+            source_flags = fcntl.fcntl(source_fd, fcntl.F_GETFL)
+            target_flags = fcntl.fcntl(target_fd, fcntl.F_GETFL)
+            if ((source_flags & os.O_ACCMODE) not in (os.O_RDONLY, os.O_RDWR) or
+                    (target_flags & os.O_ACCMODE) not in (os.O_WRONLY, os.O_RDWR) or
+                    source_flags & getattr(os, "O_PATH", 0) or
+                    stat.S_ISDIR(source_info.st_mode) or stat.S_ISDIR(target_info.st_mode)):
+                raise ValueError("Redirected stream access is unavailable.")
         if os.name != "nt" and not os.get_blocking(source_fd):
             raise ValueError("Input must be blocking to establish end of stream.")
         if os.name == "nt":

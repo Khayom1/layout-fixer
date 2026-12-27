@@ -22,7 +22,11 @@ class VerifyOutput(unittest.TestCase):
         self.saved = self.root / "saved.txt"
         self.args = [sys.executable, str(SCRIPT), "--source", "us", "--target", "tg", "--caps", "off"]
     def verify(self, *extra):
-        return subprocess.run(self.args + ["--input-file", str(self.source), "--verify-output", str(self.saved), *extra],
+        args = list(self.args)
+        for option in ("--caps", "--target"):
+            if option in extra:
+                i = args.index(option); del args[i:i+2]
+        return subprocess.run(args + ["--input-file", str(self.source), "--verify-output", str(self.saved), *extra],
                               capture_output=True, timeout=15)
     def write_pair(self, text):
         self.source.write_bytes(text.encode("utf-8"))
@@ -38,6 +42,35 @@ class VerifyOutput(unittest.TestCase):
         self.assertEqual(self.source.read_bytes(),text.encode("utf-8"))
         self.assertEqual(self.saved.read_bytes(),expected)
         self.assertEqual(set(self.root.iterdir()),{self.source,self.saved})
+    def test_verification_rejects_observed_diagnostic_file_alias(self):
+        expected = self.write_pair("w")
+        original = self.source.read_bytes()
+        args=self.args+["--input-file",str(self.source),"--verify-output",str(self.saved)]
+        for selected in (self.source,self.saved):
+            with self.subTest(selected=selected.name):
+                self.source.write_bytes(original);self.saved.write_bytes(expected)
+                with selected.open("r+b",buffering=0) as error:
+                    result=subprocess.run(args,stdout=subprocess.PIPE,stderr=error,timeout=10)
+                    self.assertEqual(result.returncode,2)
+                    self.assertEqual(result.stdout,b"")
+                    self.assertEqual(error.tell(),0)
+                self.assertEqual(self.source.read_bytes(),original)
+                self.assertEqual(self.saved.read_bytes(),expected)
+
+    def test_verification_rejects_hard_link_diagnostic_alias(self):
+        expected=self.write_pair("w")
+        alias=self.root/"diagnostic-alias.txt"
+        try: os.link(self.saved,alias)
+        except OSError: self.skipTest("Hard links unavailable")
+        args=self.args+["--input-file",str(self.source),"--verify-output",str(self.saved)]
+        with alias.open("ab",buffering=0) as error:
+            before=error.tell()
+            result=subprocess.run(args,stdout=subprocess.PIPE,stderr=error,timeout=10)
+            self.assertEqual((result.returncode,result.stdout),(2,b""))
+            self.assertEqual(error.tell(),before)
+        self.assertEqual(self.saved.read_bytes(),expected)
+        self.assertEqual(self.source.read_bytes(),b"w")
+
     def test_mismatch_is_distinct_and_private(self):
         self.write_pair("synthetic-private w\r\n")
         self.saved.write_bytes(b"other-private")
@@ -78,9 +111,9 @@ class VerifyOutput(unittest.TestCase):
     def test_pair_and_source_preflight_before_candidate_read(self):
         called=[]
         real=profiles._read_verified_file
-        def spy(path,limit):
+        def spy(path,limit,*args,**kwargs):
             called.append(path)
-            return real(path,limit)
+            return real(path,limit,*args,**kwargs)
         self.source.write_bytes(b"\xff")
         self.saved.write_bytes(b"w")
         with patch.object(profiles,"_read_verified_file",side_effect=spy),contextlib.redirect_stderr(io.StringIO()):
@@ -91,11 +124,57 @@ class VerifyOutput(unittest.TestCase):
             args[1]="us"
             self.assertEqual(profiles.main(args),2)
             self.assertEqual(called,[self.source])
+    def test_known_invalid_candidate_is_denied_before_private_source_read(self):
+        self.source.write_bytes(b"private synthetic")
+        baseline = ["--source","us","--target","tg","--input-file",str(self.source),"--verify-output",str(self.saved)]
+        for scenario in ("missing","directory","denied","oversized"):
+            with self.subTest(scenario=scenario):
+                if self.saved.is_dir():self.saved.rmdir()
+                elif self.saved.exists():self.saved.unlink()
+                if scenario=="directory":self.saved.mkdir()
+                elif scenario=="oversized":
+                    with self.saved.open("wb") as stream:stream.truncate(profiles.PLAIN_LIMIT*4+1)
+                real_stat=os.stat
+                def stat_selected(path,*args,**kwargs):
+                    if Path(path)==self.saved and scenario=="denied":raise PermissionError("private synthetic path")
+                    return real_stat(path,*args,**kwargs)
+                real_read=profiles._read_verified_file
+                with patch.object(profiles.os,"stat",side_effect=stat_selected), \
+                     patch.object(profiles,"_read_verified_file",wraps=real_read) as read, \
+                     contextlib.redirect_stderr(io.StringIO()) as err,contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(profiles.main(baseline),2)
+                    read.assert_not_called()
+                    self.assertEqual(out.getvalue(),"")
+                    self.assertNotIn("private synthetic",err.getvalue())
+                    self.assertNotIn(str(self.root),err.getvalue())
+
+    def test_candidate_replaced_after_pair_admission_is_never_read(self):
+        expected=self.write_pair("w")
+        alternate=self.root/"replacement.txt";alternate.write_bytes(expected)
+        real_read=profiles._read_verified_file
+        real_open=os.open
+        opened=[]
+        def record_open(path,*args,**kwargs):
+            opened.append(Path(path))
+            return real_open(path,*args,**kwargs)
+        def swapped(path,limit,*args,**kwargs):
+            result=real_read(path,limit,*args,**kwargs)
+            if path==self.source:os.replace(alternate,self.saved)
+            return result
+        with patch.object(profiles,"_read_verified_file",side_effect=swapped), \
+             patch.object(profiles.os,"open",side_effect=record_open), \
+             contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(profiles.main(["--source","us","--target","tg","--caps","off",
+                "--input-file",str(self.source),"--verify-output",str(self.saved)]),2)
+        self.assertNotIn(self.saved,opened)
+        self.assertEqual(self.saved.read_bytes(),expected)
+        self.assertNotIn(str(self.root),err.getvalue())
+
     def test_source_replaced_after_read_is_rejected(self):
         self.write_pair("w")
         real=profiles._read_verified_file
-        def replacement(path,limit):
-            result=real(path,limit)
+        def replacement(path,limit,*args,**kwargs):
+            result=real(path,limit,*args,**kwargs)
             if path==self.saved:
                 replacement=self.root/"replacement.txt"
                 replacement.write_bytes(b"w")
@@ -154,9 +233,9 @@ class VerifyOutput(unittest.TestCase):
         source_ino=self.source.stat().st_ino
         real_read=profiles._read_verified_file
         changed=False
-        def read_pair(path,limit):
+        def read_pair(path,limit,*args,**kwargs):
             nonlocal changed
-            result=real_read(path,limit)
+            result=real_read(path,limit,*args,**kwargs)
             if path==self.saved:changed=True
             return result
         def windows_descriptor(fd):

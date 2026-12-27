@@ -15,10 +15,14 @@ from pathlib import Path
 from chromium_fixture import Driver, wait_for, verify
 
 ROOT=Path(__file__).resolve().parents[1]
-PINS=json.loads(re.search(r"const SHELL_DIGESTS = new Map\(Object.entries\((\{[\s\S]*?\})\).map",(ROOT/"sw.js").read_text()).group(1))
+SHELL_SOURCE=(ROOT/"sw.js").read_text()
+CURRENT_REVISION=re.search(r'^const SHELL_REVISION = "([a-z0-9-]+)";$',SHELL_SOURCE,re.MULTILINE).group(1)
+RETIRED_REVISIONS=json.loads(re.search(r'^const RETIRED_REVISIONS = (\[.*?\]);$',SHELL_SOURCE,re.MULTILINE).group(1))
+assert CURRENT_REVISION not in RETIRED_REVISIONS
+PINS=json.loads(re.search(r"const SHELL_DIGESTS = new Map\(Object.entries\((\{[\s\S]*?\})\).map",SHELL_SOURCE).group(1))
 LEGACY_FILES=("index.html","app.js","layout_fixer_detection.js","manifest.webmanifest","sw.js","assets/icon.svg","assets/layout-fixer-hero.svg")
 NEW_FILES=tuple(dict.fromkeys([path[2:] or "index.html" for path in PINS]+["sw.js"]))
-assert len(PINS)==11 and len(NEW_FILES)==11
+assert len(PINS)==12 and len(NEW_FILES)==12
 WORKER=next(x[2:] for x in PINS if "lossless-worker." in x)
 PANEL=next(x[2:] for x in PINS if "lossless-panel." in x)
 PROFILE=next(x[2:] for x in PINS if "physical-panel." in x)
@@ -57,9 +61,24 @@ def read_cache_digest(driver,url,cache):
       done([...new Uint8Array(hash)].map(x=>x.toString(16).padStart(2,'0')).join(''));
     })().catch(()=>done(null));
     """,url,cache)
+def choose_profile_file(driver,path):
+    # WebDriver's file assignment dispatches change without a user opening
+    # the platform picker. Arm the actual current HTML input with synthetic
+    # activation and prevent only the native dialog in this disposable test.
+    driver.js("""const e=document.querySelector('#physicalProfileFile');
+      e.addEventListener('click',event=>event.preventDefault(),{once:true});
+      e.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));""")
+    driver.type_keys("#physicalProfileFile",str(path))
+def arm_lossless_file(driver):
+    # WebDriver assigns a real File without opening the OS chooser; arm the
+    # actual current input and suppress only the native dialog in this test.
+    driver.js("""const e=document.querySelector('#losslessFile');
+      e.addEventListener('click',event=>event.preventDefault(),{once:true});
+      e.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));""")
 def choose_file(driver,path):
+    arm_lossless_file(driver)
     driver.type_keys("#losslessFile",str(path))
-    verify(driver.js("return !document.querySelector('#losslessStart').disabled"),"native file picker selection")
+    verify(driver.js("return !document.querySelector('#losslessStart').disabled"),"armed native File assignment")
 def convert_download(driver,work,filename,expected):
     driver.click("#losslessStart")
     wait_for(lambda:driver.js("return !document.querySelector('#losslessDownload').disabled"),"worker output ready")
@@ -106,24 +125,28 @@ def assert_language(driver,lang):
       return !!help && help.getClientRects().length>0 && ['CRLF','CR','LF','BOM','LF-TJ1',arguments[0]].every(x=>help.textContent.includes(x))
       && ['#importBtn','#downloadBtn'].every(id=>document.querySelector(id).getAttribute('aria-describedby')===help.id)""",marker),"localized ordinary TXT byte boundary "+lang)
 
-def run(previous,legacy,upgrade_only,previous_main=False):
+def run(previous,legacy,upgrade_only,previous_main=False,previous_p30=False):
     for key,digest in PINS.items():
         verify(sha((ROOT/(key[2:] or "index.html")).read_bytes())==digest,"candidate digest "+key)
     old_source=(previous/"sw.js").read_text()
-    if previous_main:
-        verify(not legacy and 'SHELL_REVISION = "prototype-15-recovered"' in old_source,"exact prior main worker revision")
-        verify(hashlib.sha1(b"blob "+str(len((previous/"sw.js").read_bytes())).encode()+b"\0"+(previous/"sw.js").read_bytes()).hexdigest()=="f622a58adbf5f3c433324375db947a64b22fbfd2","exact prior main worker bytes")
+    if previous_main or previous_p30:
+        old_revision="prototype-30-clear-confirm" if previous_p30 else "prototype-15-recovered"
+        old_worker_blob="e9934ae663b99d3096339df51b70ab8563e4bf31" if previous_p30 else "f622a58adbf5f3c433324375db947a64b22fbfd2"
+        verify(not legacy and not (previous_main and previous_p30) and ('SHELL_REVISION = "'+old_revision+'"') in old_source,"exact pinned predecessor worker revision")
+        verify(hashlib.sha1(b"blob "+str(len((previous/"sw.js").read_bytes())).encode()+b"\0"+(previous/"sw.js").read_bytes()).hexdigest()==old_worker_blob,"exact pinned predecessor worker bytes")
         old_pins=json.loads(re.search(r"const SHELL_DIGESTS = new Map\(Object.entries\((\{[\s\S]*?\})\).map",old_source).group(1))
         old_files=tuple(dict.fromkeys([path[2:] or "index.html" for path in old_pins]+["sw.js"]))
-        verify(len(old_pins)==11 and len(old_files)==11,"prior main shell closure")
+        verify(len(old_pins)==11 and len(old_files)==11,"pinned predecessor shell closure")
         for path,digest in old_pins.items():
-            verify(sha((previous/(path[2:] or "index.html")).read_bytes())==digest,"prior main exact digest "+path)
-        old_revision="prototype-15-recovered"
+            verify(sha((previous/(path[2:] or "index.html")).read_bytes())==digest,"pinned predecessor exact digest "+path)
     else:
         verify(("layout-fixer-v4-3" in old_source) if legacy else ('SHELL_REVISION = "6"' in old_source),"expected previous worker")
         old_files=LEGACY_FILES
         old_revision="6"
-    verify(sha((previous/"app.js").read_bytes())!=PINS["./app.js"],"previous app differs from candidate")
+    if previous_p30:
+        verify(sha((previous/"index.html").read_bytes())!=PINS["./index.html"],"previous P30 HTML differs from candidate")
+    else:
+        verify(sha((previous/"app.js").read_bytes())!=PINS["./app.js"],"previous app differs from candidate")
     with tempfile.TemporaryDirectory(prefix="layout-file-native-") as tmp:
         work=Path(tmp);site=work/"site";app=site/"app";app.mkdir(parents=True);(work/"downloads").mkdir()
         copy_shell(previous,app,old_files)
@@ -138,12 +161,14 @@ def run(previous,legacy,upgrade_only,previous_main=False):
             if not controlled(driver):driver.goto(url)
             wait_for(lambda:controlled(driver),"old controller")
             old_cache="layout-fixer-v4-3" if legacy else driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':'+arguments[0]",old_revision)
-            new_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':prototype-30-clear-confirm'")
+            verify(CURRENT_REVISION!=old_revision,"candidate revision differs from predecessor")
+            new_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':'+arguments[0]",CURRENT_REVISION)
+            verify(new_cache!=old_cache and new_cache.endswith(":"+CURRENT_REVISION),"candidate cache key derives from exact worker revision")
             old_hash=sha((previous/"index.html").read_bytes())
             verify(read_cache_digest(driver,url,old_cache)==old_hash,"old shell exact")
-            if previous_main:
+            if previous_main or previous_p30:
                 for path,digest in old_pins.items():
-                    verify(read_cache_digest(driver,origin+"/app/"+path[2:],old_cache)==digest,"old main cache exact "+path)
+                    verify(read_cache_digest(driver,origin+"/app/"+path[2:],old_cache)==digest,"old pinned cache exact "+path)
             copy_shell(ROOT,app,NEW_FILES)
             # A missing entry and wrong HTTP 200 bodies must each fail independently.
             missing=app/"assets/layout-fixer-hero.svg"
@@ -153,8 +178,67 @@ def run(previous,legacy,upgrade_only,previous_main=False):
             wait_for(lambda:async_js(driver,"const [key]=arguments,done=arguments[arguments.length-1];caches.keys().then(k=>done(!k.includes(key)));",new_cache),"missing asset cache removed")
             verify(read_cache_digest(driver,url,old_cache)==old_hash,"old revision retained after missing asset")
             shutil.copyfile(ROOT/"assets/layout-fixer-hero.svg",missing)
-            # Actual old app bytes and unrelated HTTP 200 profile body must both fail.
-            for filename,wrong in (("app.js",(previous/"app.js").read_bytes()),(PROFILE,b"<!doctype html><title>wrong asset</title>")):
+            # Reject actual previous-release bytes and unrelated HTTP 200 profile body.
+            changed_entry="index.html" if previous_p30 else "app.js"
+            wrong_responses=[(changed_entry,(previous/changed_entry).read_bytes()),(PROFILE,b"<!doctype html><title>wrong asset</title>")]
+            if previous_p30:
+                old_panel=next(path[2:] for path in old_pins if "physical-panel." in path)
+                old_loader=next(path[2:] for path in old_pins if "physical-loader." in path)
+                new_loader=next(path[2:] for path in PINS if "physical-loader." in path)
+                # A valid prior-release bundle/loader is still invalid under the
+                # current immutable URL. Preserve the old active graph on failure.
+                verify(old_panel!=PROFILE and old_loader!=new_loader,"new physical bundle and loader have distinct immutable names")
+                wrong_responses.extend([(PROFILE,(previous/old_panel).read_bytes()),(new_loader,(previous/old_loader).read_bytes())])
+                # P32 was never released. Its exact local immutable assets
+                # are retained; reconstruct its entry by the single known
+                # loader-name change and verify the historical local digest.
+                p32_panel="physical-panel.0e9df4f316ca3e27.js"
+                p32_loader="physical-loader.a8d07af413ca20ad.js"
+                p34_panel="lossless-panel.879304d4153fccde.js"
+                p41_html=(ROOT/"tests/fixtures/p41-index.html").read_bytes()
+                verify(sha(p41_html)=="d7851c0f2682252ea34ef60eb1f428d6f2fa0fb05c670329f83a095fe87da925","exact unpublished P41 HTML fixture")
+                wrong_responses.append(("index.html",p41_html))
+                p40_html=(ROOT/"tests/fixtures/p40-index.html").read_bytes()
+                verify(sha(p40_html)=="5d478c398bff442bc330c572f5d06654c356771d0f572c67cd09a49fc52d0a9e","exact unpublished P40 HTML fixture")
+                wrong_responses.append(("index.html",p40_html))
+                p39_html=(ROOT/"tests/fixtures/p39-index.html").read_bytes()
+                verify(sha(p39_html)=="d85527c49ba5543b163d82ecab1b879eabec52799aa4f498fd1605ac96d6f906","exact unpublished P39 HTML fixture")
+                wrong_responses.append(("index.html",p39_html))
+                p38_html=(ROOT/"tests/fixtures/p38-index.html").read_bytes()
+                verify(sha(p38_html)=="b3f7ff7dba93350690f10138a03f4520215c70c2f98ef78176531789288e40c2","exact unpublished P38 HTML fixture")
+                p38_panel="physical-panel.2dae670f5e6cf010.js"
+                p38_loader="physical-loader.69e5a6ea45f3aa0b.js"
+                verify(sha((ROOT/p38_panel).read_bytes())=="2dae670f5e6cf0109615d8cfd967827a461b8b9f7ab8c9e11e0d1cd2783fd7c9","exact P38 panel fixture")
+                verify(sha((ROOT/p38_loader).read_bytes())=="69e5a6ea45f3aa0ba6aeac7f3a60c864c6e0943e29728a0580314729e219a253","exact P38 loader fixture")
+                wrong_responses.extend([("index.html",p38_html),(PROFILE,(ROOT/p38_panel).read_bytes()),(new_loader,(ROOT/p38_loader).read_bytes())])
+                p34_html=p38_html.replace(PANEL.encode(),p34_panel.encode())
+                verify(sha(p34_html)=="2dc9543a69f210670685d7180fdc5dac82a9fce403f08117ea171ea034feff3e","exact local P34 entry reconstructed")
+                verify(sha((ROOT/p34_panel).read_bytes())=="879304d4153fccdedb48d807b5100332c35904f1c08175803c01b2935107ce78","exact retained P34 lossless panel")
+                verify(PANEL!=p34_panel,"new lossless immutable URL differs")
+                wrong_responses.extend([("index.html",p34_html),(PANEL,(ROOT/p34_panel).read_bytes())])
+                p32_html=p34_html.replace(p38_loader.encode(),p32_loader.encode())
+                verify(sha(p32_html)=="bdddcf5ee7857d7c03186d657081e6b2fb364745ac502865e3d0aeaf8448c1b9","exact local P32 entry reconstructed")
+                verify(sha((ROOT/p32_panel).read_bytes())=="0e9df4f316ca3e2721e0b4a567c52b96f60327f2b4c6fc34c62bd1d6f9d30c30","exact retained P32 panel")
+                verify(sha((ROOT/p32_loader).read_bytes())=="a8d07af413ca20adcbcae06bcc8c2f7007bacd827035c4420d3d4193d6782638","exact retained P32 loader")
+                wrong_responses.extend([("index.html",p32_html),(PROFILE,(ROOT/p32_panel).read_bytes()),(new_loader,(ROOT/p32_loader).read_bytes())])
+                p33_app=(ROOT/"tests/fixtures/p33-app.js").read_bytes()
+                verify(sha(p33_app)=="5c1b02028a5d1cd71962debb77cf449b72c89e9ab5820514af9c6dd16efa9839","exact unpublished P33 app fixture")
+                wrong_responses.append(("app.js",p33_app))
+                p35_app=(ROOT/"tests/fixtures/p35-app.js").read_bytes()
+                verify(sha(p35_app)=="b917f45235aef36610845e148a6d90303bf3da974cda71896737a465a0942e4f","exact unpublished P35 app fixture")
+                verify(sha(p35_app)!=PINS["./app.js"],"P35 app differs from current app")
+                wrong_responses.append(("app.js",p35_app))
+                p36_app=(ROOT/"tests/fixtures/p36-app.js").read_bytes()
+                p36_manifest=(ROOT/"tests/fixtures/p36-manifest.webmanifest").read_bytes()
+                verify(sha(p36_app)=="55d35294b884b31793544766c303f1c624c50d07f6fc54c555a54764e8fb8b3d","exact unpublished P36 app fixture")
+                verify(sha(p36_manifest)=="6bb5aeb367d9b4ecf20cb7b1c5ee9823a52d28f24f09d2cbefd6042d84445489","exact unpublished P36 manifest fixture")
+                verify(sha(p36_app)!=PINS["./app.js"] and sha(p36_manifest)!=PINS["./manifest.webmanifest"],"P36 app/manifest differ from successor")
+                wrong_responses.extend([("app.js",p36_app),("manifest.webmanifest",p36_manifest),("assets/icon-maskable.62549ebe808aa271.svg",(ROOT/"assets/icon.svg").read_bytes())])
+                p37_app=(ROOT/"tests/fixtures/p37-app.js").read_bytes()
+                verify(sha(p37_app)=="6de22fdc8c6037a339696cf3ffa10f89da1daa98dfb8923c131dccb3cefa79fe","exact unpublished P37 app fixture")
+                verify(sha(p37_app)!=PINS["./app.js"],"P37 app differs from successor")
+                wrong_responses.append(("app.js",p37_app))
+            for filename,wrong in wrong_responses:
                 (app/filename).write_bytes(wrong)
                 update(driver)
                 wait_for(lambda:"redundant" in install_states(driver),"wrong HTTP200 install rejected: "+filename)
@@ -172,6 +256,8 @@ def run(previous,legacy,upgrade_only,previous_main=False):
             update(driver)
             wait_for(lambda:async_js(driver,"const done=arguments[arguments.length-1];navigator.serviceWorker.getRegistration().then(r=>done(!!r.waiting&&r.waiting.state==='installed'));"),"correct revision installed/waiting")
             verify(read_cache_digest(driver,url,old_cache)==old_hash,"old tab waits")
+            if previous_p30:
+                verify(driver.js("return !document.querySelector('#source').hasAttribute('autocorrect')"),"waiting P30 tab keeps previous literal-input HTML")
             for path,digest in PINS.items():
                 verify(read_cache_digest(driver,origin+"/app/"+path[2:],new_cache)==digest,"staged correct "+path)
             future_cache=driver.js("return 'layout-fixer-shell:'+encodeURIComponent(new URL('./',location.href).href)+':future-fixture-unknown'")
@@ -190,6 +276,12 @@ def run(previous,legacy,upgrade_only,previous_main=False):
             (app/"index.html").write_bytes((ROOT/"index.html").read_bytes()+b"\n<!-- changed origin only -->")
             verify(async_js(driver,"const done=arguments[arguments.length-1];fetch('index.html').then(r=>r.arrayBuffer()).then(b=>crypto.subtle.digest('SHA-256',b)).then(h=>done([...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('')))",)==PINS["./index.html"],"unchanged worker serves pinned HTML")
             shutil.copyfile(ROOT/"index.html",app/"index.html")
+            if previous_p30:
+                verify(driver.js("""return ['source','physicalInput','physicalJson'].every(id=>{
+                  const e=document.getElementById(id);return e.getAttribute('autocorrect')==='off'
+                    && e.getAttribute('autocapitalize')==='off' && e.getAttribute('autocomplete')==='off'
+                    && !e.disabled && !e.readOnly && e.labels.length>0;
+                });"""),"activated successor literal-input DOM is coherent")
             if upgrade_only:
                 return
             # Each explicit language survives a real same-origin fresh reload.
@@ -245,6 +337,16 @@ def run(previous,legacy,upgrade_only,previous_main=False):
             except OSError:
                 print("PASS: fixture origin is unreachable",flush=True)
             driver.goto(url);wait_for(lambda:driver.js("return !!document.querySelector('#losslessPanel')&&!document.querySelector('#losslessPanel').hidden"),"offline panel")
+            verify(async_js(driver,"""const done=arguments[arguments.length-1];(async()=>{
+              const manifestResponse=await fetch('manifest.webmanifest',{cache:'no-store'}),manifestBytes=await manifestResponse.arrayBuffer();
+              const sha=async bytes=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
+              if(manifestResponse.status!==200||await sha(manifestBytes)!==arguments[0])return done(false);
+              const manifest=JSON.parse(new TextDecoder().decode(manifestBytes));
+              if(manifest.icons.length!==2||manifest.icons[0].purpose!=='any'||manifest.icons[1].purpose!=='maskable'||manifest.icons[1].src!==arguments[1])return done(false);
+              for(const [icon,pin] of [[manifest.icons[0],arguments[2]],[manifest.icons[1],arguments[3]]]){
+                const r=await fetch(icon.src,{cache:'no-store'});if(r.status!==200||await sha(await r.arrayBuffer())!==pin)return done(false);}
+              done(true);
+            })().catch(()=>done(false));""",PINS["./manifest.webmanifest"],"assets/icon-maskable.62549ebe808aa271.svg",PINS["./assets/icon.svg"],PINS["./assets/icon-maskable.62549ebe808aa271.svg"]),"offline exact separate generic and maskable manifest icons")
             assert_language(driver,"tg")
             driver.click("#openPhysicalPanel")
             wait_for(lambda:driver.js("return document.querySelector('#physicalHeading').textContent")==LOCALES["tg"][3],"offline lazy profile restored language")
@@ -273,6 +375,38 @@ def run(previous,legacy,upgrade_only,previous_main=False):
                 wait_for(lambda:ordinary_output.exists() and not list((work/"downloads").glob("*.crdownload")),"ordinary completed download")
                 verify(ordinary_output.read_bytes()==expected_ordinary,"ordinary downloaded UTF-8 without original BOM/CR")
                 ordinary_output.unlink()
+            # Actual ordinary TXT download failures and bounded URL lifetime.
+            # Allow prior completed real downloads' startup URLs to expire.
+            time.sleep(1.1)
+            driver.js("""window.fixtureOrdinaryCreate=URL.createObjectURL;
+              URL.createObjectURL=()=>{throw new Error('synthetic URL denial')};""")
+            try:
+                driver.click("#downloadBtn")
+                verify(driver.js("return document.querySelector('#toast').textContent.includes('Download could not be confirmed')"),"ordinary download denial localized")
+                verify(not ordinary_output.exists(),"failed ordinary URL allocation creates no file")
+            finally:
+                driver.js("URL.createObjectURL=window.fixtureOrdinaryCreate")
+            # Actual Blob URLs and native anchors, but suppress link activation
+            # so the fixture never creates extra files. Exercise the page
+            # admission and cleanup in one browser task.
+            verify(driver.js("""const button=document.querySelector('#downloadBtn'),originalCreate=URL.createObjectURL,
+              originalRevoke=URL.revokeObjectURL,originalClick=HTMLAnchorElement.prototype.click;
+              let urls=[],revoked=[],clicks=0;
+              URL.createObjectURL=blob=>{const url=originalCreate.call(URL,blob);urls.push(url);return url};
+              URL.revokeObjectURL=url=>{revoked.push(url);return originalRevoke.call(URL,url)};
+              HTMLAnchorElement.prototype.click=function(){clicks++};
+              try{
+                for(let i=0;i<5;i++)button.click();
+                const bounded=urls.length===4&&clicks===4&&document.querySelector('#toast').textContent.includes('Wait briefly');
+                window.dispatchEvent(new Event('pagehide'));button.click();
+                const revokedOnce=revoked.length===4&&new Set(revoked).size===4&&urls.length===4;
+                window.dispatchEvent(new Event('pageshow'));button.click();
+                const fresh=urls.length===5&&clicks===5;
+                window.dispatchEvent(new Event('pagehide'));window.dispatchEvent(new Event('pageshow'));
+                return bounded&&revokedOnce&&fresh&&revoked.length===5;
+              }finally{URL.createObjectURL=originalCreate;URL.revokeObjectURL=originalRevoke;HTMLAnchorElement.prototype.click=originalClick;}"""),
+              "ordinary native Blob URL bound, exact pagehide cleanup, fresh deliberate download only")
+            verify(not ordinary_output.exists(),"synthetic anchor activation creates no file")
             malformed=work/"ordinary-invalid.txt";malformed.write_bytes(b"\xff")
             driver.js("const real=HTMLInputElement.prototype.click;HTMLInputElement.prototype.click=function(){};try{document.querySelector('#importBtn').click()}finally{HTMLInputElement.prototype.click=real;}")
             driver.type_keys("#fileInput",str(malformed))
@@ -350,11 +484,47 @@ def run(previous,legacy,upgrade_only,previous_main=False):
             driver.click("#physicalCopy")
             wait_for(lambda:driver.js("return document.querySelector('#physicalCopyStatus').textContent==='Preview copied.'"),"explicit retry succeeds")
             verify(driver.js("return window.fixtureCopy.at(-1)===document.querySelector('#physicalOutput').value"),"only fresh preview copied")
+            # Disposable DOM and fake clipboard; visibility is synthetic.
+            driver.js("""window.fixturePhysicalHiddenOwn=Object.getOwnPropertyDescriptor(document,'hidden');
+              window.fixturePhysicalVisibility=value=>{Object.defineProperty(document,'hidden',{configurable:true,value});document.dispatchEvent(new Event('visibilitychange'))};
+              window.fixtureCopyMode='pending';window.fixturePhysicalCopyCount=fixtureCopy.length;
+              fixturePhysicalVisibility(true);""")
+            try:
+                driver.js("document.querySelector('#physicalCopy').click()")
+                verify(driver.js("return fixtureCopy.length===fixturePhysicalCopyCount&&document.querySelector('#physicalCopy').getAttribute('aria-disabled')==='true'"),"hidden physical copy starts no adapter request")
+                driver.js("fixturePhysicalVisibility(false)")
+                driver.click("#physicalCopy")
+                verify(driver.js("return fixtureCopy.length===fixturePhysicalCopyCount+1"),"fresh visible physical copy admitted")
+                driver.js("""fixturePhysicalVisibility(true);fixturePhysicalVisibility(false);
+                  document.querySelector('#physicalCopy').click();""")
+                verify(driver.js("return fixtureCopy.length===fixturePhysicalCopyCount+1&&document.querySelector('#physicalCopyStatus').textContent===''&&document.querySelector('#physicalCopy').getAttribute('aria-disabled')==='true'"),"physical visibility ABA revokes status but retains pending flight")
+                driver.js("fixtureCopyResolve()")
+                wait_for(lambda:driver.js("return document.querySelector('#physicalCopy').getAttribute('aria-disabled')==='false'"),"physical copy adapter settled")
+                verify(driver.js("return document.querySelector('#physicalCopyStatus').textContent===''&&document.activeElement.id==='physicalCopy'&&document.querySelector('#physicalOutput').value===fixtureCopy.at(-1)"),"late physical receipt leaves exact preview and focus intact")
+                driver.js("window.fixtureCopyMode='success'")
+                driver.click("#physicalCopy")
+                wait_for(lambda:driver.js("return document.querySelector('#physicalCopyStatus').textContent==='Preview copied.'"),"fresh visible physical retry receives own confirmation")
+            finally:
+                driver.js("""if(fixturePhysicalHiddenOwn)Object.defineProperty(document,'hidden',fixturePhysicalHiddenOwn);else delete document.hidden;
+                  document.dispatchEvent(new Event('visibilitychange'));window.fixtureCopyMode='success';""")
             driver.click("#physicalCustomHeading")
             k=json.loads((ROOT/"keyboard_profiles.json").read_text());rows=dict(k["profiles"]["us"]["states"]);rows["base"]="★"+rows["base"][1:]
             custom=json.dumps({"version":1,"keys":k["keys"],"profiles":[{"id":"synthetic","states":rows}]},ensure_ascii=False,separators=(",",":"))
             profile_path=work/"profile.json";profile_path.write_text(custom,encoding="utf-8")
-            driver.type_keys("#physicalProfileFile",str(profile_path))
+            # Actual DOM file object on a stale input never stages it.
+            driver.js("""const node=document.querySelector('#physicalProfileFile');node.focus();
+              node.addEventListener('click',event=>event.preventDefault(),{once:true});
+              node.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+              const json=document.querySelector('#physicalJson');json.value='synthetic draft';
+              json.dispatchEvent(new Event('input',{bubbles:true}));
+              const dt=new DataTransfer();dt.items.add(new File(['stale'],'stale.json',{type:'application/json'}));
+              node.files=dt.files;node.dispatchEvent(new Event('change',{bubbles:true}));
+              window.oldProfileNode=node;""")
+            verify(driver.js("""return document.querySelector('#physicalJson').value==='synthetic draft'&&
+              document.querySelector('#physicalProfileFile')!==window.oldProfileNode&&
+              document.activeElement.id==='physicalProfileFile'&&document.querySelector('#physicalProfileFile').labels.length>0"""),
+              "retired chooser cannot stage stale JSON and fresh labelled input retains focus")
+            choose_profile_file(driver,profile_path)
             wait_for(lambda:driver.js("return document.querySelector('#physicalJson').value")==custom,"native file selection staged exact text")
             verify(driver.js("return !Array.from(document.querySelector('#physicalTo').options).some(x=>x.value==='synthetic')"),"staging alone does not import")
             driver.click("#physicalImport")
@@ -364,7 +534,7 @@ def run(previous,legacy,upgrade_only,previous_main=False):
             verify(driver.js("return document.querySelector('#physicalOutput').value")=="★","custom key preview")
             duplicate=custom.replace('"version":1','"ver\\u0073ion":2,"version":1',1)
             dup=work/"duplicate.json";dup.write_text(duplicate,encoding="utf-8")
-            driver.type_keys("#physicalProfileFile",str(dup))
+            choose_profile_file(driver,dup)
             wait_for(lambda:driver.js("return document.querySelector('#physicalJson').value")==duplicate,"duplicate JSON staged")
             driver.click("#physicalImport")
             verify(driver.js("return document.querySelector('#physicalOutput').value==='' && document.querySelector('#physicalTo').value==='synthetic' && document.querySelector('#physicalImportStatus').textContent.includes('duplicate fields')"),"duplicate escaped member rejected; prior choice retained")
@@ -401,7 +571,25 @@ def run(previous,legacy,upgrade_only,previous_main=False):
             driver.click("#physicalClear")
             verify(driver.js("return document.querySelector('#physicalJson').value==='' && document.querySelector('#physicalInput').value==='' && document.querySelector('#physicalOutput').value==='' && !Array.from(document.querySelector('#physicalTo').options).some(x=>x.value==='synthetic')"),"explicit clear removes temporary profiles")
             driver.click("#losslessFileTitle")
-            # Actual native File picker and keyboard activation. Cancel before the
+            # Detached old input with actual DataTransfer/File cannot stage an
+            # old selection after the operation changes, or consume a newer arm.
+            arm_lossless_file(driver)
+            verify(driver.js("""const old=document.querySelector('#losslessFile'),mode=document.querySelector('#losslessMode');
+              old.focus();mode.value='decode';mode.dispatchEvent(new Event('change'));
+              const fresh=document.querySelector('#losslessFile');
+              window.staleLosslessInput=old;
+              fresh.addEventListener('click',event=>event.preventDefault(),{once:true});
+              fresh.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+              const dt=new DataTransfer();dt.items.add(new File(['LF-TJ1:private'],'old.lf-tj1'));
+              old.files=dt.files;old.dispatchEvent(new Event('change',{bubbles:true}));
+              return old!==fresh&&document.querySelector('#losslessFile')===fresh
+                &&fresh.getAttribute('aria-describedby')==='losslessFileHelp losslessLimit'
+                &&document.querySelector('label[for="losslessFile"]')!==null
+                &&document.querySelector('#losslessStart').disabled;"""),"old lossless choice cannot consume current native control")
+            # Cancel the still-armed exact control before choosing another mode.
+            driver.js("""document.querySelector('#losslessFile').dispatchEvent(new Event('cancel'));
+              const mode=document.querySelector('#losslessMode');mode.value='encode';mode.dispatchEvent(new Event('change'));""")
+            # Armed native File assignment and keyboard activation. Cancel before the
             # file-read completion callback is dispatched, in one browser task.
             cancelled=work/"cancel.txt";cancelled.write_bytes(b"cancel")
             choose_file(driver,cancelled)
@@ -491,6 +679,8 @@ if __name__=="__main__":
     parser.add_argument("--previous-root",type=Path,required=True)
     parser.add_argument("--legacy",action="store_true")
     parser.add_argument("--upgrade-only",action="store_true")
-    parser.add_argument("--previous-main",action="store_true")
+    predecessor=parser.add_mutually_exclusive_group()
+    predecessor.add_argument("--previous-main",action="store_true")
+    predecessor.add_argument("--previous-p30",action="store_true")
     args=parser.parse_args()
-    run(args.previous_root.resolve(),args.legacy,args.upgrade_only,args.previous_main)
+    run(args.previous_root.resolve(),args.legacy,args.upgrade_only,args.previous_main,args.previous_p30)

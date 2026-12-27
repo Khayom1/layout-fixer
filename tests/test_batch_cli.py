@@ -1,5 +1,7 @@
 """Explicit binary stdin/stdout for the four legacy directions."""
 import os
+import contextlib
+import io
 from pathlib import Path
 import subprocess
 import sys
@@ -148,6 +150,105 @@ class BatchCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(result.stdout, b"")
 
+    def test_redirected_regular_file_alias_rejected_before_read(self):
+        command = [sys.executable, "-I", "-B", str(CLI), "--direction", "ru_en"]
+        original = "Привет\r\n".encode("utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.txt"
+            source.write_bytes(original)
+            with source.open("rb") as probe:
+                if os.fstat(probe.fileno()).st_ino <= 0:
+                    self.skipTest("Open-file identity unavailable on this platform")
+            alias = source.with_name("alias.txt")
+            try:
+                os.link(source, alias)
+                modes = ("shared", "separate", "hardlink")
+            except OSError:
+                modes = ("shared", "separate")
+            for mode in modes:
+                with self.subTest(mode=mode):
+                    target = alias if mode == "hardlink" else source
+                    with source.open("r+b") as incoming, target.open("r+b") as outgoing:
+                        result = subprocess.run(command, stdin=incoming,
+                                                stdout=incoming if mode == "shared" else outgoing,
+                                                stderr=subprocess.PIPE, timeout=5)
+                        self.assertEqual(result.returncode, 2, result.stderr)
+                        self.assertEqual(incoming.tell(), 0)
+                        self.assertEqual(outgoing.tell(), 0)
+                    self.assertEqual(source.read_bytes(), original)
+                    self.assertNotIn(original, result.stderr)
+                    self.assertNotIn(b"Traceback", result.stderr)
+            # Different open regular files remain valid; no truncation by CLI.
+            target = source.with_name("different.txt")
+            with source.open("rb") as incoming, target.open("wb") as outgoing:
+                result = subprocess.run(command, stdin=incoming, stdout=outgoing,
+                                        stderr=subprocess.PIPE, timeout=5)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(target.read_bytes(), b"Ghbdtn\r\n")
+            self.assertEqual(source.read_bytes(), original)
+
+    @unittest.skipIf(os.name == "nt", "POSIX descriptor access-mode fixture")
+    def test_read_only_stdout_rejected_before_waiting_for_private_stdin(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "read-only.txt"
+            target.write_bytes(b"untouched")
+            read_fd, write_fd = os.pipe()
+            try:
+                os.write(write_fd, b"synthetic-private")
+                with target.open("rb") as output:
+                    proc = subprocess.Popen([sys.executable, "-I", "-B", str(CLI), "--direction", "ru_en"],
+                                            stdin=read_fd, stdout=output, stderr=subprocess.PIPE)
+                    try:
+                        self.assertEqual(proc.wait(timeout=5), 2)
+                        self.assertNotIn(b"synthetic-private", proc.stderr.read())
+                        os.set_blocking(read_fd, False)
+                        self.assertEqual(os.read(read_fd, 100), b"synthetic-private")
+                        self.assertEqual(target.read_bytes(), b"untouched")
+                    finally:
+                        if proc.poll() is None:
+                            proc.kill()
+                        proc.communicate()
+            finally:
+                os.close(read_fd)
+                os.close(write_fd)
+
+    @unittest.skipIf(os.name == "nt", "POSIX descriptor access-mode fixture")
+    def test_wrong_input_access_rejected_without_content_or_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "synthetic.txt"
+            source.write_bytes(b"synthetic-private")
+            candidates = [(source, os.O_WRONLY)]
+            if hasattr(os, "O_PATH"):
+                candidates.append((source, os.O_PATH))
+            for path, flags in candidates:
+                with self.subTest(flags=flags):
+                    fd = os.open(path, flags)
+                    try:
+                        result = subprocess.run([sys.executable, "-I", "-B", str(CLI), "--direction", "ru_en"],
+                                                stdin=fd, capture_output=True, timeout=5)
+                        self.assertEqual((result.returncode, result.stdout), (2, b""))
+                        self.assertNotIn(b"synthetic-private", result.stderr)
+                        self.assertNotIn(b"Traceback", result.stderr)
+                    finally:
+                        os.close(fd)
+            self.assertEqual(source.read_bytes(), b"synthetic-private")
+            # CPython itself may reject a directory stdin during process
+            # startup. Exercise the CLI admission with actual OS directory
+            # metadata after interpreter startup, before any buffer read.
+            from types import SimpleNamespace
+            directory_fd = os.open(directory, os.O_RDONLY)
+            try:
+                with tempfile.TemporaryFile() as output, \
+                     patch.object(sys, "stdin", SimpleNamespace(fileno=lambda:directory_fd, isatty=lambda:False)), \
+                     patch.object(sys, "stdout", SimpleNamespace(fileno=output.fileno, isatty=lambda:False)), \
+                     contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(layout_fixer.batch_cli(["--direction", "ru_en"]), 2)
+                    self.assertNotIn(directory, err.getvalue())
+                    self.assertEqual(output.tell(), 0)
+            finally:
+                os.close(directory_fd)
+
+
     def test_invalid_direction_does_not_wait_for_idle_stdin(self):
         with subprocess.Popen([sys.executable, str(CLI), "--direction", "auto"],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -235,6 +336,60 @@ class LegacyNamedFileTests(unittest.TestCase):
         with patch("layout_file.read_regular_file",side_effect=AssertionError("must not read input")):
             code=layout_fixer.batch_cli(["--direction","ru_en","--input-file",str(self.src),"--output-file",str(self.dst)])
         self.assertNotEqual(code,0);self.assertEqual(self.dst.read_bytes(),b"existing")
+
+    def test_unavailable_destination_metadata_precedes_private_input(self):
+        import layout_file
+        real_lstat, real_stat = os.lstat, os.stat
+        for fault in ("denied", "bad-component", "parent-denied", "parent-missing"):
+            with self.subTest(fault=fault):
+                def selected_lstat(path, *args, **kwargs):
+                    if Path(path) == self.dst:
+                        if fault == "denied":
+                            raise PermissionError("synthetic private destination")
+                        if fault == "bad-component":
+                            raise NotADirectoryError("synthetic private destination")
+                        raise FileNotFoundError("synthetic private destination")
+                    return real_lstat(path, *args, **kwargs)
+                def selected_stat(path, *args, **kwargs):
+                    if Path(path) == self.root and fault.startswith("parent-"):
+                        if fault == "parent-denied":
+                            raise PermissionError("synthetic private parent")
+                        raise FileNotFoundError("synthetic private parent")
+                    return real_stat(path, *args, **kwargs)
+                with patch.object(layout_file.os, "lstat", side_effect=selected_lstat), \
+                     patch.object(layout_file.os, "stat", side_effect=selected_stat), \
+                     patch.object(layout_file, "read_regular_file", return_value=b"private synthetic") as read, \
+                     patch.object(layout_file, "publish_new_file") as publish, \
+                     contextlib.redirect_stderr(io.StringIO()) as err, \
+                     contextlib.redirect_stdout(io.StringIO()) as out:
+                    code = layout_fixer.batch_cli(["--direction", "ru_en",
+                        "--input-file", str(self.src), "--output-file", str(self.dst)])
+                    read.assert_not_called()
+                    publish.assert_not_called()
+                    self.assertNotEqual(code, 0)
+                    self.assertEqual(out.getvalue(), "")
+                    self.assertNotIn("synthetic private", err.getvalue())
+                    self.assertNotIn(str(self.root), err.getvalue())
+
+    def test_invalid_in_process_destination_is_generic_no_read(self):
+        import layout_file
+        # OS argv cannot contain NUL; callers of the public Python functions can.
+        invalid = str(self.root / "private-path") + "\x00"
+        for command in (
+            lambda: layout_fixer.batch_cli(["--direction", "ru_en",
+                "--input-file", str(self.src), "--output-file", invalid]),
+            lambda: layout_file.main(["encode", str(self.src), invalid]),
+        ):
+            with patch.object(layout_file, "read_regular_file") as read, \
+                 patch.object(layout_file, "publish_new_file") as publish, \
+                 contextlib.redirect_stderr(io.StringIO()) as err, \
+                 contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(command(), 1)
+                read.assert_not_called()
+                publish.assert_not_called()
+                self.assertEqual(out.getvalue(), "")
+                self.assertNotIn("private-path", err.getvalue())
+                self.assertNotIn(str(self.root), err.getvalue())
 
     def test_two_processes_one_exact_new_output(self):
         self.src.write_bytes("Привет\r\n".encode())

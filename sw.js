@@ -1,39 +1,41 @@
 "use strict";
 // Bump this whenever the deployed shell files change.
-const SHELL_REVISION = "prototype-30-clear-confirm";
+const SHELL_REVISION = "prototype-42-editor-actions";
 const SCOPE = new URL(self.registration.scope);
 const SCOPE_CACHE_PREFIX = "layout-fixer-shell:" + encodeURIComponent(SCOPE.href) + ":";
 const CACHE_NAME = SCOPE_CACHE_PREFIX + SHELL_REVISION;
 // Retire only explicit known predecessor revisions. An installing/waiting
 // future worker may already have staged its own cache during activation.
-const RETIRED_REVISIONS = ["6","prototype-15-recovered","prototype-21-compiled-clipboard","prototype-22-ingest-lifecycle","prototype-23-shell-integrity","prototype-24-ingest-undo","prototype-25-explicit-repair","prototype-26-picker-admission","prototype-27-ime-events","prototype-28-history-focus","prototype-29-review-undo"];
+const RETIRED_REVISIONS = ["6","prototype-15-recovered","prototype-21-compiled-clipboard","prototype-22-ingest-lifecycle","prototype-23-shell-integrity","prototype-24-ingest-undo","prototype-25-explicit-repair","prototype-26-picker-admission","prototype-27-ime-events","prototype-28-history-focus","prototype-29-review-undo","prototype-30-clear-confirm","prototype-31-literal-input","prototype-32-physical-ime","prototype-33-profile-chooser","prototype-34-last-word-boundary","prototype-35-lossless-chooser","prototype-36-download-lifetime","prototype-37-maskable-ingest","prototype-38-copy-visibility","prototype-39-accent-contrast","prototype-40-control-boundaries","prototype-41-touch-targets"];
 const APP_SHELL = [
   "./",
   "./index.html",
   "./app.js",
   "./layout_fixer_detection.js",
   "./lossless-worker.d47dea7070e50e09.js",
-  "./lossless-panel.879304d4153fccde.js",
+  "./lossless-panel.ef501f4fc9a01da3.js",
   "./manifest.webmanifest",
   "./assets/icon.svg",
   "./assets/layout-fixer-hero.svg",
-  "./physical-panel.19ca02941a14f251.js",
-  "./physical-loader.37245e38937f030a.js"
+  "./physical-panel.1cd8ebde2e536873.js",
+  "./physical-loader.99375f82275cebda.js",
+  "./assets/icon-maskable.62549ebe808aa271.svg"
 ].map(path => new URL(path, SCOPE).href);
 const SHELL_DOCUMENT = new URL("./index.html", SCOPE).href;
 const SHELL_URLS = new Set(APP_SHELL);
 const SHELL_DIGESTS = new Map(Object.entries({
-  "./": "b6dcef3cce76e485df4683e7edc29d69a9ef1248c2c97e6295fd5e003efdab77",
-  "./index.html": "b6dcef3cce76e485df4683e7edc29d69a9ef1248c2c97e6295fd5e003efdab77",
-  "./app.js": "5c1b02028a5d1cd71962debb77cf449b72c89e9ab5820514af9c6dd16efa9839",
+  "./": "a123e0c6e3f98b9dca43e342b457d91dc862f8525172777c0b0a2e57039d98ba",
+  "./index.html": "a123e0c6e3f98b9dca43e342b457d91dc862f8525172777c0b0a2e57039d98ba",
+  "./app.js": "3eebfcc75282131a8f9a294c9bf0d322946affdfcfb9faaac799118a136965aa",
   "./layout_fixer_detection.js": "1ac62dd595cb5fd641014504c3443f9d278cfe30c22f4ee39689576a746fe266",
   "./lossless-worker.d47dea7070e50e09.js": "d47dea7070e50e09e74488c8d6d1f67d859c787fae22ee106d6aae39e8e8d29b",
-  "./lossless-panel.879304d4153fccde.js": "879304d4153fccdedb48d807b5100332c35904f1c08175803c01b2935107ce78",
-  "./manifest.webmanifest": "6bb5aeb367d9b4ecf20cb7b1c5ee9823a52d28f24f09d2cbefd6042d84445489",
+  "./lossless-panel.ef501f4fc9a01da3.js": "ef501f4fc9a01da3014e09e176622bb4d678f19ba516a160a81efd53fea9815b",
+  "./manifest.webmanifest": "14be93a39da0ff0c625950a880e906362ea41ee474b03400dccf2cb8bc9cb13c",
   "./assets/icon.svg": "c56bd63547a1279390278e0553f270d9a768eaa490d6d5ea823229b969e79fbc",
   "./assets/layout-fixer-hero.svg": "3647d8f044cfb4a6dbb230ad81292b30165a1ef5d1cc5b205f67d3d40c210eee",
-  "./physical-panel.19ca02941a14f251.js": "19ca02941a14f2515ecfa17e1e95355c68c452763d14b3daea0e01c11d0267a4",
-  "./physical-loader.37245e38937f030a.js": "37245e38937f030a6db0ed55379d07de8a346a1cda3256fb93ffc42f6678cc0b"
+  "./physical-panel.1cd8ebde2e536873.js": "1cd8ebde2e53687311df77976173a50fe8417517cbfb14a557d8f52676602756",
+  "./physical-loader.99375f82275cebda.js": "99375f82275cebda327901d5f18f00063acaea3d2eeef33b0b3ec49db950600c",
+  "./assets/icon-maskable.62549ebe808aa271.svg": "62549ebe808aa271aa68e577fd0e789ede2778631c4402706897af2f5e93961e"
 }).map(([path,digest])=>[new URL(path,SCOPE).href,digest]));
 
 const MAX_SHELL_ASSET_BYTES = 512 * 1024;

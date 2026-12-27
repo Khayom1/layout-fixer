@@ -26,3 +26,25 @@ This establishes the merged candidate's test scope, not a separate workflow on m
 a packaged release, or a production deployment. FAT/exFAT, network or removable
 filesystems, privileged symlinks, and physical mobile devices are not established
 by the desktop runner results. Platform-specific skips are not passing tests.
+
+### Browser LF-TJ1 picker lifetime (local follow-on)
+
+Selecting a new file explicitly relinquishes the previous selection and
+download result. The current file control is armed by an explicit picker
+activation and consumed on its first selection; mode changes, Cancel,
+disclosure closure, and page exit revoke it. A detached or unarmed
+selection cannot stage private input or consume a newer picker. A picker
+may temporarily hide the page and return while visible, but ongoing
+reads or worker operations are cancelled when the page becomes hidden.
+The replacement input preserves the original label and description,
+with focus restored only when it owned focus and the panel remains open.
+Conversion and download still require separate explicit actions; no
+editor or history writes, codec changes, or automatic download.
+
+Local tests use a browser-shaped DOM with an actual Node worker and
+synthetic byte fixtures. A native Chromium acceptance fixture arms the
+real HTML input, assigns a real File with WebDriver, and dispatches a
+detached File/DataTransfer event. It does not claim that an OS chooser,
+mobile device, or assistive technology has been tested. The new
+immutable bundle and offline shell require exact native integration
+validation before release.
