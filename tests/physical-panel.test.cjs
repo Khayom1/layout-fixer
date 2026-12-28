@@ -336,3 +336,30 @@ test('physical lazy loader cannot begin hidden or auto-open after observed visib
  panel.open=false;handlers.get('window:pagehide')();click();assert.equal(panel.open,false);assert.equal(focus,1);
  handlers.get('window:pageshow')();click();assert.equal(panel.open,true);assert.equal(focus,2);
 });
+
+
+test('physical lazy load opens requested panel without stealing newer editor focus',()=>{
+ const name=html.match(/<script src="(physical-loader\.[a-f0-9]+\.js)" defer><\/script>/)[1],code=fs.readFileSync(name,'utf8');
+ function fixture(){
+  const handlers=new Map(),scripts=[],body={},source={id:'source'},other={id:'other'};let focused=0,disabled=false;
+  const button={addEventListener(n,f){handlers.set('button:'+n,f)},get disabled(){return disabled},set disabled(v){disabled=v;if(v&&doc.activeElement===button)doc.activeElement=body;}};
+  const summary={focus(){focused++;doc.activeElement=summary;}},panel={hidden:true,open:false,querySelector(){return summary;}},status={};
+  const doc={activeElement:button,body,hidden:false,documentElement:{lang:'en'},baseURI:'https://layout.example/',getElementById(id){return {openPhysicalPanel:button,physicalPanel:panel,physicalLoadStatus:status}[id]},addEventListener(n,f){handlers.set('document:'+n,f)},createElement(){return {}},head:{appendChild(s){scripts.push(s)}}};
+  const ctx={document:doc,URL,window:{addEventListener(n,f){handlers.set('window:'+n,f)}},MutationObserver:class{observe(){}}};vm.runInNewContext(code,ctx);
+  const click=()=>handlers.get('button:click')(),move=target=>{doc.activeElement=target;handlers.get('document:focusin')?.({target})};
+  return {doc,button,body,source,other,summary,panel,scripts,click,move,focused:()=>focused,finish(){panel.hidden=false;scripts.at(-1).onload();}};
+ }
+ for(const moving of ['source','source-body','already-source','another-control']){
+  const f=fixture();
+  if(moving==='already-source')f.move(f.source);
+  f.click();assert.equal(f.scripts.length,1);
+  if(moving==='source'||moving==='source-body')f.move(f.source);
+  if(moving==='source-body')f.move(f.body);
+  if(moving==='another-control')f.move(f.other);
+  const active=f.doc.activeElement;f.finish();
+  assert.equal(f.panel.open,true,moving);assert.equal(f.doc.activeElement,active,moving);assert.equal(f.focused(),0,moving);
+  f.panel.open=false;f.click();assert.equal(f.panel.open,true);assert.equal(f.doc.activeElement,f.summary);assert.equal(f.focused(),1);assert.equal(f.scripts.length,1);
+ }
+ const retained=fixture();retained.click();assert.equal(retained.doc.activeElement,retained.body);retained.finish();
+ assert.equal(retained.panel.open,true);assert.equal(retained.doc.activeElement,retained.summary);assert.equal(retained.focused(),1);
+});

@@ -228,3 +228,7 @@ earlier P56/P55/P51/P48 entry and app/immutable cases. Known prior revision
 retired only after verified activation, unrelated future cache preserved,
 all twelve cached responses remain after stopped origin. Cache API and
 lifecycle simulated; no physical device or production measurement.
+
+## P62 loader URL follow-on
+
+Exact P61 predecessor is installed in the simulated cache lifecycle using actual local HTTP responses. Prior loader and earlier immutable fault bodies are separately injected under the new URL; they cannot install or repair it. Exact old P61 root/index is distinct, P61 app remains current, P60 earlier app/entry retained as historical faults. Existing root/nested gzip/Brotli, partial repair, coalescing, stopped-origin and future-cache checks retained. No physical device or production claim.

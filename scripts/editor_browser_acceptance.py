@@ -1166,8 +1166,30 @@ def check_tool_targets(driver,context):
     wait_for(lambda:driver.js("return !document.querySelector('#openPhysicalPanel').hidden||!document.querySelector('#physicalPanel').hidden"),"physical tool available")
     if driver.js("return document.querySelector('#physicalPanel').hidden"):
         check_compact_targets(driver,context,("#openPhysicalPanel",))
-        driver.click("#openPhysicalPanel")
+        # Hold only the real content-addressed script insertion. The test
+        # controls delivery order but runs the actual local loader/bundle.
+        driver.js(r"""const head=document.head,nativeAppend=head.appendChild;
+          head.appendChild=function(node){
+            if(node.tagName==='SCRIPT'&&/physical-panel\.[a-f0-9]+\.js$/.test(node.src)){
+              window.__pendingPhysicalLoader=node;return node;
+            }return nativeAppend.call(this,node);
+          };
+          window.__releasePhysicalLoader=()=>{const node=window.__pendingPhysicalLoader;
+            head.appendChild=nativeAppend;delete window.__pendingPhysicalLoader;delete window.__releasePhysicalLoader;
+            if(node)nativeAppend.call(head,node);
+          };
+          document.querySelector('#openPhysicalPanel').focus();""")
+        try:
+            driver.click("#openPhysicalPanel")
+            wait_for(lambda:driver.js("return !!window.__pendingPhysicalLoader"),"physical bundle held")
+            driver.js("document.querySelector('#source').focus()")
+        finally:
+            driver.js("window.__releasePhysicalLoader?.()")
         wait_for(lambda:driver.js("return !document.querySelector('#physicalPanel').hidden&&document.querySelector('#physicalPanel').open"),"physical tool loaded")
+        verify(driver.js("return document.activeElement.id==='source'"),f"{context} late physical load leaves newer editor focus")
+        driver.click("#physicalHeading")
+        driver.click("#openPhysicalPanel")
+        verify(driver.js("return document.querySelector('#physicalPanel').open&&document.activeElement.id==='physicalHeading'"),f"{context} deliberate loaded-panel click transfers focus")
     elif not driver.js("return document.querySelector('#physicalPanel').open"):
         driver.click("#physicalHeading")
     verify(driver.js("return document.querySelector('#physicalInput').value===''&&document.querySelector('#physicalJson').value===''"),f"{context} physical fixture starts empty")
@@ -1287,7 +1309,7 @@ def run(root):
         work=Path(temporary);site=work/"site";site.mkdir();(work/"downloads").mkdir()
         # Serve unchanged editor resources only. Deliberately omit the service worker
         # so this diagnostic cannot consume a cached or cross-PR app release.
-        for name in ("index.html","app.js","layout_fixer_detection.js","manifest.webmanifest","assets/icon.svg","assets/icon-maskable.62549ebe808aa271.svg","assets/layout-fixer-hero.svg","physical-loader.17f57863b22932bb.js","physical-panel.c170e8dedc338574.js","lossless-panel.8721174f7fe3a72f.js","lossless-worker.d47dea7070e50e09.js"):
+        for name in ("index.html","app.js","layout_fixer_detection.js","manifest.webmanifest","assets/icon.svg","assets/icon-maskable.62549ebe808aa271.svg","assets/layout-fixer-hero.svg","physical-loader.368aa941b0a2045d.js","physical-panel.c170e8dedc338574.js","lossless-panel.8721174f7fe3a72f.js","lossless-worker.d47dea7070e50e09.js"):
             target=site/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(root/name,target)
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=site))
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()

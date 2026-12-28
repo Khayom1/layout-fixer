@@ -472,3 +472,7 @@ while old/future caches survive failure and waiting. P57-P60 share the
 same archived HTML bytes; only actually distinct bodies are wrong faults.
 Existing P42 installed predecessor and earlier P30/native paths retained.
 Fresh hosted native verification is required for this exact candidate.
+
+### P62 delayed physical preview focus
+
+P62 incorporates the independently reviewed focus-lease loader. The previous P61 worker, entry, app and old immutable loader are retained exactly. Only current entry digests and loader URL/digest change; both twelve-route closures verified. Exact old P61 root/index and loader under the new URL are rejected separately; P61 app remains valid. Existing historical wrong-body, future cache, P42 installed predecessor and native acceptance paths retained. Fresh exact-head hosted browser/device validation is required.
