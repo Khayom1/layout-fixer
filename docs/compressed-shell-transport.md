@@ -240,3 +240,7 @@ Four disposable root/nested gzip/Brotli HTTP/Fetch trials install exact P62 pred
 ## P64 selection capability fallback
 
 Four disposable root/nested gzip/Brotli HTTP/Fetch trials install exact P63 predecessor and reject exact P63 root/index/app, preserving P62/P61 historical entry and shared app, earlier stale responses and old immutable-loader faults. Old and future cache preservation, explicit repair coalescing, verified activation and stopped-origin closure retained. Cache API/lifecycle simulated; no native browser/device/production claim.
+
+## P65 physical ambiguity disclosure
+
+Four disposable root/nested gzip/Brotli HTTP/Fetch trials use exact P64 predecessor, reject distinct P64 entry and prior immutable panel/loader under new URLs, and retain the distinct P63 stale app fault (P64/P65 app is shared), older historic faults and repair/activation/future-cache controls. Cache API/lifecycle simulated; no native device claim.

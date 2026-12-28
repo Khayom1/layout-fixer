@@ -484,3 +484,7 @@ P63 composes the independently reviewed persistent three-language help and expli
 ### P64 selection capability fallback
 
 P64 composes the independently reviewed unsupported-selection capability fallback. Missing Intl or Segmenter/range capability no longer breaks ordinary editor workflows or advertises unavailable review controls. Existing physical panel, loaders, SRI and mappings remain unchanged. Only root/index and app digests change. Exact installed P63 entry/app are distinct previous bodies; P61/P62 shared historical app remains one distinct body, all earlier faults and P42 installed predecessor and future-cache safety retained. Fresh exact-head hosted browser validation required.
+
+### P65 physical ambiguity disclosure
+
+P65 describes ambiguous physical-key mappings with localized candidate/count evidence only; no engine, permission or automatic application change. The new content-addressed panel/loader retain every older immutable asset; exact P64 entry and worker are archived, and the P64/P65 app is byte-identical. Root/index and new panel/loader have exact current pins. P64 wrong entry/panel/loader and earlier distinct faults, P42 installed upgrade and future-cache safety remain covered. Fresh exact-head browser validation required.

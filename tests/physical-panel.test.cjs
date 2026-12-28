@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),crypto=require('node:crypto');
 const manifest=require('./fixtures/profile-manifest.json'),bundle=fs.readFileSync(manifest.name,'utf8'),html=fs.readFileSync('index.html','utf8'),data=require('../keyboard_profiles.json');
 function fixture(missing=null,writeText=undefined,webCrypto=crypto.webcrypto,withGate=true){
- const events=new Map(), nodes=new Map(), doc={hidden:false,body:{},documentElement:{lang:'en'},addEventListener(n,fn){events.set('document:'+n,fn)},createElement(){return {value:'',textContent:''}},getElementById(id){if(id===missing)return null;return nodes.get(id)||null;}};
+ const events=new Map(), nodes=new Map(), doc={hidden:false,body:{},documentElement:{lang:'en'},addEventListener(n,fn){events.set('document:'+n,fn)},createElement(tag){return {tag,value:'',textContent:'',children:[],setAttribute(k,v){this[k]=v},append(...all){this.children.push(...all)}}},getElementById(id){if(id===missing)return null;return nodes.get(id)||null;}};
  const make=id=>{let disabled=false;const attrs=new Map(),ownEvents=new Map();return {id,value:'',textContent:'',hidden:id==='physicalPanel',get disabled(){return disabled},set disabled(value){disabled=value;if(value&&doc.activeElement===this)doc.activeElement=null},setAttribute(k,v){attrs.set(k,String(v))},getAttribute(k){return attrs.get(k)||null},focus(){if(!disabled)doc.activeElement=this},children:[],addEventListener(name,fn){ownEvents.set(name,fn);events.set(id+':'+name,fn)},replaceChildren(...all){this.children=all},cloneNode(){return make(id)},replaceWith(next){if(nodes.get(id)!==this)throw Error('detached');nodes.set(id,next);if(doc.activeElement===this)doc.activeElement=doc.body;},trigger(name,event){return ownEvents.get(name)?.(event||{preventDefault(){}})}}};
  for(const m of html.matchAll(/id="([^"]+)"/g))nodes.set(m[1],make(m[1]));
  for(const id of ['source','result'])nodes.get(id).value='existing '+id;
@@ -362,4 +362,26 @@ test('physical lazy load opens requested panel without stealing newer editor foc
  }
  const retained=fixture();retained.click();assert.equal(retained.doc.activeElement,retained.body);retained.finish();
  assert.equal(retained.panel.open,true);assert.equal(retained.doc.activeElement,retained.summary);assert.equal(retained.focused(),1);
+});
+
+test('physical ambiguity disclosure lists only actual unresolved glyph types with possible outputs',()=>{
+ const f=fixture();source(f,'w-w.-=m');press(f,'Preview');
+ assert.equal(f.get('Output').value,'қ-қ.-=ӣ');assert.match(f.get('Status').textContent,/4/);
+ assert.equal(f.get('AmbiguityDetails').hidden,false);assert.equal(f.get('AmbiguityDetails').open,false);
+ assert.match(f.get('AmbiguityHeading').textContent,/3/);assert.match(f.get('AmbiguityHelp').textContent,/only if you know/);
+ const rows=f.get('AmbiguityList').children;
+ assert.deepEqual(rows.map(r=>Array.from(r.children.filter(n=>n.tag==='bdi'),n=>n.textContent)),[['-','Ғ','ғ'],['.','Ю','ю'],['=','Ӯ','ӯ']]);
+ for(const [l,label] of Object.entries({ru:'Неоднозначные символы',tg:'Аломатҳои номуайян',en:'Review unresolved glyphs'})){f.language(l);assert.ok(f.get('AmbiguityHeading').textContent.startsWith(label));assert.equal(f.get('AmbiguityList').children.length,3);assert.equal(f.get('Output').value,'қ-қ.-=ӣ');assert.match(f.get('AmbiguityHeading').textContent,/3/);}
+ change(f,'Caps','off');assert.equal(f.get('AmbiguityDetails').hidden,true);assert.equal(f.get('AmbiguityList').children.length,0);
+ press(f,'Preview');assert.equal(f.get('Output').value,'қғқюғӯӣ');assert.equal(f.get('AmbiguityDetails').hidden,true);
+ change(f,'Caps','unknown');press(f,'Preview');f.get('AmbiguityDetails').open=true;source(f,'w');assert.equal(f.get('AmbiguityDetails').hidden,true);assert.equal(f.get('AmbiguityDetails').open,false);
+ press(f,'Preview');assert.equal(f.get('AmbiguityList').children.length,0);assert.equal(f.get('Output').value,'қ');
+});
+test('physical custom ambiguity disclosure isolates Unicode glyphs and retires on exit',()=>{
+ const f=fixture();const rows=structuredClone(data.profiles.us.states);rows.base='א'+rows.base.slice(1);
+ f.get('Json').value=JSON.stringify({version:1,keys:data.keys,profiles:[{id:'rtl-layout',states:rows}]});press(f,'Import');change(f,'To','rtl-layout');source(f,'`');press(f,'Preview');
+ assert.equal(f.get('AmbiguityDetails').hidden,false);const row=f.get('AmbiguityList').children[0];const glyphs=row.children.filter(n=>n.tag==='bdi');
+ assert.ok(glyphs.some(n=>n.textContent==='א'&&n.dir==='auto'));assert.ok(row.children.some(n=>typeof n==='string'&&n.includes('U+05D0')));
+ const en=f.get('AmbiguityHelp').textContent;f.language('ru');assert.notEqual(f.get('AmbiguityHelp').textContent,en);f.language('tg');assert.notEqual(f.get('AmbiguityHelp').textContent,en);
+ f.get('AmbiguityDetails').open=true;press(f,'Remove');assert.equal(f.get('AmbiguityDetails').hidden,true);assert.equal(f.get('AmbiguityList').children.length,0);assert.equal(f.get('AmbiguityDetails').open,false);f.exit();assert.equal(f.get('AmbiguityDetails').hidden,true);assert.equal(f.get('AmbiguityList').children.length,0);assert.equal(f.get('Output').value,'');
 });

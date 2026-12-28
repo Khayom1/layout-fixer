@@ -1210,6 +1210,21 @@ def check_tool_targets(driver,context):
         check_compact_targets(driver,context,("#physicalHeading","#physicalFrom","#physicalTo","#physicalCaps",
             "#physicalInspect","#physicalFingerprint","#physicalFingerprintValue","#physicalPreview",
             "#physicalClear","#physicalCopy","#physicalCustomHeading","#physicalProfileFile","#physicalImport"))
+        choose(driver,"physicalCaps","unknown")
+        driver.js("const e=document.querySelector('#physicalInput');e.value='w-w.-=m';e.dispatchEvent(new Event('input',{bubbles:true}));")
+        driver.click("#physicalPreview")
+        verify(value(driver,"physicalOutput")=="қ-қ.-=ӣ" and driver.js("""const d=document.querySelector('#physicalAmbiguityDetails');
+            return !d.hidden&&!d.open&&document.querySelector('#physicalStatus').textContent.includes('4')&&
+            document.querySelector('#physicalAmbiguityHeading').textContent.includes('3')&&
+            document.querySelectorAll('#physicalAmbiguityList li').length===3;"""),f"{context} unresolved preview distinguishes occurrences and glyph types")
+        check_compact_targets(driver,context,("#physicalAmbiguityHeading",))
+        driver.js("document.querySelector('#physicalAmbiguityHeading').focus()")
+        review_key(driver,"\ue007")
+        verify(driver.js("""const d=document.querySelector('#physicalAmbiguityDetails');
+            const rows=Array.from(document.querySelectorAll('#physicalAmbiguityList li'),r=>Array.from(r.querySelectorAll('bdi'),b=>b.textContent));
+            return d.open&&document.activeElement.id==='physicalAmbiguityHeading'&&JSON.stringify(rows)===JSON.stringify([['-','Ғ','ғ'],['.','Ю','ю'],['=','Ӯ','ӯ']])&&document.documentElement.scrollWidth<=innerWidth;"""),f"{context} keyboard opens exact unresolved glyph detail without horizontal overflow")
+        choose(driver,"physicalCaps","off")
+        verify(driver.js("const d=document.querySelector('#physicalAmbiguityDetails');return d.hidden&&!d.open&&!document.querySelector('#physicalAmbiguityList').children.length"),f"{context} changed Caps retires detail before new preview")
         verify(driver.js("return document.documentElement.scrollWidth<=innerWidth"),f"{context} open physical panel has no horizontal overflow")
         driver.js("document.querySelector('#physicalHeading').focus()")
         for target in ("physicalFrom","physicalTo","physicalCaps"):
