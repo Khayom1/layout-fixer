@@ -1,12 +1,12 @@
 "use strict";
 // Bump this whenever the deployed shell files change.
-const SHELL_REVISION = "prototype-66-draft-detector-parity";
+const SHELL_REVISION = "prototype-67-activation-retirement";
 const SCOPE = new URL(self.registration.scope);
 const SCOPE_CACHE_PREFIX = "layout-fixer-shell:" + encodeURIComponent(SCOPE.href) + ":";
 const CACHE_NAME = SCOPE_CACHE_PREFIX + SHELL_REVISION;
 // Retire only explicit known predecessor revisions. An installing/waiting
 // future worker may already have staged its own cache during activation.
-const RETIRED_REVISIONS = ["6","prototype-15-recovered","prototype-21-compiled-clipboard","prototype-22-ingest-lifecycle","prototype-23-shell-integrity","prototype-24-ingest-undo","prototype-25-explicit-repair","prototype-26-picker-admission","prototype-27-ime-events","prototype-28-history-focus","prototype-29-review-undo","prototype-30-clear-confirm","prototype-31-literal-input","prototype-32-physical-ime","prototype-33-profile-chooser","prototype-34-last-word-boundary","prototype-35-lossless-chooser","prototype-36-download-lifetime","prototype-37-maskable-ingest","prototype-38-copy-visibility","prototype-39-accent-contrast","prototype-40-control-boundaries","prototype-41-touch-targets","prototype-42-editor-actions","prototype-45-recovered-editor","prototype-46-tool-targets","prototype-47-lossless-status","prototype-48-editor-admission","prototype-49-tool-admission","prototype-50-tajik-selection","prototype-51-history-visibility","prototype-52-control-semantics","prototype-53-no-result-swap","prototype-54-ime-input","prototype-55-download-visibility","prototype-56-editor-quota","prototype-57-review-direction","prototype-58-empty-paste","prototype-59-paste-guidance","prototype-60-history-durability","prototype-61-keyboard-preview","prototype-62-loader-focus","prototype-63-workflow-help","prototype-64-capability-fallback","prototype-65-ambiguity-disclosure"];
+const RETIRED_REVISIONS = ["6","prototype-15-recovered","prototype-21-compiled-clipboard","prototype-22-ingest-lifecycle","prototype-23-shell-integrity","prototype-24-ingest-undo","prototype-25-explicit-repair","prototype-26-picker-admission","prototype-27-ime-events","prototype-28-history-focus","prototype-29-review-undo","prototype-30-clear-confirm","prototype-31-literal-input","prototype-32-physical-ime","prototype-33-profile-chooser","prototype-34-last-word-boundary","prototype-35-lossless-chooser","prototype-36-download-lifetime","prototype-37-maskable-ingest","prototype-38-copy-visibility","prototype-39-accent-contrast","prototype-40-control-boundaries","prototype-41-touch-targets","prototype-42-editor-actions","prototype-45-recovered-editor","prototype-46-tool-targets","prototype-47-lossless-status","prototype-48-editor-admission","prototype-49-tool-admission","prototype-50-tajik-selection","prototype-51-history-visibility","prototype-52-control-semantics","prototype-53-no-result-swap","prototype-54-ime-input","prototype-55-download-visibility","prototype-56-editor-quota","prototype-57-review-direction","prototype-58-empty-paste","prototype-59-paste-guidance","prototype-60-history-durability","prototype-61-keyboard-preview","prototype-62-loader-focus","prototype-63-workflow-help","prototype-64-capability-fallback","prototype-65-ambiguity-disclosure","prototype-66-draft-detector-parity"];
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -189,10 +189,10 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil((async()=>{
     // An interrupted install or storage eviction must not erase prior bytes.
+    const keys=await caches.keys();
     const cache=await caches.open(CACHE_NAME);
     const document=await verifiedDocument(cache);
     document.body.cancel().catch(()=>{});
-    const keys=await caches.keys();
     const retired=new Set(RETIRED_REVISIONS.map(revision=>SCOPE_CACHE_PREFIX+revision));
     await Promise.all(keys.filter(key=>retired.has(key)&&key!==CACHE_NAME).map(key=>caches.delete(key)));
   })());

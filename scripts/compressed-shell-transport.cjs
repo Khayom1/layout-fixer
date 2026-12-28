@@ -1,5 +1,5 @@
 "use strict";
-// Exact P66 candidate, P64 predecessor and historical P48 tool/HTML faults; real loopback HTTP/Fetch plus a
+// Exact P67 candidate, P64 predecessor and historical P48 tool/HTML faults; real loopback HTTP/Fetch plus a
 // deliberately simulated Cache API/lifecycle. No browser or production claim.
 const assert=require("node:assert/strict");
 const fs=require("node:fs");const path=require("node:path");const http=require("node:http");const vm=require("node:vm");
@@ -12,7 +12,7 @@ const blob=b=>createHash("sha1").update(Buffer.concat([Buffer.from("blob "+b.len
 const currentWorker=file("sw.js"),oldWorker=file("tests/fixtures/p64-sw.js");
 const newEntry=file("index.html"),oldEntry=file("tests/fixtures/p64-index.html");
 const oldApp=file("tests/fixtures/p64-app.js"),staleApp=file("tests/fixtures/p63-app.js"),historicalApp62=file("tests/fixtures/p62-app.js"),historicalApp60=file("tests/fixtures/p60-app.js"),historicalApp59=file("tests/fixtures/p59-app.js"),historicalApp58=file("tests/fixtures/p58-app.js"),historicalApp57=file("tests/fixtures/p57-app.js"),historicalApp55=file("tests/fixtures/p55-app.js"),staleEntry=oldEntry,historicalEntry63=file("tests/fixtures/p63-index.html"),historicalEntry62=file("tests/fixtures/p62-index.html"),historicalEntry61=file("tests/fixtures/p61-index.html"),historicalEntry60=file("tests/fixtures/p60-index.html"),historicalEntry56=file("tests/fixtures/p56-index.html"),historicalApp=file("tests/fixtures/p49-app.js"),historicalApp50=file("tests/fixtures/p50-app.js"),historicalApp51=file("tests/fixtures/p51-app.js"),historicalApp52=file("tests/fixtures/p52-app.js"),historicalApp53=file("tests/fixtures/p53-app.js"),historicalApp54=file("tests/fixtures/p54-app.js"),historicalEntry55=file("tests/fixtures/p55-index.html"),historicalEntry51=file("tests/fixtures/p51-index.html"),historicalEntry=file("tests/fixtures/p48-index.html");
-assert.equal(blob(currentWorker),"2340ecf91285338baf0d9be558e8a2bffd050a00");
+assert.equal(blob(currentWorker),"c31e056f818bab8ccd141a48d40af62d5dd62d4f");
 assert.equal(blob(oldWorker),"ef40b48b9af8a9d50429599f6090655e285b5e16");
 assert.equal(blob(oldEntry),"ee9ff42ffacfdb4fa49558b583b1d6e1596f88f3");
 assert.equal(blob(oldApp),"44d59ac6b905eeb283b27828b1087b35c6296ce8");
@@ -115,7 +115,7 @@ async function trial(mount,coding){
  await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
  const base="http://127.0.0.1:"+server.address().port,scope=base+mount;
  const cache=storage(),key=rev=>"layout-fixer-shell:"+encodeURIComponent(scope)+":"+rev;
- const oldKey=key("prototype-64-capability-fallback"),newKey=key("prototype-66-draft-detector-parity"),future=key("future-compressed-fixture");
+ const oldKey=key("prototype-64-capability-fallback"),newKey=key("prototype-67-activation-retirement"),future=key("future-compressed-fixture");
  const close=async()=>{if(server.listening){const done=new Promise(r=>server.close(r));server.closeAllConnections();await done;}};
  try{
   // Fetch exact current worker and every identity/coded response from real origin.
@@ -150,7 +150,7 @@ async function trial(mount,coding){
   // The exact installed P61 loader also fails independently under the new URL.
   bad=mount+currentLoader.slice(2);staleAssets.set(bad,{raw:priorLoaderBody,packed:compressed(priorLoaderBody,coding),type:mime(name(currentLoader))});
   const priorLoaderFault=delivered.length;await assert.rejects(next.install(),/Pinned shell content mismatch/);assert.ok(delivered.slice(priorLoaderFault).some(x=>x.url===bad&&x.coding===coding&&x.sha===sha(priorLoaderBody)&&!x.truncated));await preserved();
-  // Exact P64 immutable bodies fail independently at new P66 URLs.
+  // Exact P64 immutable bodies fail independently at new P67 URLs.
   for(const [target,older] of [["./physical-panel.911008d54f0be420.js","./physical-panel.c170e8dedc338574.js"],["./physical-loader.0d41ce9ae5243e0f.js","./physical-loader.368aa941b0a2045d.js"]]){
    const raw=file(name(older));assert.equal(sha(raw),oldPins[older]);assert.notEqual(sha(raw),currentPins[target]);
    bad=mount+target.slice(2);const saved=staleAssets.get(bad);
