@@ -65,6 +65,9 @@
  Object.assign(words.en,{directionRuEn:"RU → EN — Russian to English",directionEnRu:"EN → RU — English to Russian",directionTgEn:"TJ → EN — Tajik to English",directionEnTg:"EN → TJ — English to Tajik",directionAuto:"AUTO — Automatic detection"});
  Object.assign(words.ru,{directionRuEn:"RU → EN — с русского на английский",directionEnRu:"EN → RU — с английского на русский",directionTgEn:"TJ → EN — с таджикского на английский",directionEnTg:"EN → TJ — с английского на таджикский",directionAuto:"АВТО — Автоопределение"});
  Object.assign(words.tg,{directionRuEn:"RU → EN — аз русӣ ба англисӣ",directionEnRu:"EN → RU — аз англисӣ ба русӣ",directionTgEn:"TJ → EN — аз тоҷикӣ ба англисӣ",directionEnTg:"EN → TJ — аз англисӣ ба тоҷикӣ",directionAuto:"ХУДКОР — Муайянкунии худкор"});
+ Object.assign(words.en,{workflowHelpSelectionUnavailable:"On a phone, focus INPUT and touch and hold to Paste. Selection preview is unavailable here; see the alternative next to the editor.",selectionUnavailable:"Selection preview is unavailable here. To convert only a passage, open a separate editor tab and enter just that passage before choosing Convert text."});
+ Object.assign(words.ru,{workflowHelpSelectionUnavailable:"На телефоне выберите поле ВВОД и удерживайте его для вставки. Предпросмотр выделения здесь недоступен; другой способ указан рядом с редактором.",selectionUnavailable:"Предпросмотр выделения здесь недоступен. Чтобы преобразовать только фрагмент, откройте отдельную вкладку редактора и введите только этот фрагмент перед преобразованием."});
+ Object.assign(words.tg,{workflowHelpSelectionUnavailable:"Дар телефон майдони МАТНИ ВОРИДОТӢ-ро интихоб карда, барои гузоштан дароз пахш кунед. Пешнамоиши матни интихобшуда дар ин ҷо дастрас нест; роҳи дигар дар назди муҳаррир нишон дода шудааст.",selectionUnavailable:"Пешнамоиши матни интихобшуда дар ин ҷо дастрас нест. Барои табдили танҳо як порча, ҷадвали алоҳидаи муҳаррирро кушоед ва пеш аз ислоҳи матн танҳо ҳамон порчаро ворид кунед."});
  const languageKey="layout-fixer-interface-language-v1";
  const validLanguage=value=>["en","ru","tg"].includes(value);
  let lang="en",mode="auto",last="ruEn",history=[];
@@ -78,7 +81,10 @@
  let historyRenderEpoch=0,historyOpenActive=false,historyClearActive=false,historyDirectionEpoch=0,historyRowRefs=[];
  let review=null,reviewUndo=null,composing=false;
  const reviewIds=["reviewControls","previewSelectionBtn","previewLastWordBtn","undoReviewBtn","reviewPanel","reviewTitle","reviewBefore","reviewAfter","reviewDirection","applyReviewBtn","cancelReviewBtn"];
- const reviewAvailable=reviewIds.every(id=>$(id))&&typeof Intl.Segmenter==="function"&&typeof source.setSelectionRange==="function";
+ const reviewAvailable=reviewIds.every(id=>$(id))&&typeof Intl!=="undefined"&&typeof Intl.Segmenter==="function"&&typeof source.setSelectionRange==="function";
+ const selectionUnavailable=$("selectionUnavailable"),selectionHelp=$("workflowHelpSelection");
+ if(selectionUnavailable)selectionUnavailable.hidden=reviewAvailable;
+ if(!reviewAvailable&&selectionHelp?.dataset)selectionHelp.dataset.i18n="workflowHelpSelectionUnavailable";
  const keyboardTokenButton=$("previewKeyboardTokenBtn");
  const keyboardTokenMode=()=>mode==="enRu"||mode==="enTj";
 

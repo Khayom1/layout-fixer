@@ -15,7 +15,7 @@ function deferred() {
     return { promise, resolve, reject };
 }
 
-function setup(lang = "en", helper = detection, noReview = false, modelTextarea = false) {
+function setup(lang = "en", helper = detection, noReview = false, modelTextarea = false, missingCapability = null) {
     const nodes = new Map(), copies = [], downloads = [], revoked=[], clicks=[], downloadTimers=new Map();
     let downloadFault=null, nextUrl=0, nextTimer=0, downloadHook=null, downloadStageHook=null;
     let history = [], historyRaw = null, historyWrites = 0;
@@ -30,9 +30,10 @@ function setup(lang = "en", helper = detection, noReview = false, modelTextarea 
         replaceChildren() { this.children = []; },
         setAttribute(name, value) { this.attributes.set(name, value); }, focus() {}, click() {}, select() {},
     });
-    const get = id => { if(noReview && (id.startsWith("review") || id.startsWith("preview") || ["undoReviewBtn","applyReviewBtn","cancelReviewBtn"].includes(id)))return null; if (!nodes.has(id)) nodes.set(id, el()); return nodes.get(id); };
+    const get = id => { if(id==="selectionUnavailable"&&!markup.includes('id="selectionUnavailable"'))return null; if(noReview && (id.startsWith("review") || id.startsWith("preview") || ["undoReviewBtn","applyReviewBtn","cancelReviewBtn"].includes(id)))return null; if (!nodes.has(id)) nodes.set(id, el()); return nodes.get(id); };
     function makePicker(){const picker=el();picker.cloneNode=()=>makePicker();picker.replaceWith=next=>nodes.set("fileInput",next);return picker;}
     nodes.set("fileInput",makePicker());
+    if(missingCapability==="selection")get("source").setSelectionRange=undefined;
     if (modelTextarea) for (const id of ["source", "result"]) {
         let value = "";
         Object.defineProperty(get(id), "value", { get: () => value, set: text => { value = String(text).replace(/\r\n?/g, "\n"); } });
@@ -51,14 +52,17 @@ function setup(lang = "en", helper = detection, noReview = false, modelTextarea 
     const convertHelp = Object.assign(get("ordinaryConvertHelp"), { dataset: { i18n: "ordinaryConvertHelp" } });
     const sourceShortcut=Object.assign(get("sourceShortcut"),{dataset:{i18n:"shortcut"}});
     get("workflowHelp").hidden=true;
+    if(get("reviewControls"))get("reviewControls").hidden=true;
+    const unavailable=get("selectionUnavailable");if(unavailable){unavailable.hidden=true;unavailable.dataset={i18n:"selectionUnavailable"};}
     const workflowLabels=[["workflowHelpTitle","workflowHelpTitle"],["workflowHelpConvert","workflowHelpConvert"],["workflowHelpSelection","workflowHelpSelection"],["workflowHelpPhysical","workflowHelpPhysical"],["workflowHelpFiles","workflowHelpFiles"],["workflowHelpShortcut","shortcut"],["layoutMethodNote","layoutMethodNote"]].map(([id,key])=>Object.assign(get(id),{dataset:{i18n:key}}));
     const pending = [], windowEvents = new Map(), documentEvents=new Map();
     let documentHidden=false;
     const guide = Object.assign(el(), { dataset: { i18n: "tip2" } });
     vm.runInNewContext(app, {
+        Intl: missingCapability==="segmenter"?{}:missingCapability==="intl"?undefined:Intl,
         window: { LayoutFixerDetection: helper, addEventListener(name, callback) { windowEvents.set(name, callback); } },
         document: { get hidden(){return documentHidden;}, addEventListener(name,callback){documentEvents.set(name,callback);}, documentElement: root, getElementById: get, body:{appendChild(){if(downloadFault==="append")throw Error("fixture append denial");downloadStageHook?.("append");}},
-            createElement: tag => {const node=el();if(tag==="a"){node.remove=()=>{};node.click=()=>{if(downloadFault==="click")throw Error("fixture click denial");clicks.push(node.href);downloadHook?.();};}return node;}, querySelectorAll: selector => selector === "[data-i18n]" ? [guide, convertLabel, txtHelp, sourceShortcut, convertHelp,...workflowLabels] : [] },
+            createElement: tag => {const node=el();if(tag==="a"){node.remove=()=>{};node.click=()=>{if(downloadFault==="click")throw Error("fixture click denial");clicks.push(node.href);downloadHook?.();};}return node;}, querySelectorAll: selector => selector === "[data-i18n]" ? [guide, convertLabel, txtHelp, sourceShortcut, convertHelp,...workflowLabels,...(unavailable?[unavailable]:[])] : [] },
         navigator: { clipboard: {
             readText() { const next = deferred(); pending.push(next); return next.promise; },
             async writeText(value) { copies.push(value); },
@@ -1436,4 +1440,34 @@ test("persistent first-use Help explains the two Tajik mappings before conversio
   // The documented legacy example is actual current editor behavior.
   f.click("enTg");f.type("wso-=m");f.click("convertBtn");assert.equal(f.get("result").value,"цыщ-=ь");
  }
+});
+
+for(const missing of ["segmenter","selection","intl"])test("missing selection capability gives truthful localized Help and persistent fallback: "+missing,()=>{
+ const labels={
+ en:["Selection preview is unavailable here","To convert only a passage, open a separate editor tab"],
+ ru:["Предпросмотр выделения здесь недоступен","Чтобы преобразовать только фрагмент, откройте отдельную вкладку"],
+ tg:["Пешнамоиши матни интихобшуда дар ин ҷо дастрас нест","Барои табдили танҳо як порча, ҷадвали алоҳидаи муҳаррирро кушоед"]};
+  const f=setup("en",detection,false,false,missing);
+  assert.equal(f.get("reviewControls").hidden,true,missing);
+  assert.equal(f.get("previewSelectionBtn").onclick,undefined,missing);
+  const before=[f.get("source").value,f.get("result").value,f.historyWrites()];
+  for(const [lang,[start,alternative]] of Object.entries(labels)){
+   f.get("uiLang").onchange({target:{value:lang}});
+   f.click("helpBtn");
+   assert.ok(f.get("workflowHelpSelection").textContent.includes(start),missing+":"+lang+" Help");
+   assert.ok(f.get("selectionUnavailable"),missing+":"+lang+" persistent note");
+   assert.equal(f.get("selectionUnavailable").hidden,false,lang);
+   assert.ok(f.get("selectionUnavailable").textContent.includes(alternative),lang);
+   f.click("helpBtn");
+   assert.equal(f.get("selectionUnavailable").hidden,false,lang);
+   assert.deepEqual([f.get("source").value,f.get("result").value,f.historyWrites()],before);
+  }
+  f.type("руддщ");f.click("ruEn");f.click("convertBtn");assert.equal(f.get("result").value,"hello",missing);
+});
+test("supported selection keeps exact existing Help and controls, without fallback duplicate",()=>{
+ const f=setup();
+ assert.equal(f.get("reviewControls").hidden,false);
+ assert.equal(f.get("selectionUnavailable").hidden,true);
+ assert.match(f.get("workflowHelpSelection").textContent,/Preview selection, then Apply or Cancel/);
+ assert.match(f.markup,/<p id="selectionUnavailable"[^>]*hidden/);
 });

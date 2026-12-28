@@ -1,12 +1,12 @@
 "use strict";
 // Bump this whenever the deployed shell files change.
-const SHELL_REVISION = "prototype-63-workflow-help";
+const SHELL_REVISION = "prototype-64-capability-fallback";
 const SCOPE = new URL(self.registration.scope);
 const SCOPE_CACHE_PREFIX = "layout-fixer-shell:" + encodeURIComponent(SCOPE.href) + ":";
 const CACHE_NAME = SCOPE_CACHE_PREFIX + SHELL_REVISION;
 // Retire only explicit known predecessor revisions. An installing/waiting
 // future worker may already have staged its own cache during activation.
-const RETIRED_REVISIONS = ["6","prototype-15-recovered","prototype-21-compiled-clipboard","prototype-22-ingest-lifecycle","prototype-23-shell-integrity","prototype-24-ingest-undo","prototype-25-explicit-repair","prototype-26-picker-admission","prototype-27-ime-events","prototype-28-history-focus","prototype-29-review-undo","prototype-30-clear-confirm","prototype-31-literal-input","prototype-32-physical-ime","prototype-33-profile-chooser","prototype-34-last-word-boundary","prototype-35-lossless-chooser","prototype-36-download-lifetime","prototype-37-maskable-ingest","prototype-38-copy-visibility","prototype-39-accent-contrast","prototype-40-control-boundaries","prototype-41-touch-targets","prototype-42-editor-actions","prototype-45-recovered-editor","prototype-46-tool-targets","prototype-47-lossless-status","prototype-48-editor-admission","prototype-49-tool-admission","prototype-50-tajik-selection","prototype-51-history-visibility","prototype-52-control-semantics","prototype-53-no-result-swap","prototype-54-ime-input","prototype-55-download-visibility","prototype-56-editor-quota","prototype-57-review-direction","prototype-58-empty-paste","prototype-59-paste-guidance","prototype-60-history-durability","prototype-61-keyboard-preview","prototype-62-loader-focus"];
+const RETIRED_REVISIONS = ["6","prototype-15-recovered","prototype-21-compiled-clipboard","prototype-22-ingest-lifecycle","prototype-23-shell-integrity","prototype-24-ingest-undo","prototype-25-explicit-repair","prototype-26-picker-admission","prototype-27-ime-events","prototype-28-history-focus","prototype-29-review-undo","prototype-30-clear-confirm","prototype-31-literal-input","prototype-32-physical-ime","prototype-33-profile-chooser","prototype-34-last-word-boundary","prototype-35-lossless-chooser","prototype-36-download-lifetime","prototype-37-maskable-ingest","prototype-38-copy-visibility","prototype-39-accent-contrast","prototype-40-control-boundaries","prototype-41-touch-targets","prototype-42-editor-actions","prototype-45-recovered-editor","prototype-46-tool-targets","prototype-47-lossless-status","prototype-48-editor-admission","prototype-49-tool-admission","prototype-50-tajik-selection","prototype-51-history-visibility","prototype-52-control-semantics","prototype-53-no-result-swap","prototype-54-ime-input","prototype-55-download-visibility","prototype-56-editor-quota","prototype-57-review-direction","prototype-58-empty-paste","prototype-59-paste-guidance","prototype-60-history-durability","prototype-61-keyboard-preview","prototype-62-loader-focus","prototype-63-workflow-help"];
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -24,9 +24,9 @@ const APP_SHELL = [
 const SHELL_DOCUMENT = new URL("./index.html", SCOPE).href;
 const SHELL_URLS = new Set(APP_SHELL);
 const SHELL_DIGESTS = new Map(Object.entries({
-  "./": "361be27016749675aae89f21f93d94ff6ce07aa4fdd68c9e0b136567664e3bb4",
-  "./index.html": "361be27016749675aae89f21f93d94ff6ce07aa4fdd68c9e0b136567664e3bb4",
-  "./app.js": "8979dd1349af1727213b23e9a1dfc35fcc812a0aad3d99c6e9282661d2d7b463",
+  "./": "9376599ee58e7525d41707ab694a3f781fbe62afc3901ce4cb7ebe99f834faa2",
+  "./index.html": "9376599ee58e7525d41707ab694a3f781fbe62afc3901ce4cb7ebe99f834faa2",
+  "./app.js": "306efa54de41be9f90c8bb912bdcf2b170e2a664b4ffce3514b95bad191a618b",
   "./layout_fixer_detection.js": "1ac62dd595cb5fd641014504c3443f9d278cfe30c22f4ee39689576a746fe266",
   "./lossless-worker.d47dea7070e50e09.js": "d47dea7070e50e09e74488c8d6d1f67d859c787fae22ee106d6aae39e8e8d29b",
   "./lossless-panel.8721174f7fe3a72f.js": "8721174f7fe3a72f252d15e4ee55ec070931a696abc8a2ce4bced5f9f07f0a89",

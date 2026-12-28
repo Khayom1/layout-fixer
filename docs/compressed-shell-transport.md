@@ -236,3 +236,7 @@ Exact P61 predecessor is installed in the simulated cache lifecycle using actual
 ## P63 workflow help follow-on
 
 Four disposable root/nested gzip/Brotli HTTP/Fetch trials install exact P62 predecessor and reject exact P62 root/index and shared P61/P62 app, preserving earlier P61/P60 entry, P60 app and prior immutable-loader faults. Old and future caches survive staged failure and explicit repair; stopped-origin closure remains available. Cache API and lifecycle simulated; no browser/device/production measurement.
+
+## P64 selection capability fallback
+
+Four disposable root/nested gzip/Brotli HTTP/Fetch trials install exact P63 predecessor and reject exact P63 root/index/app, preserving P62/P61 historical entry and shared app, earlier stale responses and old immutable-loader faults. Old and future cache preservation, explicit repair coalescing, verified activation and stopped-origin closure retained. Cache API/lifecycle simulated; no native browser/device/production claim.

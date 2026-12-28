@@ -480,3 +480,7 @@ P62 incorporates the independently reviewed focus-lease loader. The previous P61
 ### P63 visible workflow help
 
 P63 composes the independently reviewed persistent three-language help and explicit workflow discovery on P62. Existing physical panel, loader, SRI, file and mapping behavior are unchanged. Only root/index and app digests change. Exact installed P62 entry and app (shared with P61) are distinct prior responses; test each wrong body without duplicating the shared app. P61 old immutable loader and all earlier faults, P42 installed predecessor, future-cache isolation and explicit activation retained. Fresh exact-head hosted browser validation required.
+
+### P64 selection capability fallback
+
+P64 composes the independently reviewed unsupported-selection capability fallback. Missing Intl or Segmenter/range capability no longer breaks ordinary editor workflows or advertises unavailable review controls. Existing physical panel, loaders, SRI and mappings remain unchanged. Only root/index and app digests change. Exact installed P63 entry/app are distinct previous bodies; P61/P62 shared historical app remains one distinct body, all earlier faults and P42 installed predecessor and future-cache safety retained. Fresh exact-head hosted browser validation required.

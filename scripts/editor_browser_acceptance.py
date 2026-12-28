@@ -1314,6 +1314,43 @@ def check_page_zoom(driver, baseline):
     verify(storage(driver,HISTORY) is None,"zoomed conversion retains default Off privacy")
 
 
+def check_missing_selection_capability(driver,origin):
+    # Synthetic Chromium capability-disabled document, not evidence that
+    # the installed browser or physical device actually lacks the feature.
+    hook=driver.call("POST","/goog/cdp/execute",{"cmd":"Page.addScriptToEvaluateOnNewDocument",
+        "params":{"source":"Object.defineProperty(Intl,'Segmenter',{value:undefined,configurable:true});"}})
+    try:
+        driver.goto(origin+"/index.html")
+        wait_for(lambda:driver.js("return !document.querySelector('#selectionUnavailable').hidden && typeof Intl.Segmenter==='undefined'"),"selection fallback ready")
+        before=(value(driver,"source"),value(driver,"result"),storage(driver,HISTORY),storage(driver,PREFERENCE))
+        labels={"en":"Selection preview is unavailable here","ru":"Предпросмотр выделения здесь недоступен",
+                "tg":"Пешнамоиши матни интихобшуда дар ин ҷо дастрас нест"}
+        for lang,label in labels.items():
+            choose(driver,"uiLang",lang)
+            for width in (320,360):
+                driver.call("POST","/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride",
+                    "params":{"width":width,"height":800,"deviceScaleFactor":1,"mobile":False}})
+                verify(driver.js("""const n=document.querySelector('#selectionUnavailable'),r=n.getBoundingClientRect();
+                    return r.height>0&&r.width>0&&n.textContent.includes(arguments[0])
+                    && document.querySelector('#reviewControls').hidden
+                    && document.querySelector('#previewSelectionBtn').getClientRects().length===0
+                    && document.documentElement.scrollWidth<=innerWidth;""",label),f"{lang} {width}px missing capability fallback readable without dead controls")
+                driver.js("document.querySelector('#helpBtn').focus()")
+                review_key(driver,"\ue007")
+                verify(driver.js("""return !document.querySelector('#workflowHelp').hidden
+                    && document.querySelector('#workflowHelpSelection').textContent.includes(arguments[0])
+                    && document.activeElement.id==='helpBtn'""",label),f"{lang} {width}px conditional localized Help without focus transfer")
+                review_key(driver,"\ue007")
+                verify(driver.js("return document.querySelector('#workflowHelp').hidden&&!document.querySelector('#selectionUnavailable').hidden"),f"{lang} {width}px fallback persists outside Help")
+        verify((value(driver,"source"),value(driver,"result"),storage(driver,HISTORY),storage(driver,PREFERENCE))==before,
+               "capability fallback and Help do not change editor or history")
+        driver.click("#ruEn");input_text(driver,"руддщ");driver.click("#convertBtn")
+        verify(value(driver,"source")=="руддщ" and value(driver,"result")=="hello" and storage(driver,HISTORY) is None,
+               "full conversion remains available with synthetic missing selection capability")
+    finally:
+        driver.call("POST","/goog/cdp/execute",{"cmd":"Page.removeScriptToEvaluateOnNewDocument","params":{"identifier":hook["identifier"]}})
+
+
 def run(root):
     with tempfile.TemporaryDirectory(prefix="layout-editor-") as temporary:
         work=Path(temporary);site=work/"site";site.mkdir();(work/"downloads").mkdir()
@@ -1352,6 +1389,10 @@ def run(root):
             driver.goto(origin+"/index.html")
             wait_for(lambda:driver.js("return !document.querySelector('#reviewControls').hidden"),"zoomed editor scripts")
             check_page_zoom(driver,baseline)
+            driver.close();driver=None
+            capability_work=work/"capability-profile";capability_work.mkdir();(capability_work/"downloads").mkdir()
+            driver=Driver(capability_work)
+            check_missing_selection_capability(driver,origin)
         finally:
             if driver:driver.close()
             server.shutdown();server.server_close();thread.join(timeout=5)
