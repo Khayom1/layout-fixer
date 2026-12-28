@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Small stdlib ChromeDriver client for isolated browser fixtures."""
+import base64
+import hashlib
 import json
+import re
 import math
 import os
 from pathlib import Path
@@ -10,6 +13,68 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+
+
+def stage_current_shell(root, target, *, include_worker):
+    """Stage only the exact current pinned shell, never retained old assets."""
+    worker=(root/"sw.js").read_bytes()
+    source=worker.decode("utf-8")
+    shell=re.search(r"const APP_SHELL = (\[[\s\S]*?\])\.map",source)
+    pins=re.search(r"const SHELL_DIGESTS = new Map\(Object.entries\((\{[\s\S]*?\})\).map",source)
+    if not shell or not pins:
+        raise AssertionError("Missing current shell declarations")
+    def unique_pairs(pairs):
+        result=dict(pairs)
+        if len(result)!=len(pairs):
+            raise AssertionError("Duplicate shell digest route")
+        return result
+    routes=json.loads(shell.group(1))
+    digests=json.loads(pins.group(1),object_pairs_hook=unique_pairs)
+    fixed={"./","./index.html","./app.js","./layout_fixer_detection.js",
+           "./manifest.webmanifest","./assets/icon.svg","./assets/layout-fixer-hero.svg"}
+    patterns=(r"\./physical-loader\.[0-9a-f]{16}\.js",
+              r"\./physical-panel\.[0-9a-f]{16}\.js",
+              r"\./lossless-panel\.[0-9a-f]{16}\.js",
+              r"\./lossless-worker\.[0-9a-f]{16}\.js",
+              r"\./assets/icon-maskable\.[0-9a-f]{16}\.svg")
+    if len(routes)!=12 or routes!=list(digests) or not fixed.issubset(digests):
+        raise AssertionError("Invalid current shell route closure")
+    immutable=[]
+    for pattern in patterns:
+        found=[route for route in routes if re.fullmatch(pattern,route)]
+        if len(found)!=1:
+            raise AssertionError("Missing or ambiguous immutable shell route")
+        immutable.append(found[0])
+    if set(routes)!=fixed|set(immutable):
+        raise AssertionError("Unexpected current shell path")
+    bodies={}
+    for route in routes:
+        name=route[2:] or "index.html"
+        raw=(root/name).read_bytes()
+        digest=hashlib.sha256(raw).hexdigest()
+        if digest!=digests[route]:
+            raise AssertionError("Current shell digest mismatch: "+route)
+        if route in immutable and name.split(".")[-2]!=digest[:16]:
+            raise AssertionError("Immutable filename digest mismatch: "+route)
+        bodies[name]=raw
+    loader,panel,lossless_panel,lossless_worker,_=(route[2:] for route in immutable)
+    html=bodies["index.html"].decode("utf-8")
+    scripts=re.findall(r'<script\s+src="([^"]+)"',html)
+    if len(scripts)!=4 or set(scripts)!={"layout_fixer_detection.js","app.js",loader,lossless_panel}:
+        raise AssertionError("Current HTML script closure differs from pinned shell")
+    loader_source=bodies[loader].decode("utf-8")
+    binding=re.findall(r"script\.src=new URL\('([^']+)',document\.baseURI\)\.href",loader_source)
+    sri="sha256-"+base64.b64encode(hashlib.sha256(bodies[panel]).digest()).decode("ascii")
+    if binding!=[panel] or re.findall(r"script\.integrity='([^']+)'",loader_source)!=[sri]:
+        raise AssertionError("Current loader panel URL or SRI mismatch")
+    if lossless_worker not in bodies[lossless_panel].decode("utf-8"):
+        raise AssertionError("Current lossless worker missing from pinned panel")
+    if include_worker:
+        bodies["sw.js"]=worker
+    for name,raw in bodies.items():
+        out=target/name;out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(raw)
+    verify(len(bodies)==(12 if include_worker else 11),
+           "exact current pinned fixture shell (worker "+("included" if include_worker else "omitted")+")")
 
 
 def wait_for(check, label, seconds=20):

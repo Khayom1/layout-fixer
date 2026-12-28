@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import tempfile
 import threading
-from chromium_fixture import Driver, verify, wait_for
+from chromium_fixture import Driver, verify, wait_for, stage_current_shell
 
 HISTORY="layout-fixer-history-v41"
 PREFERENCE="layout-fixer-history-mode-v1"
@@ -1371,8 +1371,7 @@ def run(root):
         work=Path(temporary);site=work/"site";site.mkdir();(work/"downloads").mkdir()
         # Serve unchanged editor resources only. Deliberately omit the service worker
         # so this diagnostic cannot consume a cached or cross-PR app release.
-        for name in ("index.html","app.js","layout_fixer_detection.js","manifest.webmanifest","assets/icon.svg","assets/icon-maskable.62549ebe808aa271.svg","assets/layout-fixer-hero.svg","physical-loader.368aa941b0a2045d.js","physical-panel.c170e8dedc338574.js","lossless-panel.8721174f7fe3a72f.js","lossless-worker.d47dea7070e50e09.js"):
-            target=site/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(root/name,target)
+        stage_current_shell(root,site,include_worker=False)
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Handler,directory=site))
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         driver=None

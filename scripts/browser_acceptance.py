@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from chromium_fixture import stage_current_shell
 
 
 def wait_for(check, label, seconds=20):
@@ -263,11 +264,7 @@ def run(root, expect_review):
         (work/"downloads").mkdir()
         # Only the exact application shell is served; repository metadata and code
         # outside the browser entry point stay out of the loopback site.
-        for name in ("index.html","app.js","layout_fixer_detection.js","manifest.webmanifest",
-                     "sw.js","assets/icon.svg","assets/icon-maskable.62549ebe808aa271.svg","assets/layout-fixer-hero.svg","physical-loader.368aa941b0a2045d.js","physical-panel.c170e8dedc338574.js","lossless-panel.8721174f7fe3a72f.js","lossless-worker.d47dea7070e50e09.js"):
-            target=app/name
-            target.parent.mkdir(parents=True,exist_ok=True)
-            shutil.copyfile(root/name,target)
+        stage_current_shell(root,app,include_worker=True)
         server=http.server.ThreadingHTTPServer(("127.0.0.1",0),
             functools.partial(Handler,directory=work/"site"))
         server.drop_connections=False
