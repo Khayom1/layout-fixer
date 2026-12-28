@@ -50,13 +50,15 @@ function setup(lang = "en", helper = detection, noReview = false, modelTextarea 
     const txtHelp = Object.assign(get("ordinaryTxtHelp"), { dataset: { i18n: "ordinaryTxtHelp" } });
     const convertHelp = Object.assign(get("ordinaryConvertHelp"), { dataset: { i18n: "ordinaryConvertHelp" } });
     const sourceShortcut=Object.assign(get("sourceShortcut"),{dataset:{i18n:"shortcut"}});
+    get("workflowHelp").hidden=true;
+    const workflowLabels=[["workflowHelpTitle","workflowHelpTitle"],["workflowHelpConvert","workflowHelpConvert"],["workflowHelpSelection","workflowHelpSelection"],["workflowHelpPhysical","workflowHelpPhysical"],["workflowHelpFiles","workflowHelpFiles"],["workflowHelpShortcut","shortcut"],["layoutMethodNote","layoutMethodNote"]].map(([id,key])=>Object.assign(get(id),{dataset:{i18n:key}}));
     const pending = [], windowEvents = new Map(), documentEvents=new Map();
     let documentHidden=false;
     const guide = Object.assign(el(), { dataset: { i18n: "tip2" } });
     vm.runInNewContext(app, {
         window: { LayoutFixerDetection: helper, addEventListener(name, callback) { windowEvents.set(name, callback); } },
         document: { get hidden(){return documentHidden;}, addEventListener(name,callback){documentEvents.set(name,callback);}, documentElement: root, getElementById: get, body:{appendChild(){if(downloadFault==="append")throw Error("fixture append denial");downloadStageHook?.("append");}},
-            createElement: tag => {const node=el();if(tag==="a"){node.remove=()=>{};node.click=()=>{if(downloadFault==="click")throw Error("fixture click denial");clicks.push(node.href);downloadHook?.();};}return node;}, querySelectorAll: selector => selector === "[data-i18n]" ? [guide, convertLabel, txtHelp, sourceShortcut, convertHelp] : [] },
+            createElement: tag => {const node=el();if(tag==="a"){node.remove=()=>{};node.click=()=>{if(downloadFault==="click")throw Error("fixture click denial");clicks.push(node.href);downloadHook?.();};}return node;}, querySelectorAll: selector => selector === "[data-i18n]" ? [guide, convertLabel, txtHelp, sourceShortcut, convertHelp,...workflowLabels] : [] },
         navigator: { clipboard: {
             readText() { const next = deferred(); pending.push(next); return next.promise; },
             async writeText(value) { copies.push(value); },
@@ -985,7 +987,7 @@ test("exact source shortcut rejects repeats and extra chords and has localized s
       assert.equal(f.get("result").value,"world");assert.equal(f.historyWrites(),writes+1);
       assert.equal(key({[modifier]:true,repeat:true}),true);assert.equal(f.historyWrites(),writes+1);
     }
-    assert.equal(f.get("sourceShortcut").textContent,label);f.click("helpBtn");assert.equal(f.toast(),label);
+    assert.equal(f.get("sourceShortcut").textContent,label);f.click("helpBtn");assert.equal(f.get("workflowHelp").hidden,false);assert.equal(f.get("workflowHelpShortcut").textContent,label);f.click("helpBtn");assert.equal(f.get("workflowHelp").hidden,true);
   }
   const html=setup().markup,tag=id=>html.match(new RegExp('<[^>]+id="'+id+'"[^>]*>'))[0];
   assert.match(tag("source"),/aria-keyshortcuts="Control\+Enter Meta\+Enter"/);
@@ -1012,7 +1014,7 @@ test("editor live feedback describes existing controls without adding a live reg
  assert.match(tag("source"),/aria-describedby="inputLang sourceShortcut detectLabel ordinaryConvertHelp"/);
  assert.match(tag("result"),/aria-describedby="outputLang resultCount resultStatus"/);
  assert.match(tag("resultStatus"),/role="status" aria-live="polite" aria-atomic="true"/);
- assert.match(tag("directionGroup"),/aria-describedby="detectLabel"/);
+ assert.match(tag("directionGroup"),/aria-describedby="detectLabel layoutMethodNote"/);
  assert.doesNotMatch(tag("detectLabel"),/data-i18n|aria-live/);
  assert.doesNotMatch(tag("result"),/aria-live|role="status"/);
 });
@@ -1408,4 +1410,30 @@ test("token preview uses same stale-selection and IME guard and preserves prior 
  f.type(".,rf");s.setSelectionRange(4,4);f.click("previewKeyboardTokenBtn");s.setSelectionRange(3,3);f.click("applyReviewBtn");assert.equal(s.value,".,rf");
  s.setSelectionRange(4,4);s.dispatchEvent(new Event("compositionstart"));f.click("previewKeyboardTokenBtn");assert.equal(f.get("reviewPanel").hidden,true);s.dispatchEvent(new Event("compositionend"));
  f.visible(false);f.click("previewKeyboardTokenBtn");assert.equal(f.get("reviewPanel").hidden,true);assert.equal(s.value,".,rf");
+});
+
+
+test("persistent first-use Help explains the two Tajik mappings before conversion without changing editor state",()=>{
+ for(const lang of ["en","ru","tg"]){
+  const f=setup(lang),before=editorState(f),writes=f.historyWrites(),toast=f.toast();
+  f.click("helpBtn");
+  assert.equal(f.get("workflowHelp").hidden,false,lang);
+  assert.equal(f.get("helpBtn").attributes.get("aria-expanded"),"true");
+  assert.equal(f.get("workflowHelpShortcut").textContent,f.get("sourceShortcut").textContent);
+  for(const id of ["workflowHelpTitle","workflowHelpConvert","workflowHelpSelection","workflowHelpPhysical","workflowHelpFiles","layoutMethodNote"]){
+   assert.ok(f.get(id).textContent.length>10&&f.get(id).textContent!==id,lang+" "+id);
+  }
+  assert.match(f.get("layoutMethodNote").textContent,/~g → ғ/);
+  assert.match(f.get("layoutMethodNote").textContent,/- → ғ/);
+  const html=f.markup;assert.equal((html.match(/id="openPhysicalPanel"/g)||[]).length,1);
+  assert.ok(html.indexOf('id="layoutMethodNote"')<html.indexOf('id="source"'));
+  assert.ok(html.indexOf('id="openPhysicalPanel"')<html.indexOf('id="source"'));
+  assert.match(html,/<button[^>]*id="helpBtn"[^>]*aria-controls="workflowHelp"[^>]*aria-expanded="false"/);
+  assert.match(html,/<button[^>]*id="openPhysicalPanel"[^>]*aria-describedby="layoutMethodNote"/);
+  assert.equal(f.toast(),toast);assert.deepEqual(editorState(f),before);assert.equal(f.historyWrites(),writes);assert.equal(f.pending.length,0);assert.equal(f.copies.length,0);
+  f.click("helpBtn");assert.equal(f.get("workflowHelp").hidden,true);assert.equal(f.get("helpBtn").attributes.get("aria-expanded"),"false");
+  assert.deepEqual(editorState(f),before);
+  // The documented legacy example is actual current editor behavior.
+  f.click("enTg");f.type("wso-=m");f.click("convertBtn");assert.equal(f.get("result").value,"цыщ-=ь");
+ }
 });

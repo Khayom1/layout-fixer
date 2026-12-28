@@ -476,3 +476,7 @@ Fresh hosted native verification is required for this exact candidate.
 ### P62 delayed physical preview focus
 
 P62 incorporates the independently reviewed focus-lease loader. The previous P61 worker, entry, app and old immutable loader are retained exactly. Only current entry digests and loader URL/digest change; both twelve-route closures verified. Exact old P61 root/index and loader under the new URL are rejected separately; P61 app remains valid. Existing historical wrong-body, future cache, P42 installed predecessor and native acceptance paths retained. Fresh exact-head hosted browser/device validation is required.
+
+### P63 visible workflow help
+
+P63 composes the independently reviewed persistent three-language help and explicit workflow discovery on P62. Existing physical panel, loader, SRI, file and mapping behavior are unchanged. Only root/index and app digests change. Exact installed P62 entry and app (shared with P61) are distinct prior responses; test each wrong body without duplicating the shared app. P61 old immutable loader and all earlier faults, P42 installed predecessor, future-cache isolation and explicit activation retained. Fresh exact-head hosted browser validation required.

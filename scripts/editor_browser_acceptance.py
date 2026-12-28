@@ -140,10 +140,17 @@ def check_recovered_feedback(driver):
             && a.getAttribute('aria-keyshortcuts')==='Control+Enter Meta+Enter' && c.getAttribute('aria-describedby')===h.id+' ordinaryConvertHelp'
             && h.textContent===arguments[0] && status.getAttribute('role')==='status'
             && status.getAttribute('aria-live')==='polite' && status.getAttribute('aria-atomic')==='true'
-            && document.querySelector('#directionGroup').getAttribute('aria-describedby')==='detectLabel';""",shortcut),
+            && document.querySelector('#directionGroup').getAttribute('aria-describedby')==='detectLabel layoutMethodNote';""",shortcut),
                f"{lang} localized source shortcut and generic status descriptions")
-        driver.click("#helpBtn")
-        verify(driver.js("return document.querySelector('#toast').textContent===arguments[0]",shortcut), f"{lang} Help matches visible input-only shortcut")
+        before_help=(value(driver,"source"),value(driver,"result"),storage(driver,HISTORY),storage(driver,PREFERENCE))
+        driver.type_keys("#helpBtn","\ue007")
+        verify(driver.js("return document.activeElement.id==='helpBtn'&&!document.querySelector('#workflowHelp').hidden&&document.querySelector('#helpBtn').getAttribute('aria-expanded')==='true'&&document.querySelector('#workflowHelpShortcut').textContent===arguments[0]",shortcut),f"{lang} keyboard Help opens persistent localized guide and retains input-only shortcut")
+        verify(driver.js("""const n=document.querySelector('#layoutMethodNote'),p=document.querySelector('#openPhysicalPanel'),s=document.querySelector('#source');
+          return /~g → ғ/.test(n.textContent)&&/- → ғ/.test(n.textContent)&&p.getAttribute('aria-describedby')===n.id
+          &&!!(p.compareDocumentPosition(s)&Node.DOCUMENT_POSITION_FOLLOWING)&&document.querySelectorAll('#openPhysicalPanel').length===1;"""),f"{lang} visible physical-vs-conventional choice precedes input")
+        driver.type_keys("#helpBtn","\ue007")
+        verify(driver.js("return document.querySelector('#workflowHelp').hidden&&document.querySelector('#helpBtn').getAttribute('aria-expanded')==='false'"),f"{lang} keyboard Help closes without focus transfer")
+        verify((value(driver,"source"),value(driver,"result"),storage(driver,HISTORY),storage(driver,PREFERENCE))==before_help,f"{lang} Help does not change editor or history")
         driver.js("""window.__feedback=[0,0,0];window.__feedbackObservers=['#resultStatus','#historyPrivacyNotice','#detectLabel'].map((s,i)=>{
           const o=new MutationObserver(records=>window.__feedback[i]+=records.length);o.observe(document.querySelector(s),{childList:true,characterData:true,subtree:true});return o;});""")
         try:
@@ -1262,6 +1269,9 @@ def check_viewports(driver):
                 beforeHistory:!!(button.compareDocumentPosition(document.querySelector('#history'))&Node.DOCUMENT_POSITION_FOLLOWING)}""")
             verify(rect["height"]>0 and rect["left"]>=-1 and rect["right"]<=width+1 and rect["top"]>=-1 and rect["bottom"]<=801 and rect["order"] and rect["beforeHistory"],
                    f"{lang} {width}px primary action reachable after input and before history")
+            driver.type_keys("#helpBtn","\ue007")
+            verify(driver.js("return !document.querySelector('#workflowHelp').hidden&&document.activeElement.id==='helpBtn'&&document.documentElement.scrollWidth<=innerWidth"),f"{lang} {width}px persistent Help fits and retains keyboard focus")
+            driver.type_keys("#helpBtn","\ue007")
             check_compact_targets(driver,f"{lang} {width}px")
             check_history_targets(driver,f"{lang} {width}px")
             check_review_targets(driver,f"{lang} {width}px")

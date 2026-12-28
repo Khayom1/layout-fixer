@@ -50,21 +50,35 @@ footer{text-align:center;color:var(--muted);font-size:11px;margin-top:25px;line-
 #physicalProfileFile,#losslessFile,#physicalFingerprintValue{min-width:44px;min-height:44px;max-width:100%;width:100%;font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--control-line);border-radius:11px;padding:4px;box-sizing:border-box}
 #physicalProfileFile::file-selector-button,#losslessFile::file-selector-button{min-height:44px;min-width:44px;max-width:100%;font:inherit;white-space:normal;overflow-wrap:anywhere;color:var(--text);background:var(--panel2);border:1px solid var(--control-line);border-radius:8px;padding:6px 8px;margin-inline-end:8px}
 #physicalProfileFile:focus-visible,#losslessFile:focus-visible,#physicalFingerprintValue:focus-visible,.physical-panel summary:focus-visible,.lossless-file-panel summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.workflow-help[hidden]{display:none}.workflow-help{margin:0 0 14px}.workflow-help .tips{color:var(--text);line-height:1.5;overflow-wrap:anywhere}
+.layout-method{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 12px;min-width:0}.layout-method .ordinary-txt-help{flex:1 1 250px;min-width:0;margin:0}.layout-method .physical-actions{margin:0;min-width:0;max-width:100%}.layout-method #physicalLoadStatus{min-width:0;max-width:100%;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
 <div class="wrap">
 <header>
  <div class="brand"><div class="logo">L</div><div><h1>Layout Fixer <span style="color:var(--accent)">4.3</span></h1><div class="sub" data-i18n="subtitle">Keyboard layout correction · Offline</div></div></div>
- <div class="header-actions"><select id="uiLang" aria-label="Interface language"><option value="en">English</option><option value="ru">Русский</option><option value="tg">Тоҷикӣ</option></select><button class="iconbtn" id="themeBtn" aria-label="Light theme" title="Light theme" aria-pressed="false">☼</button><button class="iconbtn" id="helpBtn" aria-label="Help" title="Help">?</button></div>
+ <div class="header-actions"><select id="uiLang" aria-label="Interface language"><option value="en">English</option><option value="ru">Русский</option><option value="tg">Тоҷикӣ</option></select><button class="iconbtn" id="themeBtn" aria-label="Light theme" title="Light theme" aria-pressed="false">☼</button><button class="iconbtn" id="helpBtn" type="button" aria-label="Help" title="Help" aria-controls="workflowHelp" aria-expanded="false">?</button></div>
 </header>
+<section id="workflowHelp" class="card workflow-help" aria-labelledby="workflowHelpTitle" hidden>
+ <h2 id="workflowHelpTitle" class="section-title" data-i18n="workflowHelpTitle">Choose how to fix your text</h2>
+ <ul class="tips"><li id="workflowHelpConvert" data-i18n="workflowHelpConvert">Choose the direction for the layout that produced the text and the one you intended. Conversion changes keyboard characters, not the language.</li>
+ <li id="workflowHelpSelection" data-i18n="workflowHelpSelection">On a phone, focus INPUT and touch and hold to Paste. To fix only part, select the intended text, choose Preview selection, then Apply or Cancel. Undo correction restores the last correction.</li>
+ <li id="workflowHelpShortcut" data-i18n="shortcut">In input: Ctrl / ⌘ + Enter to convert</li>
+ <li id="workflowHelpPhysical" data-i18n="workflowHelpPhysical">For Windows Tajik or custom physical layouts, open the separate physical keyboard preview. Choose source, target and the original Caps Lock state (unknown if unsure). It never changes the main editor or history.</li>
+ <li id="workflowHelpFiles" data-i18n="workflowHelpFiles">For exact file bytes, choose Lossless Tajik files (LF-TJ1), not ordinary TXT Import/Download. History is Off by default; saving is optional.</li></ul>
+</section>
 <section class="hero"><h2 data-i18n="hero">Fix your text. Instantly.</h2><p data-i18n="tagline">Convert mistyped text between Russian, English and Tajik keyboard layouts.</p></section>
 <main class="card">
  <div class="toolbar">
-  <div class="segment" id="directionGroup" role="group" aria-describedby="detectLabel" aria-label="Conversion direction">
+  <div class="segment" id="directionGroup" role="group" aria-describedby="detectLabel layoutMethodNote" aria-label="Conversion direction">
    <button id="ruEn" aria-label="RU → EN — Russian to English" aria-pressed="false" type="button">RU → EN</button><button id="enRu" aria-label="EN → RU — English to Russian" aria-pressed="false" type="button">EN → RU</button><button id="tgEn" aria-label="TJ → EN — Tajik to English" aria-pressed="false" type="button">TJ → EN</button><button id="enTg" aria-label="EN → TJ — English to Tajik" aria-pressed="false" type="button">EN → TJ</button><button id="auto" aria-label="AUTO — Automatic detection" aria-pressed="true" class="active" type="button" data-i18n="auto">AUTO</button>
   </div>
   <div class="detect"><span class="dot"></span><span id="detectLabel">Automatic detection ready</span></div>
+ </div>
+ <div class="layout-method">
+  <p id="layoutMethodNote" class="ordinary-txt-help" data-i18n="layoutMethodNote">The ordinary Tajik directions use the legacy mapping (~g → ғ). Windows Tajik has different key positions (US - → ғ, Caps Lock off). Use the separate physical preview.</p>
+  <div class="physical-actions"><button id="openPhysicalPanel" class="btn" type="button" aria-describedby="layoutMethodNote" hidden>Open physical keyboard preview</button><span id="physicalLoadStatus" role="status" aria-live="polite"></span></div>
  </div>
  <div class="editor-grid">
   <section class="pane"><div class="pane-head"><label for="source" data-i18n="input">INPUT</label><div class="pane-tools"><span id="inputLang">Auto</span><button class="clear-input" id="clearInputBtn" type="button" aria-label="Clear input" title="Clear input">×</button></div></div><textarea id="source" aria-keyshortcuts="Control+Enter Meta+Enter" aria-describedby="inputLang sourceShortcut detectLabel ordinaryConvertHelp" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" placeholder="Type or paste your text here…"></textarea><div class="pane-foot"><span id="sourceCount">Unicode code points: 0</span><span id="sourceShortcut" data-i18n="shortcut">In input: Ctrl / ⌘ + Enter to convert</span></div></section>
@@ -89,7 +103,6 @@ footer{text-align:center;color:var(--muted);font-size:11px;margin-top:25px;line-
  </section>
  <div class="info-row"><span id="modeInfo">Mode: Russian → English</span><span data-i18n="privacy">Private by design · Processing stays on this device</span></div>
 </main>
-<div class="physical-actions"><button id="openPhysicalPanel" class="btn" type="button" hidden>Open physical keyboard preview</button><span id="physicalLoadStatus" role="status" aria-live="polite"></span></div>
 <details id="physicalPanel" class="card physical-panel" hidden>
  <summary id="physicalHeading">Physical keyboard preview</summary>
  <p id="physicalHelp">Windows key positions, separate from legacy conversion. Preview only; no history or automatic replacement.</p>

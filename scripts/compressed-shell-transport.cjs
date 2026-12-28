@@ -1,5 +1,5 @@
 "use strict";
-// Exact P62 candidate, P61 predecessor and historical P48 tool/HTML faults; real loopback HTTP/Fetch plus a
+// Exact P63 candidate, P62 predecessor and historical P48 tool/HTML faults; real loopback HTTP/Fetch plus a
 // deliberately simulated Cache API/lifecycle. No browser or production claim.
 const assert=require("node:assert/strict");
 const fs=require("node:fs");const path=require("node:path");const http=require("node:http");const vm=require("node:vm");
@@ -9,23 +9,23 @@ const ROOT=path.resolve(__dirname,"..");
 const file=n=>fs.readFileSync(path.join(ROOT,n));
 const sha=b=>createHash("sha256").update(b).digest("hex");
 const blob=b=>createHash("sha1").update(Buffer.concat([Buffer.from("blob "+b.length+"\0"),b])).digest("hex");
-const currentWorker=file("sw.js"),oldWorker=file("tests/fixtures/p61-sw.js");
-const newEntry=file("index.html"),oldEntry=file("tests/fixtures/p61-index.html");
-const oldApp=file("tests/fixtures/p61-app.js"),staleApp=file("tests/fixtures/p60-app.js"),historicalApp59=file("tests/fixtures/p59-app.js"),historicalApp58=file("tests/fixtures/p58-app.js"),historicalApp57=file("tests/fixtures/p57-app.js"),historicalApp55=file("tests/fixtures/p55-app.js"),staleEntry=oldEntry,historicalEntry60=file("tests/fixtures/p60-index.html"),historicalEntry56=file("tests/fixtures/p56-index.html"),historicalApp=file("tests/fixtures/p49-app.js"),historicalApp50=file("tests/fixtures/p50-app.js"),historicalApp51=file("tests/fixtures/p51-app.js"),historicalApp52=file("tests/fixtures/p52-app.js"),historicalApp53=file("tests/fixtures/p53-app.js"),historicalApp54=file("tests/fixtures/p54-app.js"),historicalEntry55=file("tests/fixtures/p55-index.html"),historicalEntry51=file("tests/fixtures/p51-index.html"),historicalEntry=file("tests/fixtures/p48-index.html");
-assert.equal(blob(currentWorker),"e6570ee439ee5c4965e15c58d3c308e5a2229f32");
-assert.equal(blob(oldWorker),"072c01db49969f0482fac43978443fbec000308c");
-assert.equal(blob(oldEntry),"4717cbba94fd7fc4c760966e3e0b400c50d2913f");
+const currentWorker=file("sw.js"),oldWorker=file("tests/fixtures/p62-sw.js");
+const newEntry=file("index.html"),oldEntry=file("tests/fixtures/p62-index.html");
+const oldApp=file("tests/fixtures/p62-app.js"),staleApp=oldApp,historicalApp60=file("tests/fixtures/p60-app.js"),historicalApp59=file("tests/fixtures/p59-app.js"),historicalApp58=file("tests/fixtures/p58-app.js"),historicalApp57=file("tests/fixtures/p57-app.js"),historicalApp55=file("tests/fixtures/p55-app.js"),staleEntry=oldEntry,historicalEntry61=file("tests/fixtures/p61-index.html"),historicalEntry60=file("tests/fixtures/p60-index.html"),historicalEntry56=file("tests/fixtures/p56-index.html"),historicalApp=file("tests/fixtures/p49-app.js"),historicalApp50=file("tests/fixtures/p50-app.js"),historicalApp51=file("tests/fixtures/p51-app.js"),historicalApp52=file("tests/fixtures/p52-app.js"),historicalApp53=file("tests/fixtures/p53-app.js"),historicalApp54=file("tests/fixtures/p54-app.js"),historicalEntry55=file("tests/fixtures/p55-index.html"),historicalEntry51=file("tests/fixtures/p51-index.html"),historicalEntry=file("tests/fixtures/p48-index.html");
+assert.equal(blob(currentWorker),"b1955a84cda726f945958e54d61a5d8bcee273aa");
+assert.equal(blob(oldWorker),"e6570ee439ee5c4965e15c58d3c308e5a2229f32");
+assert.equal(blob(oldEntry),"a397f9139e3ff7f961ca6b1597f6f8f5765c298b");
 assert.equal(blob(oldApp),"c16988d9ca29821389f8288af6aa31e5ff5e6282");
 assert.equal(sha(historicalEntry),"16191c12af556e06f2b05bdba5710176d15747cd4a986456c1c89f6b09c8dbf2");
-assert.equal(sha(newEntry),"4ed85ca49e15d00d9ded36c4b2feba9b94ed8e38b359b2e4d11cab6a85254b44");
-assert.equal(blob(historicalApp),"b18099ce5019a36e44fe260984ee05523599d62f");assert.notEqual(sha(historicalApp),sha(oldApp));assert.equal(blob(historicalApp50),"c0236b5380cce2a0e872fd76b3eb5f9c1bd06189");assert.notEqual(sha(historicalApp50),sha(oldApp));assert.notDeepEqual(oldEntry,newEntry);assert.deepEqual(historicalEntry60,file("tests/fixtures/p59-index.html"));assert.notDeepEqual(oldEntry,historicalEntry60);assert.equal(blob(historicalApp51),"9cac2777e87e87421ae18c0041cc450f377cdace");assert.notEqual(sha(historicalApp51),sha(oldApp));assert.equal(blob(historicalApp52),"e4c434a7a642b252a203c9b40ad5e502eefe2443");assert.notEqual(sha(historicalApp52),sha(oldApp));assert.equal(blob(historicalApp53),"7b9c3fba9886811db53bab1ea212b2166e539b05");assert.notEqual(sha(historicalApp53),sha(oldApp));assert.equal(blob(historicalApp54),"f7864c9eeaf75dae6f2141800b55df5cdd42902c");assert.notEqual(sha(historicalApp54),sha(oldApp));assert.equal(blob(historicalEntry51),"b59159de09c8c858110575fe3bbc6c66b29b8be8");assert.notEqual(sha(historicalEntry51),sha(newEntry));assert.notEqual(sha(historicalEntry),sha(newEntry));assert.equal(sha(oldApp),sha(file("app.js")));assert.equal(blob(staleApp),"5c41e077fbe454b6c41ef410591b4f0ac9093f52");assert.notEqual(sha(staleApp),sha(oldApp));assert.equal(blob(historicalApp59),"5943896b32511b14c30dfbb8764b0a45b01e8fc8");assert.notEqual(sha(historicalApp59),sha(oldApp));assert.deepEqual(historicalApp57,file("tests/fixtures/p56-app.js"));assert.notEqual(sha(historicalApp57),sha(oldApp));assert.equal(blob(historicalApp58),"e390ae3ea29ce621e0d5be2bcf89715dc4c3ff42");assert.notEqual(sha(historicalApp58),sha(oldApp));assert.notEqual(sha(historicalApp58),sha(historicalApp57));assert.equal(blob(historicalApp55),"bbf6f91c11a66f3a5ba279bbf8074ebc2f5e8972");assert.notEqual(sha(historicalApp55),sha(oldApp));assert.equal(blob(historicalEntry56),"ba9daf8fdff8c2a6aa9667534d1496685ed76782");assert.notEqual(sha(historicalEntry56),sha(oldEntry));assert.notEqual(sha(staleEntry),sha(newEntry));assert.equal(blob(historicalEntry55),"263aa024094fdec79639328a1084b0e7d491430c");assert.notEqual(sha(historicalEntry55),sha(oldEntry));assert.notEqual(sha(historicalEntry55),sha(newEntry));
+assert.equal(sha(newEntry),"361be27016749675aae89f21f93d94ff6ce07aa4fdd68c9e0b136567664e3bb4");
+assert.equal(blob(historicalApp),"b18099ce5019a36e44fe260984ee05523599d62f");assert.notEqual(sha(historicalApp),sha(oldApp));assert.equal(blob(historicalApp50),"c0236b5380cce2a0e872fd76b3eb5f9c1bd06189");assert.notEqual(sha(historicalApp50),sha(oldApp));assert.notDeepEqual(oldEntry,newEntry);assert.deepEqual(historicalEntry60,file("tests/fixtures/p59-index.html"));assert.notDeepEqual(oldEntry,historicalEntry60);assert.equal(blob(historicalEntry61),"4717cbba94fd7fc4c760966e3e0b400c50d2913f");assert.notDeepEqual(historicalEntry61,oldEntry);assert.notDeepEqual(historicalEntry61,historicalEntry60);assert.equal(blob(historicalApp51),"9cac2777e87e87421ae18c0041cc450f377cdace");assert.notEqual(sha(historicalApp51),sha(oldApp));assert.equal(blob(historicalApp52),"e4c434a7a642b252a203c9b40ad5e502eefe2443");assert.notEqual(sha(historicalApp52),sha(oldApp));assert.equal(blob(historicalApp53),"7b9c3fba9886811db53bab1ea212b2166e539b05");assert.notEqual(sha(historicalApp53),sha(oldApp));assert.equal(blob(historicalApp54),"f7864c9eeaf75dae6f2141800b55df5cdd42902c");assert.notEqual(sha(historicalApp54),sha(oldApp));assert.equal(blob(historicalEntry51),"b59159de09c8c858110575fe3bbc6c66b29b8be8");assert.notEqual(sha(historicalEntry51),sha(newEntry));assert.notEqual(sha(historicalEntry),sha(newEntry));assert.notEqual(sha(oldApp),sha(file("app.js")));assert.deepEqual(oldApp,file("tests/fixtures/p61-app.js"));assert.equal(blob(historicalApp60),"5c41e077fbe454b6c41ef410591b4f0ac9093f52");assert.notEqual(sha(historicalApp60),sha(oldApp));assert.equal(blob(historicalApp59),"5943896b32511b14c30dfbb8764b0a45b01e8fc8");assert.notEqual(sha(historicalApp59),sha(oldApp));assert.deepEqual(historicalApp57,file("tests/fixtures/p56-app.js"));assert.notEqual(sha(historicalApp57),sha(oldApp));assert.equal(blob(historicalApp58),"e390ae3ea29ce621e0d5be2bcf89715dc4c3ff42");assert.notEqual(sha(historicalApp58),sha(oldApp));assert.notEqual(sha(historicalApp58),sha(historicalApp57));assert.equal(blob(historicalApp55),"bbf6f91c11a66f3a5ba279bbf8074ebc2f5e8972");assert.notEqual(sha(historicalApp55),sha(oldApp));assert.equal(blob(historicalEntry56),"ba9daf8fdff8c2a6aa9667534d1496685ed76782");assert.notEqual(sha(historicalEntry56),sha(oldEntry));assert.notEqual(sha(staleEntry),sha(newEntry));assert.equal(blob(historicalEntry55),"263aa024094fdec79639328a1084b0e7d491430c");assert.notEqual(sha(historicalEntry55),sha(oldEntry));assert.notEqual(sha(historicalEntry55),sha(newEntry));
 const pins=b=>Object.fromEntries([...b.toString().matchAll(/^  "(\.\/[^"]*)": "([a-f0-9]{64})"[,]?$/gm)].map(m=>[m[1],m[2]]));
 const currentPins=pins(currentWorker),oldPins=pins(oldWorker);
 assert.equal(Object.keys(currentPins).length,12);
 const replacements=new Map([["./physical-panel.c170e8dedc338574.js", "./physical-panel.1cd8ebde2e536873.js"], ["./physical-loader.368aa941b0a2045d.js", "./physical-loader.99375f82275cebda.js"], ["./lossless-panel.8721174f7fe3a72f.js", "./lossless-panel.11eef5c66e16479b.js"]]);
 const name=url=>url.slice(2)||"index.html";
 const previous=p=>name(p)==="index.html"?oldEntry:name(p)==="app.js"?oldApp:file(name(p));
-assert.equal(Object.keys(oldPins).length,12);assert.deepEqual(Object.keys(currentPins),Object.keys(oldPins).map(p=>p==="./physical-loader.17f57863b22932bb.js"?"./physical-loader.368aa941b0a2045d.js":p));
+assert.equal(Object.keys(oldPins).length,12);assert.deepEqual(Object.keys(currentPins),Object.keys(oldPins));
 const historicalPins=pins(file("tests/fixtures/p48-sw.js"));
 for(const [p,d] of Object.entries(currentPins)){
  assert.equal(sha(file(name(p))),d);
@@ -33,7 +33,7 @@ for(const [p,d] of Object.entries(currentPins)){
  if(replacements.has(p)){const old=replacements.get(p);assert.equal(sha(file(name(old))),historicalPins[old]);assert.notEqual(d,historicalPins[old]);}
 }
 for(const [p,d] of Object.entries(oldPins))assert.equal(sha(previous(p)),d);
-const priorLoader="./physical-loader.17f57863b22932bb.js",currentLoader="./physical-loader.368aa941b0a2045d.js";const priorLoaderBody=file(name(priorLoader));assert.equal(sha(priorLoaderBody),oldPins[priorLoader]);assert.notEqual(sha(priorLoaderBody),currentPins[currentLoader]);
+const priorLoader="./physical-loader.17f57863b22932bb.js",currentLoader="./physical-loader.368aa941b0a2045d.js";const priorLoaderBody=file(name(priorLoader));const p61Pins=pins(file("tests/fixtures/p61-sw.js"));assert.equal(sha(priorLoaderBody),p61Pins[priorLoader]);assert.ok(!oldPins[priorLoader]);assert.equal(oldPins[currentLoader],currentPins[currentLoader]);assert.notEqual(sha(priorLoaderBody),currentPins[currentLoader]);
 function mime(n){
  if(n.endsWith(".js"))return "text/javascript";
  if(n.endsWith(".svg"))return "image/svg+xml";
@@ -111,7 +111,7 @@ async function trial(mount,coding){
  await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
  const base="http://127.0.0.1:"+server.address().port,scope=base+mount;
  const cache=storage(),key=rev=>"layout-fixer-shell:"+encodeURIComponent(scope)+":"+rev;
- const oldKey=key("prototype-61-keyboard-preview"),newKey=key("prototype-62-loader-focus"),future=key("future-compressed-fixture");
+ const oldKey=key("prototype-62-loader-focus"),newKey=key("prototype-63-workflow-help"),future=key("future-compressed-fixture");
  const close=async()=>{if(server.listening){const done=new Promise(r=>server.close(r));server.closeAllConnections();await done;}};
  try{
   // Fetch exact current worker and every identity/coded response from real origin.
@@ -148,14 +148,14 @@ async function trial(mount,coding){
   const priorLoaderFault=delivered.length;await assert.rejects(next.install(),/Pinned shell content mismatch/);assert.ok(delivered.slice(priorLoaderFault).some(x=>x.url===bad&&x.coding===coding&&x.sha===sha(priorLoaderBody)&&!x.truncated));await preserved();
   const historicalLoader=file(name(replacements.get(currentLoader)));staleAssets.set(bad,{raw:historicalLoader,packed:compressed(historicalLoader,coding),type:mime(name(currentLoader))});
   for(const wrong of [mount,mount+"index.html"]){
-   for(const raw of [historicalEntry,historicalEntry51,historicalEntry55,historicalEntry56,historicalEntry60]){
+   for(const raw of [historicalEntry,historicalEntry51,historicalEntry55,historicalEntry56,historicalEntry60,historicalEntry61]){
     bad=wrong;staleAssets.set(bad,{raw,packed:compressed(raw,coding),type:mime("index.html")});
     const historicStart=delivered.length;await assert.rejects(next.install(),/Pinned shell content mismatch/);
     assert.ok(delivered.slice(historicStart).some(x=>x.url===bad&&x.coding===coding&&x.sha===sha(raw)&&!x.truncated));await preserved();
    }
    staleAssets.set(bad,{raw:staleEntry,packed:compressed(staleEntry,coding),type:mime("index.html")});
   }
-  for(const raw of [historicalApp,historicalApp50,historicalApp51,historicalApp52,historicalApp53,historicalApp54,historicalApp55,historicalApp57,historicalApp58,historicalApp59]){
+  for(const raw of [historicalApp,historicalApp50,historicalApp51,historicalApp52,historicalApp53,historicalApp54,historicalApp55,historicalApp57,historicalApp58,historicalApp59,historicalApp60]){
    bad=mount+"app.js";staleAssets.set(bad,{raw,packed:compressed(raw,coding),type:mime("app.js")});
    const historicStart=delivered.length;await assert.rejects(next.install(),/Pinned shell content mismatch/);
    assert.ok(delivered.slice(historicStart).some(x=>x.url===bad&&x.coding===coding&&x.sha===sha(raw)&&!x.truncated));await preserved();

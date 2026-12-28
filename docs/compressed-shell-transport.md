@@ -232,3 +232,7 @@ lifecycle simulated; no physical device or production measurement.
 ## P62 loader URL follow-on
 
 Exact P61 predecessor is installed in the simulated cache lifecycle using actual local HTTP responses. Prior loader and earlier immutable fault bodies are separately injected under the new URL; they cannot install or repair it. Exact old P61 root/index is distinct, P61 app remains current, P60 earlier app/entry retained as historical faults. Existing root/nested gzip/Brotli, partial repair, coalescing, stopped-origin and future-cache checks retained. No physical device or production claim.
+
+## P63 workflow help follow-on
+
+Four disposable root/nested gzip/Brotli HTTP/Fetch trials install exact P62 predecessor and reject exact P62 root/index and shared P61/P62 app, preserving earlier P61/P60 entry, P60 app and prior immutable-loader faults. Old and future caches survive staged failure and explicit repair; stopped-origin closure remains available. Cache API and lifecycle simulated; no browser/device/production measurement.
