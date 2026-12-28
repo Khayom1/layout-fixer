@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),vm=require("node:vm"),test=require("node:test");
-const detection=require("../layout_fixer_detection.js");
+const detection=require("../layout_fixer_detection.497971c867ee0c37.js");
 const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
 const historyKey="layout-fixer-history-v41",modeKey="layout-fixer-history-mode-v1";
 function setup(){

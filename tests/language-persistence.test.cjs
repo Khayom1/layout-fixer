@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),test=require("node:test"),vm=require("node:vm");
-const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),detection=require("../layout_fixer_detection.js");
+const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),detection=require("../layout_fixer_detection.497971c867ee0c37.js");
 const key="layout-fixer-interface-language-v1", historyKey="layout-fixer-history-v41", historyModeKey="layout-fixer-history-mode-v1", themeKey="layout-fixer-theme";
 function storage(initial={}){
  const map=new Map(Object.entries(initial)),writes=[],reads=[];

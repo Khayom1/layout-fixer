@@ -12,17 +12,18 @@ const source = fs.readFileSync(path.join(repo, process.env.LF_SW_UNDER_TEST || "
 const origin = "https://layout.example";
 const unavailable = new Error("offline");
 const expectedScripts = [
-    "layout_fixer_detection.js", "app.js",
-    "physical-loader.c4978a7536c53b60.js", "lossless-panel.8721174f7fe3a72f.js",
+    "layout_fixer_detection.497971c867ee0c37.js", "app.js",
+    "physical-loader.0d41ce9ae5243e0f.js", "lossless-panel.8721174f7fe3a72f.js",
 ];
 const expectedAssets = [
-    "./", "./index.html", "./app.js", "./layout_fixer_detection.js",
+    "./", "./index.html", "./app.js", "./layout_fixer_detection.497971c867ee0c37.js",
     "./lossless-worker.d47dea7070e50e09.js", "./lossless-panel.8721174f7fe3a72f.js",
     "./manifest.webmanifest", "./assets/icon.svg", "./assets/layout-fixer-hero.svg",
-    "./physical-panel.ee775f64b6ff65f2.js", "./physical-loader.c4978a7536c53b60.js",
+    "./physical-panel.911008d54f0be420.js", "./physical-loader.0d41ce9ae5243e0f.js",
     "./assets/icon-maskable.62549ebe808aa271.svg",
 ];
-const p64Assets = expectedAssets.map(p=>p.replace("physical-panel.ee775f64b6ff65f2.js","physical-panel.c170e8dedc338574.js").replace("physical-loader.c4978a7536c53b60.js","physical-loader.368aa941b0a2045d.js"));
+const p65Assets = expectedAssets.map(p=>p.replace("layout_fixer_detection.497971c867ee0c37.js","layout_fixer_detection.js").replace("physical-panel.911008d54f0be420.js","physical-panel.ee775f64b6ff65f2.js").replace("physical-loader.0d41ce9ae5243e0f.js","physical-loader.c4978a7536c53b60.js"));
+const p64Assets = p65Assets.map(p=>p.replace("physical-panel.ee775f64b6ff65f2.js","physical-panel.c170e8dedc338574.js").replace("physical-loader.c4978a7536c53b60.js","physical-loader.368aa941b0a2045d.js"));
 const priorAssets = p64Assets.map(p=>p==="./physical-loader.368aa941b0a2045d.js"? "./physical-loader.17f57863b22932bb.js":p);
 const pins = JSON.parse(source.match(/const SHELL_DIGESTS = new Map\(Object.entries\((\{[\s\S]*?\})\).map/)[1]);
 const fileFor = value => value === "./" ? "index.html" : value.slice(2);
@@ -47,7 +48,7 @@ const newLosslessPanel="lossless-panel.8721174f7fe3a72f.js";
 const p35LosslessPanel="lossless-panel.ef501f4fc9a01da3.js";
 const maskableIcon="assets/icon-maskable.62549ebe808aa271.svg";
 const old38Panel="physical-panel.2dae670f5e6cf010.js",old38Loader="physical-loader.69e5a6ea45f3aa0b.js";
-const new39Panel="physical-panel.ee775f64b6ff65f2.js",new39Loader="physical-loader.c4978a7536c53b60.js";
+const new39Panel="physical-panel.911008d54f0be420.js",new39Loader="physical-loader.0d41ce9ae5243e0f.js";
 function exactP42(){
     const html=actualFile("tests/fixtures/p42-index.html"),app=actualFile("tests/fixtures/p42-app.js"),raw=actualFile("tests/fixtures/p42-sw.js");
     assert.equal(hash(html),"a123e0c6e3f98b9dca43e342b457d91dc862f8525172777c0b0a2e57039d98ba");
@@ -417,7 +418,7 @@ test("corrupt cache assets and incomplete navigation fail closed, never return m
     const page=await w.request("./","navigate");
     assert.equal(page.status,503);assert.doesNotMatch(await page.text(),/<script\b|<textarea\b/);
     data.set(origin+"/app.js",fixtureResponse(origin+"/app.js",actualFile("app.js")));
-    data.delete(origin+"/physical-panel.ee775f64b6ff65f2.js");
+    data.delete(origin+"/physical-panel.911008d54f0be420.js");
     assert.equal((await w.request("unknown","navigate")).status,503);
     assert.deepEqual(await bytes(await w.request("app.js")),actualFile("app.js"));
     assert.deepEqual(w.counts(),[0,0,1]); // fallback network tried only for unknown navigation
@@ -431,7 +432,7 @@ test("oversized cached body is refused before returning a script",async()=>{
 });
 
 test("activation preserves later staged and unknown scoped caches, sibling and unscoped caches",async()=>{
-    const store=createStorage(),old=worker(store,"/layout-fixer/","prototype-15-recovered",actualFile),prior=worker(store,"/layout-fixer/","prototype-29-review-undo",actualFile),prior30=worker(store,"/layout-fixer/","prototype-30-clear-confirm",actualFile),prior31=worker(store,"/layout-fixer/","prototype-31-literal-input",actualFile),prior32=worker(store,"/layout-fixer/","prototype-32-physical-ime",actualFile),prior33=worker(store,"/layout-fixer/","prototype-33-profile-chooser",actualFile),prior34=worker(store,"/layout-fixer/","prototype-34-last-word-boundary",actualFile),prior35=worker(store,"/layout-fixer/","prototype-35-lossless-chooser",actualFile),prior36=worker(store,"/layout-fixer/","prototype-36-download-lifetime",actualFile),prior37=worker(store,"/layout-fixer/","prototype-37-maskable-ingest",actualFile),prior38=worker(store,"/layout-fixer/","prototype-38-copy-visibility",actualFile),prior39=worker(store,"/layout-fixer/","prototype-39-accent-contrast",actualFile),prior40=worker(store,"/layout-fixer/","prototype-40-control-boundaries",actualFile),prior41=worker(store,"/layout-fixer/","prototype-41-touch-targets",actualFile),prior42=worker(store,"/layout-fixer/","prototype-42-editor-actions",actualFile),candidate=worker(store,"/layout-fixer/","prototype-65-ambiguity-disclosure",actualFile),future=worker(store,"/layout-fixer/","future-unknown",actualFile),sibling=worker(store,"/other/","prototype-15-recovered",actualFile);
+    const store=createStorage(),old=worker(store,"/layout-fixer/","prototype-15-recovered",actualFile),prior=worker(store,"/layout-fixer/","prototype-29-review-undo",actualFile),prior30=worker(store,"/layout-fixer/","prototype-30-clear-confirm",actualFile),prior31=worker(store,"/layout-fixer/","prototype-31-literal-input",actualFile),prior32=worker(store,"/layout-fixer/","prototype-32-physical-ime",actualFile),prior33=worker(store,"/layout-fixer/","prototype-33-profile-chooser",actualFile),prior34=worker(store,"/layout-fixer/","prototype-34-last-word-boundary",actualFile),prior35=worker(store,"/layout-fixer/","prototype-35-lossless-chooser",actualFile),prior36=worker(store,"/layout-fixer/","prototype-36-download-lifetime",actualFile),prior37=worker(store,"/layout-fixer/","prototype-37-maskable-ingest",actualFile),prior38=worker(store,"/layout-fixer/","prototype-38-copy-visibility",actualFile),prior39=worker(store,"/layout-fixer/","prototype-39-accent-contrast",actualFile),prior40=worker(store,"/layout-fixer/","prototype-40-control-boundaries",actualFile),prior41=worker(store,"/layout-fixer/","prototype-41-touch-targets",actualFile),prior42=worker(store,"/layout-fixer/","prototype-42-editor-actions",actualFile),candidate=worker(store,"/layout-fixer/","prototype-66-draft-detector-parity",actualFile),future=worker(store,"/layout-fixer/","future-unknown",actualFile),sibling=worker(store,"/other/","prototype-15-recovered",actualFile);
     await old.install();await prior.install();await prior30.install();await prior31.install();await prior32.install();await prior33.install();await prior34.install();await prior35.install();await prior36.install();await prior37.install();await prior38.install();await prior39.install();await prior40.install();await prior41.install();await prior42.install();await candidate.install();await future.install();await sibling.install();
     store.entries.set("layout-fixer-v4-3",new Map());await candidate.activate();
     const keys=[...store.entries.keys()];
@@ -454,24 +455,24 @@ test("literal-input update rejects previous HTML and keeps P30 until verified P6
     await old.install();await future.install();
     const oldKey=[...store.entries.keys()].find(k=>k.endsWith(":prototype-30-clear-confirm"));
     const futureKey=[...store.entries.keys()].find(k=>k.endsWith(":future-literal-test"));
-    const failed=worker(store,mount,"prototype-65-ambiguity-disclosure",oldFile);
+    const failed=worker(store,mount,"prototype-66-draft-detector-parity",oldFile);
     await assert.rejects(failed.install(),/Pinned shell content mismatch/);
     assert.ok(store.entries.has(oldKey));
     assert.ok(store.entries.has(futureKey));
-    assert.ok(![...store.entries.keys()].some(k=>k.endsWith(":prototype-65-ambiguity-disclosure")));
+    assert.ok(![...store.entries.keys()].some(k=>k.endsWith(":prototype-66-draft-detector-parity")));
     assert.deepEqual(await bytes(await old.request("./","navigate")),oldHtml);
     // Even exact prior-release bytes cannot satisfy the new immutable URL.
-    for(const [current,previous] of [["physical-panel.ee775f64b6ff65f2.js","physical-panel.19ca02941a14f251.js"],
-        ["physical-loader.c4978a7536c53b60.js","physical-loader.37245e38937f030a.js"]]){
+    for(const [current,previous] of [["physical-panel.911008d54f0be420.js","physical-panel.19ca02941a14f251.js"],
+        ["physical-loader.0d41ce9ae5243e0f.js","physical-loader.37245e38937f030a.js"]]){
         const wrong=name=>name===current?actualFile(previous):actualFile(name);
-        const rejected=worker(store,mount,"prototype-65-ambiguity-disclosure",wrong);
+        const rejected=worker(store,mount,"prototype-66-draft-detector-parity",wrong);
         await assert.rejects(rejected.install(),/Pinned shell content mismatch/);
         assert.ok(store.entries.has(oldKey));
         assert.ok(store.entries.has(futureKey));
-        assert.ok(![...store.entries.keys()].some(k=>k.endsWith(":prototype-65-ambiguity-disclosure")));
+        assert.ok(![...store.entries.keys()].some(k=>k.endsWith(":prototype-66-draft-detector-parity")));
         assert.deepEqual(await bytes(await old.request("./","navigate")),oldHtml);
     }
-    const next=worker(store,mount,"prototype-65-ambiguity-disclosure",actualFile);
+    const next=worker(store,mount,"prototype-66-draft-detector-parity",actualFile);
     await next.install();
     assert.ok(store.entries.has(oldKey));
     assert.deepEqual(await bytes(await old.request("./","navigate")),oldHtml);
@@ -506,7 +507,7 @@ test("repair refuses wrong-release bytes and retries only after another explicit
     const data=[...store.entries.values()][0];data.delete(origin+"/app.js");broken=true;
     assert.equal((await w.request("index.html?lf-repair=1","navigate")).status,503);
     assert.ok(!data.has(origin+"/app.js"));assert.deepEqual(w.reloads,[origin+"/app.js"]);
-    assert.deepEqual(await bytes(await w.request("layout_fixer_detection.js")),actualFile("layout_fixer_detection.js"));
+    assert.deepEqual(await bytes(await w.request("layout_fixer_detection.497971c867ee0c37.js")),actualFile("layout_fixer_detection.497971c867ee0c37.js"));
     broken=false;const retry=await w.request("index.html?lf-repair=1","navigate");
     assert.equal(retry.status,200);assert.deepEqual(await bytes(retry),actualFile("index.html"));
     assert.deepEqual(w.reloads,[origin+"/app.js",origin+"/app.js"]);
@@ -572,9 +573,9 @@ test("repair network deadline aborts stalled fetch without caching partial respo
 });
 
 test("exact unpublished P32 shell stays coherent until complete P65 replaces it; stale P32 responses reject",async()=>{
-    const mount="/layout-fixer/",store=createStorage(),previousRevision="prototype-32-physical-ime",currentRevision="prototype-65-ambiguity-disclosure";
+    const mount="/layout-fixer/",store=createStorage(),previousRevision="prototype-32-physical-ime",currentRevision="prototype-66-draft-detector-parity";
     const oldPanel="physical-panel.0e9df4f316ca3e27.js",oldLoader="physical-loader.a8d07af413ca20ad.js";
-    const newPanel="physical-panel.ee775f64b6ff65f2.js",newLoader="physical-loader.c4978a7536c53b60.js";
+    const newPanel="physical-panel.911008d54f0be420.js",newLoader="physical-loader.0d41ce9ae5243e0f.js";
     const p34=exactP34();
     const oldHtml=Buffer.from(p34.html.toString("utf8").replace(old38Loader,oldLoader));
     assert.equal(hash(oldHtml),"bdddcf5ee7857d7c03186d657081e6b2fb364745ac502865e3d0aeaf8448c1b9");
@@ -624,8 +625,8 @@ test("exact unpublished P32 shell stays coherent until complete P65 replaces it;
     assert.deepEqual(await bytes(await future.request(newPanel)),actualFile(newPanel));
 });
 
-test("P65 rejects exact stale P33 app while old and future caches survive until verified activation",async()=>{
-    const mount="/layout-fixer/",store=createStorage(),previousRevision="prototype-33-profile-chooser",currentRevision="prototype-65-ambiguity-disclosure";
+test("P66 rejects exact stale P33 app while old and future caches survive until verified activation",async()=>{
+    const mount="/layout-fixer/",store=createStorage(),previousRevision="prototype-33-profile-chooser",currentRevision="prototype-66-draft-detector-parity";
     const oldApp=actualFile("tests/fixtures/p33-app.js");
     assert.equal(hash(oldApp),"5c1b02028a5d1cd71962debb77cf449b72c89e9ab5820514af9c6dd16efa9839");
     const p34=exactP34();
@@ -655,8 +656,8 @@ test("P65 rejects exact stale P33 app while old and future caches survive until 
 });
 
 
-test("P65 rejects exact stale P34 entry and lossless panel; old file shell and unknown future survive",async()=>{
-    const mount="/layout-fixer/",store=createStorage(),previousRevision="prototype-34-last-word-boundary",currentRevision="prototype-65-ambiguity-disclosure";
+test("P66 rejects exact stale P34 entry and lossless panel; old file shell and unknown future survive",async()=>{
+    const mount="/layout-fixer/",store=createStorage(),previousRevision="prototype-34-last-word-boundary",currentRevision="prototype-66-draft-detector-parity";
     const p34=exactP34(),oldFile=name=>name==="index.html"?p34.html:name==="app.js"?p34.app:name==="manifest.webmanifest"?p34.manifest:actualFile(name);
     const old=worker(store,mount,previousRevision,oldFile,{sourceOverride:p34.source});
     const future=worker(store,mount,"future-lossless-chooser",actualFile);
@@ -681,8 +682,8 @@ test("P65 rejects exact stale P34 entry and lossless panel; old file shell and u
 });
 
 
-test("P65 refuses exact stale P35 app until the complete verified successor activates",async()=>{
-    const mount="/layout-fixer/",store=createStorage(),previousRevision="prototype-35-lossless-chooser",currentRevision="prototype-65-ambiguity-disclosure";
+test("P66 refuses exact stale P35 app until the complete verified successor activates",async()=>{
+    const mount="/layout-fixer/",store=createStorage(),previousRevision="prototype-35-lossless-chooser",currentRevision="prototype-66-draft-detector-parity";
     const p35=exactP35();
     const oldFile=name=>name==="index.html"?exactP38().html:name==="app.js"?p35.app:name==="manifest.webmanifest"?p35.manifest:actualFile(name);
     const old=worker(store,mount,previousRevision,oldFile,{sourceOverride:p35.source});
@@ -722,9 +723,9 @@ test("maskable icon has a separate immutable opaque background and unchanged bra
     }
 });
 
-test("P65 rejects exact old P36 app and manifest and generic icon under new maskable URL",async()=>{
+test("P66 rejects exact old P36 app and manifest and generic icon under new maskable URL",async()=>{
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),previousRevision="prototype-36-download-lifetime",currentRevision="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),previousRevision="prototype-36-download-lifetime",currentRevision="prototype-66-draft-detector-parity";
         const p36=exactP36(),oldFile=name=>name==="index.html"?exactP38().html:name==="app.js"?p36.app:name==="manifest.webmanifest"?p36.manifest:actualFile(name);
         const old=worker(store,mount,previousRevision,oldFile,{sourceOverride:p36.source});
         const future=worker(store,mount,"future-maskable",actualFile);
@@ -750,9 +751,9 @@ test("P65 rejects exact old P36 app and manifest and generic icon under new mask
     }
 });
 
-test("P65 refuses exact stale P37 clipboard app while waiting old and future caches remain",async()=>{
+test("P66 refuses exact stale P37 clipboard app while waiting old and future caches remain",async()=>{
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),previousRevision="prototype-37-maskable-ingest",currentRevision="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),previousRevision="prototype-37-maskable-ingest",currentRevision="prototype-66-draft-detector-parity";
         const p37=exactP37(),oldFile=name=>name==="index.html"?exactP38().html:name==="app.js"?p37.app:actualFile(name);
         const old=worker(store,mount,previousRevision,oldFile,{sourceOverride:p37.source});
         const future=worker(store,mount,"future-copy",actualFile);
@@ -776,9 +777,9 @@ test("P65 refuses exact stale P37 clipboard app while waiting old and future cac
     }
 });
 
-test("P65 rejects exact P38 entry, panel and loader while old and future caches survive",async()=>{
+test("P66 rejects exact P38 entry, panel and loader while old and future caches survive",async()=>{
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),previousRevision="prototype-38-copy-visibility",currentRevision="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),previousRevision="prototype-38-copy-visibility",currentRevision="prototype-66-draft-detector-parity";
         const p38=exactP38(),oldFile=name=>name==="index.html"?p38.html:name==="app.js"?exactP42().app:actualFile(name);
         const old=worker(store,mount,previousRevision,oldFile,{sourceOverride:p38.source});
         const future=worker(store,mount,"future-contrast",actualFile);
@@ -804,12 +805,12 @@ test("P65 rejects exact P38 entry, panel and loader while old and future caches 
     }
 });
 
-test("P65 rejects exact P39 HTML until verified successor activates",async()=>{
+test("P66 rejects exact P39 HTML until verified successor activates",async()=>{
     const html=actualFile("tests/fixtures/p39-index.html"),raw=actualFile("tests/fixtures/p39-sw.js");
     assert.equal(hash(html),"d85527c49ba5543b163d82ecab1b879eabec52799aa4f498fd1605ac96d6f906");
     assert.equal(createHash("sha1").update(Buffer.concat([Buffer.from("blob "+raw.length+"\0"),raw])).digest("hex"),"2bc5b86aaee3009777ae01083045b54885c24a60");
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),previousRevision="prototype-39-accent-contrast",currentRevision="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),previousRevision="prototype-39-accent-contrast",currentRevision="prototype-66-draft-detector-parity";
         const oldFile=name=>name==="index.html"?html:name==="app.js"?exactP42().app:actualFile(name);
         const old=worker(store,mount,previousRevision,oldFile,{sourceOverride:raw.toString("utf8")});
         const future=worker(store,mount,"future-boundaries",actualFile);
@@ -829,12 +830,12 @@ test("P65 rejects exact P39 HTML until verified successor activates",async()=>{
     }
 });
 
-test("P65 rejects exact P40 HTML until verified successor activates",async()=>{
+test("P66 rejects exact P40 HTML until verified successor activates",async()=>{
     const html=actualFile("tests/fixtures/p40-index.html"),raw=actualFile("tests/fixtures/p40-sw.js");
     assert.equal(hash(html),"5d478c398bff442bc330c572f5d06654c356771d0f572c67cd09a49fc52d0a9e");
     assert.equal(createHash("sha1").update(Buffer.concat([Buffer.from("blob "+raw.length+"\0"),raw])).digest("hex"),"8cccaa699e4781b2ef2f0953d30ba1f2077f8430");
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),previousRevision="prototype-40-control-boundaries",currentRevision="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),previousRevision="prototype-40-control-boundaries",currentRevision="prototype-66-draft-detector-parity";
         const oldFile=name=>name==="index.html"?html:name==="app.js"?exactP42().app:actualFile(name);
         const old=worker(store,mount,previousRevision,oldFile,{sourceOverride:raw.toString("utf8")});
         const future=worker(store,mount,"future-touch-targets",actualFile);
@@ -854,12 +855,12 @@ test("P65 rejects exact P40 HTML until verified successor activates",async()=>{
     }
 });
 
-test("P65 rejects exact P41 HTML until verified successor activates",async()=>{
+test("P66 rejects exact P41 HTML until verified successor activates",async()=>{
     const html=actualFile("tests/fixtures/p41-index.html"),raw=actualFile("tests/fixtures/p41-sw.js");
     assert.equal(hash(html),"d7851c0f2682252ea34ef60eb1f428d6f2fa0fb05c670329f83a095fe87da925");
     assert.equal(createHash("sha1").update(Buffer.concat([Buffer.from("blob "+raw.length+"\0"),raw])).digest("hex"),"52affb39e082a7f236c315998189441a2640a802");
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),previousRevision="prototype-41-touch-targets",currentRevision="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),previousRevision="prototype-41-touch-targets",currentRevision="prototype-66-draft-detector-parity";
         const oldFile=name=>name==="index.html"?html:name==="app.js"?exactP42().app:actualFile(name);
         const old=worker(store,mount,previousRevision,oldFile,{sourceOverride:raw.toString("utf8")});
         const future=worker(store,mount,"future-editor-actions",actualFile);
@@ -879,10 +880,10 @@ test("P65 rejects exact P41 HTML until verified successor activates",async()=>{
     }
 });
 
-test("P65 rejects exact P42 HTML and app independently; complete staged graph preserves active predecessor and future",async()=>{
+test("P66 rejects exact P42 HTML and app independently; complete staged graph preserves active predecessor and future",async()=>{
     const p42=exactP42();
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),previousRevision="prototype-42-editor-actions",currentRevision="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),previousRevision="prototype-42-editor-actions",currentRevision="prototype-66-draft-detector-parity";
         const oldFile=name=>name==="index.html"?p42.html:name==="app.js"?p42.app:actualFile(name);
         const old=worker(store,mount,previousRevision,oldFile,{sourceOverride:p42.source});
         const future=worker(store,mount,"future-editor-recovery",actualFile);
@@ -917,7 +918,7 @@ test("P65 independently rejects exact P45 root and index; historical P45/P47 app
     assert.equal(hash(oldApp),hash(actualFile("tests/fixtures/p47-app.js")));
     assert.equal(createHash("sha1").update(Buffer.concat([Buffer.from("blob "+oldRaw.length+"\0"),oldRaw])).digest("hex"),"2617e14a7e3b13ef0f4a5e2080b9f8804afdbc8d");
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-45-recovered-editor",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-45-recovered-editor",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,name=>name==="index.html"?oldHtml:name==="app.js"?oldApp:actualFile(name),{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-tool-targets",actualFile);await old.install();await future.install();
         const oldKey=[...store.entries.keys()].find(k=>k.endsWith(":"+prior)),futureKey=[...store.entries.keys()].find(k=>k.endsWith(":future-tool-targets"));
@@ -936,14 +937,14 @@ test("P65 independently rejects exact P45 root and index; historical P45/P47 app
     }
 });
 
-test("P65 rejects P46 HTML and old immutable panel at new URL; exact staged predecessor remains usable",async()=>{
+test("P66 rejects P46 HTML and old immutable panel at new URL; exact staged predecessor remains usable",async()=>{
     const oldHtml=actualFile("tests/fixtures/p46-index.html"),oldApp=actualFile("tests/fixtures/p46-app.js"),oldRaw=actualFile("tests/fixtures/p46-sw.js");
     assert.equal(hash(oldHtml),"c3ed0056ace54b0ac93cea15dae5276be245e7a59daf1a9af2a94ff476736c24");
     assert.equal(hash(oldApp),hash(actualFile("tests/fixtures/p47-app.js")));
     assert.equal(hash(oldRaw),"dcb792ac4dc7dc7bc770ebee52a4509c92da6f5138a939510a486167c701a206");
     assert.equal(hash(actualFile(p35LosslessPanel)),"ef501f4fc9a01da3014e09e176622bb4d678f19ba516a160a81efd53fea9815b");
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-46-tool-targets",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-46-tool-targets",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,name=>name==="index.html"?oldHtml:name==="app.js"?oldApp:actualFile(name),{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-lossless-status",actualFile);await old.install();await future.install();
         const oldKey=[...store.entries.keys()].find(k=>k.endsWith(":"+prior)),futureKey=[...store.entries.keys()].find(k=>k.endsWith(":future-lossless-status"));
@@ -964,7 +965,7 @@ test("P65 rejects P46 HTML and old immutable panel at new URL; exact staged pred
     }
 });
 
-test("P65 refuses exact archived P47 app; historical entry and archived dependency closure remain valid",async()=>{
+test("P66 refuses exact archived P47 app; historical entry and archived dependency closure remain valid",async()=>{
     const oldHtml=actualFile("tests/fixtures/p47-index.html"),oldApp=actualFile("tests/fixtures/p47-app.js"),oldRaw=actualFile("tests/fixtures/p47-sw.js");
     assert.equal(hash(oldHtml),"16191c12af556e06f2b05bdba5710176d15747cd4a986456c1c89f6b09c8dbf2");
     assert.equal(hash(oldApp),"b670b737f56b17c7186286d5d0f87b71f96ea9a6601746f0fec58923e9cca8c3");
@@ -972,7 +973,7 @@ test("P65 refuses exact archived P47 app; historical entry and archived dependen
     assert.deepEqual(oldHtml,actualFile("tests/fixtures/p48-index.html"));
     assert.notEqual(hash(oldApp),hash(actualFile("app.js")));
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-47-lossless-status",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-47-lossless-status",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,name=>name==="app.js"?oldApp:name==="index.html"?oldHtml:actualFile(name),{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-editor-admission",actualFile);
         await old.install();await old.activate();await future.install();
@@ -991,7 +992,7 @@ test("P65 refuses exact archived P47 app; historical entry and archived dependen
     }
 });
 
-test("P65 refuses each exact P48 changed body; natural activation alone retires the previous graph",async()=>{
+test("P66 refuses each exact P48 changed body; natural activation alone retires the previous graph",async()=>{
     const oldHtml=actualFile("tests/fixtures/p48-index.html"),oldApp=actualFile("tests/fixtures/p48-app.js"),oldRaw=actualFile("tests/fixtures/p48-sw.js");
     assert.equal(hash(oldHtml),"16191c12af556e06f2b05bdba5710176d15747cd4a986456c1c89f6b09c8dbf2");
     assert.equal(hash(oldRaw),"b12f3489231bb0496d6304103285bf8d5c1998b4ae8ad375eed1e2ba182f9691");
@@ -999,9 +1000,9 @@ test("P65 refuses each exact P48 changed body; natural activation alone retires 
     const oldPins=JSON.parse(oldRaw.toString().match(/const SHELL_DIGESTS = new Map\(Object.entries\((\{[\s\S]*?\})\).map/)[1]);
     const oldFile=name=>name==="index.html"?oldHtml:name==="app.js"?oldApp:actualFile(name);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
-    const wrongs=[["./",oldHtml],["./index.html",oldHtml],...[["physical-panel.ee775f64b6ff65f2.js", "physical-panel.1cd8ebde2e536873.js"], ["physical-loader.c4978a7536c53b60.js", "physical-loader.99375f82275cebda.js"], ["lossless-panel.8721174f7fe3a72f.js", "lossless-panel.11eef5c66e16479b.js"]].map(([n,o])=>["./"+n,actualFile(o)])];
+    const wrongs=[["./",oldHtml],["./index.html",oldHtml],...[["physical-panel.911008d54f0be420.js", "physical-panel.1cd8ebde2e536873.js"], ["physical-loader.0d41ce9ae5243e0f.js", "physical-loader.99375f82275cebda.js"], ["lossless-panel.8721174f7fe3a72f.js", "lossless-panel.11eef5c66e16479b.js"]].map(([n,o])=>["./"+n,actualFile(o)])];
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-48-editor-admission",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-48-editor-admission",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-tool-admission",actualFile);
         await old.install();await old.activate();await future.install();
@@ -1023,7 +1024,7 @@ test("P65 refuses each exact P48 changed body; natural activation alone retires 
     }
 });
 
-test("P65 refuses exact P49 app while its historic shared entry and prior/future cached graphs remain intact",async()=>{
+test("P66 refuses exact P49 app while its historic shared entry and prior/future cached graphs remain intact",async()=>{
     const oldHtml=actualFile("tests/fixtures/p49-index.html"),oldApp=actualFile("tests/fixtures/p49-app.js"),oldRaw=actualFile("tests/fixtures/p49-sw.js");
     assert.equal(hash(oldHtml),"d18ad1fd66d203d0a6324aa8983c440ca756bfd4cef20c559795541d5bc6b758");
     assert.equal(hash(oldApp),"92846cf58022a4dba0f1b990ed417b081194dc9ab8940e028ba730d38fcaa5b8");
@@ -1034,7 +1035,7 @@ test("P65 refuses exact P49 app while its historic shared entry and prior/future
     assert.deepEqual(Object.keys(oldPins),priorAssets);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-49-tool-admission",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-49-tool-admission",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-tajik-selection",actualFile);
         await old.install();await old.activate();await future.install();
@@ -1053,7 +1054,7 @@ test("P65 refuses exact P49 app while its historic shared entry and prior/future
     }
 });
 
-test("P65 refuses exact P50 app while its historic shared entry and prior/future cached graphs remain intact",async()=>{
+test("P66 refuses exact P50 app while its historic shared entry and prior/future cached graphs remain intact",async()=>{
     const oldHtml=actualFile("tests/fixtures/p50-index.html"),oldApp=actualFile("tests/fixtures/p50-app.js"),oldRaw=actualFile("tests/fixtures/p50-sw.js");
     assert.equal(hash(oldHtml),"d18ad1fd66d203d0a6324aa8983c440ca756bfd4cef20c559795541d5bc6b758");
     assert.equal(hash(oldApp),"3b149d489a9ec383dbd3cccdf1d72e0eefeaaa51c6d0a8e7e3f8aa97ef83a5fd");
@@ -1064,7 +1065,7 @@ test("P65 refuses exact P50 app while its historic shared entry and prior/future
     assert.deepEqual(Object.keys(oldPins),priorAssets);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-50-tajik-selection",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-50-tajik-selection",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-tajik-selection",actualFile);
         await old.install();await old.activate();await future.install();
@@ -1083,7 +1084,7 @@ test("P65 refuses exact P50 app while its historic shared entry and prior/future
     }
 });
 
-test("P65 refuses exact P51 root/index and app independently while prior/future cached graphs remain intact",async()=>{
+test("P66 refuses exact P51 root/index and app independently while prior/future cached graphs remain intact",async()=>{
     const oldHtml=actualFile("tests/fixtures/p51-index.html"),oldApp=actualFile("tests/fixtures/p51-app.js"),oldRaw=actualFile("tests/fixtures/p51-sw.js");
     assert.equal(hash(oldHtml),"d18ad1fd66d203d0a6324aa8983c440ca756bfd4cef20c559795541d5bc6b758");
     assert.equal(hash(oldApp),"fd8c0652fe2fe70749c1896ac9a0f81dfb6f338519b2395216b36d77355ed566");
@@ -1094,7 +1095,7 @@ test("P65 refuses exact P51 root/index and app independently while prior/future 
     assert.deepEqual(Object.keys(oldPins),priorAssets);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-51-history-visibility",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-51-history-visibility",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-tajik-selection",actualFile);
         await old.install();await old.activate();await future.install();
@@ -1116,7 +1117,7 @@ test("P65 refuses exact P51 root/index and app independently while prior/future 
     }
 });
 
-test("P65 refuses exact P52 app while its unchanged entry and prior/future cached graphs remain intact",async()=>{
+test("P66 refuses exact P52 app while its unchanged entry and prior/future cached graphs remain intact",async()=>{
     const oldHtml=actualFile("tests/fixtures/p52-index.html"),oldApp=actualFile("tests/fixtures/p52-app.js"),oldRaw=actualFile("tests/fixtures/p52-sw.js");
     assert.equal(hash(oldHtml),"bc67934d167fb8e8e1577fa30ab8f41cab315197682aedaaaed219de1ff638fa");
     assert.equal(hash(oldApp),"df2148fd2e25cdef6345a8df7cacb1f07a9f6f469d901d360d2c3f9ecd6e78f2");
@@ -1127,7 +1128,7 @@ test("P65 refuses exact P52 app while its unchanged entry and prior/future cache
     assert.deepEqual(Object.keys(oldPins),priorAssets);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-52-control-semantics",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-52-control-semantics",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-tajik-selection",actualFile);
         await old.install();await old.activate();await future.install();
@@ -1147,7 +1148,7 @@ test("P65 refuses exact P52 app while its unchanged entry and prior/future cache
 });
 
 
-test("P65 refuses exact P53 app while its unchanged entry and prior/future cached graphs remain intact",async()=>{
+test("P66 refuses exact P53 app while its unchanged entry and prior/future cached graphs remain intact",async()=>{
     const oldHtml=actualFile("tests/fixtures/p53-index.html"),oldApp=actualFile("tests/fixtures/p53-app.js"),oldRaw=actualFile("tests/fixtures/p53-sw.js");
     assert.equal(hash(oldHtml),"bc67934d167fb8e8e1577fa30ab8f41cab315197682aedaaaed219de1ff638fa");
     assert.equal(hash(oldApp),"cdc21ebf41e41aa48c2811c28b188d887bd2fa7a275c202e11af0d62b7593b7b");
@@ -1158,7 +1159,7 @@ test("P65 refuses exact P53 app while its unchanged entry and prior/future cache
     assert.deepEqual(Object.keys(oldPins),priorAssets);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-53-no-result-swap",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-53-no-result-swap",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-tajik-selection",actualFile);
         await old.install();await old.activate();await future.install();
@@ -1178,7 +1179,7 @@ test("P65 refuses exact P53 app while its unchanged entry and prior/future cache
 });
 
 
-test("P65 refuses exact P54 app while its unchanged entry and prior/future cached graphs remain intact",async()=>{
+test("P66 refuses exact P54 app while its unchanged entry and prior/future cached graphs remain intact",async()=>{
     const oldHtml=actualFile("tests/fixtures/p54-index.html"),oldApp=actualFile("tests/fixtures/p54-app.js"),oldRaw=actualFile("tests/fixtures/p54-sw.js");
     assert.equal(hash(oldHtml),"bc67934d167fb8e8e1577fa30ab8f41cab315197682aedaaaed219de1ff638fa");
     assert.equal(hash(oldApp),"851b2737e2f709ddec11b393b3c9baff00161cf90fe255f16d175fc4991cab34");
@@ -1189,7 +1190,7 @@ test("P65 refuses exact P54 app while its unchanged entry and prior/future cache
     assert.deepEqual(Object.keys(oldPins),priorAssets);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-54-ime-input",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-54-ime-input",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-tajik-selection",actualFile);
         await old.install();await old.activate();await future.install();
@@ -1209,7 +1210,7 @@ test("P65 refuses exact P54 app while its unchanged entry and prior/future cache
 });
 
 
-test("P65 refuses exact P55 root/index and app independently while prior/future cached graphs remain intact",async()=>{
+test("P66 refuses exact P55 root/index and app independently while prior/future cached graphs remain intact",async()=>{
     const oldHtml=actualFile("tests/fixtures/p55-index.html"),oldApp=actualFile("tests/fixtures/p55-app.js"),oldRaw=actualFile("tests/fixtures/p55-sw.js");
     assert.equal(hash(oldHtml),"bc67934d167fb8e8e1577fa30ab8f41cab315197682aedaaaed219de1ff638fa");
     assert.equal(hash(oldApp),"be338b7a518de4c8a6397e56f7540d4146fd3c3ea6a4c230444ae08d0a86af7d");
@@ -1220,7 +1221,7 @@ test("P65 refuses exact P55 root/index and app independently while prior/future 
     assert.deepEqual(Object.keys(oldPins),priorAssets);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-55-download-visibility",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-55-download-visibility",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-tajik-selection",actualFile);
         await old.install();await old.activate();await future.install();
@@ -1243,7 +1244,7 @@ test("P65 refuses exact P55 root/index and app independently while prior/future 
 });
 
 
-test("P65 refuses exact P56 root/index with its app exact shared P57 bytes while prior/future cached graphs remain intact",async()=>{
+test("P66 refuses exact P56 root/index with its app exact shared P57 bytes while prior/future cached graphs remain intact",async()=>{
     const oldHtml=actualFile("tests/fixtures/p56-index.html"),oldApp=actualFile("tests/fixtures/p56-app.js"),oldRaw=actualFile("tests/fixtures/p56-sw.js");
     assert.equal(hash(oldHtml),"b16a92fd53a77978d27fb5e6a51203e9e90e34dccbc2d8be4d36828a87fe5719");
     assert.equal(hash(oldApp),"3bb53093a1b91878a345babf27efc38beaaf2f4f2840d936283d499f7aaf277f");
@@ -1254,7 +1255,7 @@ test("P65 refuses exact P56 root/index with its app exact shared P57 bytes while
     assert.deepEqual(Object.keys(oldPins),priorAssets);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-56-editor-quota",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-56-editor-quota",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-tajik-selection",actualFile);
         await old.install();await old.activate();await future.install();
@@ -1277,7 +1278,7 @@ test("P65 refuses exact P56 root/index with its app exact shared P57 bytes while
 });
 
 
-test("P65 refuses exact P57 app while its exact shared historical entry and prior/future cached graphs remain intact",async()=>{
+test("P66 refuses exact P57 app while its exact shared historical entry and prior/future cached graphs remain intact",async()=>{
     const oldHtml=actualFile("tests/fixtures/p57-index.html"),oldApp=actualFile("tests/fixtures/p57-app.js"),oldRaw=actualFile("tests/fixtures/p57-sw.js");
     assert.equal(hash(oldHtml),"20d45aceb9b54b5a105f9909ec0cd4db9b8294d2bbdf72ce8c598f83bd0cbe7b");
     assert.equal(hash(oldApp),"3bb53093a1b91878a345babf27efc38beaaf2f4f2840d936283d499f7aaf277f");
@@ -1288,7 +1289,7 @@ test("P65 refuses exact P57 app while its exact shared historical entry and prio
     assert.deepEqual(Object.keys(oldPins),priorAssets);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-57-review-direction",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-57-review-direction",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-tajik-selection",actualFile);
         await old.install();await old.activate();await future.install();
@@ -1311,7 +1312,7 @@ test("P65 refuses exact P57 app while its exact shared historical entry and prio
 });
 
 
-test("P65 refuses exact P58 app while its exact shared historical entry and prior/future cached graphs remain intact",async()=>{
+test("P66 refuses exact P58 app while its exact shared historical entry and prior/future cached graphs remain intact",async()=>{
     const oldHtml=actualFile("tests/fixtures/p58-index.html"),oldApp=actualFile("tests/fixtures/p58-app.js"),oldRaw=actualFile("tests/fixtures/p58-sw.js");
     assert.equal(hash(oldHtml),"20d45aceb9b54b5a105f9909ec0cd4db9b8294d2bbdf72ce8c598f83bd0cbe7b");
     assert.equal(hash(oldApp),"31c6b68f7bed1f6a5b99b23c8b6dc2ff702cc1053df0a419ece4b0c22bfb0dd4");
@@ -1322,7 +1323,7 @@ test("P65 refuses exact P58 app while its exact shared historical entry and prio
     assert.deepEqual(Object.keys(oldPins),priorAssets);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-58-empty-paste",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-58-empty-paste",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-tajik-selection",actualFile);
         await old.install();await old.activate();await future.install();
@@ -1345,7 +1346,7 @@ test("P65 refuses exact P58 app while its exact shared historical entry and prio
 });
 
 
-test("P65 refuses exact P59 app while its exact shared historical entry and prior/future cached graphs remain intact",async()=>{
+test("P66 refuses exact P59 app while its exact shared historical entry and prior/future cached graphs remain intact",async()=>{
     const oldHtml=actualFile("tests/fixtures/p59-index.html"),oldApp=actualFile("tests/fixtures/p59-app.js"),oldRaw=actualFile("tests/fixtures/p59-sw.js");
     assert.equal(hash(oldHtml),"20d45aceb9b54b5a105f9909ec0cd4db9b8294d2bbdf72ce8c598f83bd0cbe7b");
     assert.equal(hash(oldApp),"01881f1ca691a8ec959758225482282744ab207a7e38f276a0c9a54f06af4176");
@@ -1356,7 +1357,7 @@ test("P65 refuses exact P59 app while its exact shared historical entry and prio
     assert.deepEqual(Object.keys(oldPins),priorAssets);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-59-paste-guidance",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-59-paste-guidance",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-tajik-selection",actualFile);
         await old.install();await old.activate();await future.install();
@@ -1379,7 +1380,7 @@ test("P65 refuses exact P59 app while its exact shared historical entry and prio
 });
 
 
-test("P65 refuses exact P60 root/index and app independently and prior/future cached graphs remain intact",async()=>{
+test("P66 refuses exact P60 root/index and app independently and prior/future cached graphs remain intact",async()=>{
     const oldHtml=actualFile("tests/fixtures/p60-index.html"),oldApp=actualFile("tests/fixtures/p60-app.js"),oldRaw=actualFile("tests/fixtures/p60-sw.js");
     assert.equal(hash(oldHtml),"20d45aceb9b54b5a105f9909ec0cd4db9b8294d2bbdf72ce8c598f83bd0cbe7b");
     assert.equal(hash(oldApp),"e255495cd651e4a5928917931ec16bc804bfec4065e53ca46d0755149449d9ac");
@@ -1390,7 +1391,7 @@ test("P65 refuses exact P60 root/index and app independently and prior/future ca
     assert.deepEqual(Object.keys(oldPins),priorAssets);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-60-history-durability",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-60-history-durability",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-tajik-selection",actualFile);
         await old.install();await old.activate();await future.install();
@@ -1414,21 +1415,21 @@ test("P65 refuses exact P60 root/index and app independently and prior/future ca
 
 
 
-test("P65 refuses exact P61 root/index and prior immutable loader independently while the P61 and future graphs stay intact",async()=>{
+test("P66 refuses exact P61 root/index and prior immutable loader independently while the P61 and future graphs stay intact",async()=>{
     const oldHtml=actualFile("tests/fixtures/p61-index.html"),oldApp=actualFile("tests/fixtures/p61-app.js"),oldRaw=actualFile("tests/fixtures/p61-sw.js"),oldLoader=actualFile("physical-loader.17f57863b22932bb.js");
     assert.equal(hash(oldHtml),"7cde35d7d8b33fddf070576ba2f682a3c9a176baa18a9a64c56b92d62683df12");assert.equal(hash(oldApp),"e17d6c56f05f143a32397c6177f4f4892df2eb3b5883f28ba7a818ae967b8d28");assert.equal(hash(oldRaw),"e7a9f8ba0903a3cdaf486b6dfe9b98f206878273bd27122420c0689f2ca077d4");assert.equal(hash(oldLoader),"17f57863b22932bb7d7098045394e7ffd14608a5b77a12e4c196df2462dd6cdd");
     assert.notEqual(hash(oldHtml),pins["./index.html"]);assert.notDeepEqual(oldHtml,actualFile("tests/fixtures/p60-index.html"));assert.deepEqual(oldApp,actualFile("tests/fixtures/p62-app.js"));assert.notEqual(hash(oldApp),pins["./app.js"]);
     const oldPins=JSON.parse(oldRaw.toString().match(/const SHELL_DIGESTS = new Map\(Object.entries\((\{[\s\S]*?\})\).map/)[1]);
     const oldFile=name=>name==="index.html"?oldHtml:name==="app.js"?oldApp:actualFile(name);
-    assert.deepEqual(Object.keys(oldPins),priorAssets);assert.equal(Object.keys(oldPins).length,12);assert.equal(oldPins["./physical-loader.17f57863b22932bb.js"],hash(oldLoader));assert.ok(!oldPins["./physical-loader.c4978a7536c53b60.js"]&& !pins["./physical-loader.17f57863b22932bb.js"]);
+    assert.deepEqual(Object.keys(oldPins),priorAssets);assert.equal(Object.keys(oldPins).length,12);assert.equal(oldPins["./physical-loader.17f57863b22932bb.js"],hash(oldLoader));assert.ok(!oldPins["./physical-loader.0d41ce9ae5243e0f.js"]&& !pins["./physical-loader.17f57863b22932bb.js"]);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-61-keyboard-preview",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-61-keyboard-preview",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-loader-focus",actualFile);
         await old.install();await old.activate();await future.install();
         const oldKey=[...store.entries.keys()].find(k=>k.endsWith(":"+prior)),futureKey=[...store.entries.keys()].find(k=>k.endsWith(":future-loader-focus"));
-        for(const [target,wrong] of [["./",oldHtml],["./index.html",oldHtml],["./physical-loader.c4978a7536c53b60.js",oldLoader]]){
+        for(const [target,wrong] of [["./",oldHtml],["./index.html",oldHtml],["./physical-loader.0d41ce9ae5243e0f.js",oldLoader]]){
             assert.notEqual(hash(wrong),pins[target]);
             const bad=worker(store,mount,current,actualFile,{reloadHook:(_request,url)=>url.href===new URL(target,new URL(mount,origin)).href?fixtureResponse(url.href,wrong):null});
             await assert.rejects(bad.install(),/Pinned shell content mismatch/);
@@ -1444,7 +1445,7 @@ test("P65 refuses exact P61 root/index and prior immutable loader independently 
 });
 
 
-test("P65 refuses exact P62 root/index and shared P61/P62 app independently while the P62 and future graphs stay intact",async()=>{
+test("P66 refuses exact P62 root/index and shared P61/P62 app independently while the P62 and future graphs stay intact",async()=>{
     const oldHtml=actualFile("tests/fixtures/p62-index.html"),oldApp=actualFile("tests/fixtures/p62-app.js"),oldRaw=actualFile("tests/fixtures/p62-sw.js");
     assert.equal(hash(oldHtml),"4ed85ca49e15d00d9ded36c4b2feba9b94ed8e38b359b2e4d11cab6a85254b44");assert.equal(hash(oldApp),"e17d6c56f05f143a32397c6177f4f4892df2eb3b5883f28ba7a818ae967b8d28");assert.equal(hash(oldRaw),"41629d0446ef4fdcfffe0576df53137ded74f2596843a14f77dbe284ff906410");
     assert.notDeepEqual(oldHtml,actualFile("tests/fixtures/p61-index.html"));assert.deepEqual(oldApp,actualFile("tests/fixtures/p61-app.js"));assert.notEqual(hash(oldHtml),pins["./index.html"]);assert.notEqual(hash(oldApp),pins["./app.js"]);
@@ -1453,7 +1454,7 @@ test("P65 refuses exact P62 root/index and shared P61/P62 app independently whil
     assert.deepEqual(Object.keys(oldPins),p64Assets);assert.equal(Object.keys(oldPins).length,12);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-62-loader-focus",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-62-loader-focus",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-workflow-help",actualFile);
         await old.install();await old.activate();await future.install();
@@ -1474,7 +1475,7 @@ test("P65 refuses exact P62 root/index and shared P61/P62 app independently whil
 });
 
 
-test("P65 refuses exact P63 root/index and app independently while the P63 and future graphs stay intact",async()=>{
+test("P66 refuses exact P63 root/index and app independently while the P63 and future graphs stay intact",async()=>{
     const oldHtml=actualFile("tests/fixtures/p63-index.html"),oldApp=actualFile("tests/fixtures/p63-app.js"),oldRaw=actualFile("tests/fixtures/p63-sw.js");
     assert.equal(hash(oldHtml),"361be27016749675aae89f21f93d94ff6ce07aa4fdd68c9e0b136567664e3bb4");assert.equal(hash(oldApp),"8979dd1349af1727213b23e9a1dfc35fcc812a0aad3d99c6e9282661d2d7b463");assert.equal(hash(oldRaw),"6a35df81ea1567140ab8e5a1a005488a4e5c9f640e3ce71bccd21382c098bc42");
     assert.notDeepEqual(oldHtml,actualFile("tests/fixtures/p62-index.html"));assert.notDeepEqual(oldApp,actualFile("tests/fixtures/p62-app.js"));assert.notEqual(hash(oldHtml),pins["./index.html"]);assert.notEqual(hash(oldApp),pins["./app.js"]);
@@ -1483,7 +1484,7 @@ test("P65 refuses exact P63 root/index and app independently while the P63 and f
     assert.deepEqual(Object.keys(oldPins),p64Assets);assert.equal(Object.keys(oldPins).length,12);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-63-workflow-help",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-63-workflow-help",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-capability-fallback",actualFile);
         await old.install();await old.activate();await future.install();
@@ -1504,7 +1505,7 @@ test("P65 refuses exact P63 root/index and app independently while the P63 and f
 });
 
 
-test("P65 refuses exact P64 root/index and prior panel/loader independently while the P64 and future graphs stay intact",async()=>{
+test("P66 refuses exact P64 root/index and prior panel/loader independently while the P64 and future graphs stay intact",async()=>{
     const oldHtml=actualFile("tests/fixtures/p64-index.html"),oldApp=actualFile("tests/fixtures/p64-app.js"),oldRaw=actualFile("tests/fixtures/p64-sw.js");
     assert.equal(hash(oldHtml),"9376599ee58e7525d41707ab694a3f781fbe62afc3901ce4cb7ebe99f834faa2");assert.equal(hash(oldApp),"306efa54de41be9f90c8bb912bdcf2b170e2a664b4ffce3514b95bad191a618b");assert.equal(hash(oldRaw),"67beefe1adb5c0a1b6685bd35782aaae58d87b2046258c726cb1e8cec4ae7290");
     assert.notDeepEqual(oldHtml,actualFile("tests/fixtures/p63-index.html"));assert.notDeepEqual(oldApp,actualFile("tests/fixtures/p63-app.js"));assert.notEqual(hash(oldHtml),pins["./index.html"]);assert.equal(hash(oldApp),pins["./app.js"]);
@@ -1513,12 +1514,12 @@ test("P65 refuses exact P64 root/index and prior panel/loader independently whil
     assert.deepEqual(Object.keys(oldPins),p64Assets);assert.equal(Object.keys(oldPins).length,12);
     for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
     for(const mount of ["/","/layout-fixer/"]){
-        const store=createStorage(),prior="prototype-64-capability-fallback",current="prototype-65-ambiguity-disclosure";
+        const store=createStorage(),prior="prototype-64-capability-fallback",current="prototype-66-draft-detector-parity";
         const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
         const future=worker(store,mount,"future-ambiguity-disclosure",actualFile);
         await old.install();await old.activate();await future.install();
         const oldKey=[...store.entries.keys()].find(k=>k.endsWith(":"+prior)),futureKey=[...store.entries.keys()].find(k=>k.endsWith(":future-ambiguity-disclosure"));
-        for(const [target,wrong] of [["./",oldHtml],["./index.html",oldHtml],["./physical-panel.ee775f64b6ff65f2.js",actualFile("physical-panel.c170e8dedc338574.js")],["./physical-loader.c4978a7536c53b60.js",actualFile("physical-loader.368aa941b0a2045d.js")]]){
+        for(const [target,wrong] of [["./",oldHtml],["./index.html",oldHtml],["./physical-panel.911008d54f0be420.js",actualFile("physical-panel.c170e8dedc338574.js")],["./physical-loader.0d41ce9ae5243e0f.js",actualFile("physical-loader.368aa941b0a2045d.js")]]){
             assert.notEqual(hash(wrong),pins[target]);
             const bad=worker(store,mount,current,actualFile,{reloadHook:(_request,url)=>url.href===new URL(target,new URL(mount,origin)).href?fixtureResponse(url.href,wrong):null});
             await assert.rejects(bad.install(),/Pinned shell content mismatch/);
@@ -1530,5 +1531,57 @@ test("P65 refuses exact P64 root/index and prior panel/loader independently whil
         for(const asset of expectedAssets)assert.deepEqual(await bytes(await next.request(asset,asset==="./"?"navigate":undefined)),actualFile(fileFor(asset)));
         await next.activate();assert.ok(!store.entries.has(oldKey));assert.ok(store.entries.has(futureKey));
         for(const asset of expectedAssets)assert.deepEqual(await bytes(await future.request(asset,asset==="./"?"navigate":undefined)),actualFile(fileFor(asset)));
+    }
+});
+
+
+test("P66 refuses exact P65 root/index, panel/loader and old detector independently while the P65 and future graphs stay intact",async()=>{
+    const oldHtml=actualFile("tests/fixtures/p65-index.html"),oldApp=actualFile("tests/fixtures/p65-app.js"),oldRaw=actualFile("tests/fixtures/p65-sw.js");
+    assert.equal(hash(oldHtml),"7b850e057498d85a0e625f59229f4cf1352fddf89fc6c5957e6b6d09fcc8a4b0");assert.equal(hash(oldApp),"306efa54de41be9f90c8bb912bdcf2b170e2a664b4ffce3514b95bad191a618b");assert.equal(hash(oldRaw),"b592199302268d611354cf6f0180b790c2f780f197042ed1da47846c9f52e8bf");
+    assert.notDeepEqual(oldHtml,actualFile("tests/fixtures/p64-index.html"));assert.deepEqual(oldApp,actualFile("tests/fixtures/p64-app.js"));assert.notEqual(hash(oldHtml),pins["./index.html"]);assert.equal(hash(oldApp),pins["./app.js"]);
+    const oldPins=JSON.parse(oldRaw.toString().match(/const SHELL_DIGESTS = new Map\(Object.entries\((\{[\s\S]*?\})\).map/)[1]);
+    const oldFile=name=>name==="index.html"?oldHtml:name==="app.js"?oldApp:actualFile(name);
+    assert.deepEqual(Object.keys(oldPins),p65Assets);assert.equal(Object.keys(oldPins).length,12);
+    for(const [p,d] of Object.entries(oldPins))assert.equal(hash(oldFile(fileFor(p))),d);
+    for(const mount of ["/","/layout-fixer/"]){
+        const store=createStorage(),prior="prototype-65-ambiguity-disclosure",current="prototype-66-draft-detector-parity";
+        const old=worker(store,mount,prior,oldFile,{sourceOverride:oldRaw.toString()});
+        const future=worker(store,mount,"future-ambiguity-disclosure",actualFile);
+        await old.install();await old.activate();await future.install();
+        const oldKey=[...store.entries.keys()].find(k=>k.endsWith(":"+prior)),futureKey=[...store.entries.keys()].find(k=>k.endsWith(":future-ambiguity-disclosure"));
+        for(const [target,wrong] of [["./",oldHtml],["./index.html",oldHtml],["./physical-panel.911008d54f0be420.js",actualFile("physical-panel.ee775f64b6ff65f2.js")],["./physical-loader.0d41ce9ae5243e0f.js",actualFile("physical-loader.c4978a7536c53b60.js")],["./layout_fixer_detection.497971c867ee0c37.js",actualFile("layout_fixer_detection.js")]]){
+            assert.notEqual(hash(wrong),pins[target]);
+            const bad=worker(store,mount,current,actualFile,{reloadHook:(_request,url)=>url.href===new URL(target,new URL(mount,origin)).href?fixtureResponse(url.href,wrong):null});
+            await assert.rejects(bad.install(),/Pinned shell content mismatch/);
+            assert.ok(store.entries.has(oldKey)&&store.entries.has(futureKey));assert.ok(![...store.entries.keys()].some(k=>k.endsWith(":"+current)));
+            for(const asset of Object.keys(oldPins))assert.deepEqual(await bytes(await old.request(asset,asset==="./"?"navigate":undefined)),oldFile(fileFor(asset)));
+        }
+        const next=worker(store,mount,current,actualFile);await next.install();assert.ok(store.entries.has(oldKey)&&store.entries.has(futureKey));
+        for(const asset of Object.keys(oldPins))assert.deepEqual(await bytes(await old.request(asset,asset==="./"?"navigate":undefined)),oldFile(fileFor(asset)));
+        for(const asset of expectedAssets)assert.deepEqual(await bytes(await next.request(asset,asset==="./"?"navigate":undefined)),actualFile(fileFor(asset)));
+        await next.activate();assert.ok(!store.entries.has(oldKey));assert.ok(store.entries.has(futureKey));
+        for(const asset of expectedAssets)assert.deepEqual(await bytes(await future.request(asset,asset==="./"?"navigate":undefined)),actualFile(fileFor(asset)));
+    }
+});
+
+test('stable P65 and immutable P66 detectors repair only with their own pinned body',async()=>{
+    const oldHtml=actualFile('tests/fixtures/p65-index.html'),oldApp=actualFile('tests/fixtures/p65-app.js'),oldRaw=actualFile('tests/fixtures/p65-sw.js');
+    const oldName='layout_fixer_detection.js',newName='layout_fixer_detection.497971c867ee0c37.js';
+    const oldPins=JSON.parse(oldRaw.toString().match(/const SHELL_DIGESTS = new Map\(Object.entries\((\{[\s\S]*?\})\).map/)[1]);
+    assert.deepEqual(Object.keys(oldPins),p65Assets);assert.equal(hash(actualFile(oldName)),oldPins['./'+oldName]);assert.equal(hash(actualFile(newName)),pins['./'+newName]);assert.notEqual(oldPins['./'+oldName],pins['./'+newName]);
+    const oldFile=name=>name==='index.html'?oldHtml:name==='app.js'?oldApp:actualFile(name);
+    for(const mount of ['/','/layout-fixer/'])for(const oldVersion of [true,false]){
+        const store=createStorage(),name=oldVersion?oldName:newName,wrongName=oldVersion?newName:oldName,revision=oldVersion?'prototype-65-ambiguity-disclosure':'prototype-66-draft-detector-parity';
+        const resource=oldVersion?oldFile:actualFile,scope=new URL(mount,origin),target=new URL(name,scope).href;
+        let wrong=false;
+        const w=worker(store,mount,revision,resource,{sourceOverride:oldVersion?oldRaw.toString():undefined,reloadHook:(_req,url)=>wrong&&url.href===target?fixtureResponse(url.href,actualFile(wrongName)):null});
+        await w.install();await w.activate();const future=worker(store,mount,'future-detector-graph',actualFile);await future.install();
+        const activeKey=[...store.entries.keys()].find(k=>k.endsWith(':'+revision)),futureKey=[...store.entries.keys()].find(k=>k.endsWith(':future-detector-graph'));
+        const current=store.entries.get(activeKey);current.delete(target);w.reloads.length=0;wrong=true;
+        assert.equal((await w.request('index.html','navigate')).status,503);assert.deepEqual(w.reloads,[]);
+        assert.equal((await w.request('index.html?lf-repair=1','navigate')).status,503);assert.deepEqual(w.reloads,[target]);assert.ok(!current.has(target));assert.ok(store.entries.has(futureKey));
+        for(const asset of Object.keys(oldVersion?oldPins:pins))if(fileFor(asset)!==name){const cached=current.get(new URL(asset,scope).href);assert.ok(cached);assert.deepEqual(await bytes(cached.clone()),resource(fileFor(asset)));}
+        wrong=false;const repaired=await w.request('index.html?lf-repair=1','navigate');assert.equal(repaired.status,200);assert.deepEqual(await bytes(repaired),resource('index.html'));assert.deepEqual(w.reloads,[target,target]);assert.deepEqual(await bytes(current.get(target).clone()),resource(name));assert.ok(store.entries.has(futureKey));
+        for(const asset of expectedAssets)assert.deepEqual(await bytes(await future.request(asset,asset==='./'?'navigate':undefined)),actualFile(fileFor(asset)));
     }
 });

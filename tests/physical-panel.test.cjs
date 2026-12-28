@@ -385,3 +385,16 @@ test('physical custom ambiguity disclosure isolates Unicode glyphs and retires o
  const en=f.get('AmbiguityHelp').textContent;f.language('ru');assert.notEqual(f.get('AmbiguityHelp').textContent,en);f.language('tg');assert.notEqual(f.get('AmbiguityHelp').textContent,en);
  f.get('AmbiguityDetails').open=true;press(f,'Remove');assert.equal(f.get('AmbiguityDetails').hidden,true);assert.equal(f.get('AmbiguityList').children.length,0);assert.equal(f.get('AmbiguityDetails').open,false);f.exit();assert.equal(f.get('AmbiguityDetails').hidden,true);assert.equal(f.get('AmbiguityList').children.length,0);assert.equal(f.get('Output').value,'');
 });
+
+test('ordinary profile JSON edits report unvalidated draft without changing an active preview',()=>{
+ const expected={en:'JSON draft changed. Validate and import to use it.',ru:'Черновик JSON изменён. Проверьте и импортируйте его.',tg:'Матни JSON тағйир ёфт. Барои истифода онро санҷед ва ворид кунед.'};
+ for(const language of ['en','ru','tg'])for(const failed of [false,true]){
+  const f=fixture();f.get('Json').value=custom();press(f,'Import');change(f,'To','my-layout');change(f,'Caps','off');source(f,'`');press(f,'Preview');
+  if(failed){f.get('Json').value='invalid';press(f,'Import');press(f,'Preview');}
+  f.language(language);assert.notEqual(f.get('ImportStatus').textContent,expected[language]);
+  const draft=custom('new-unvalidated','♣');f.get('Json').value=draft;f.get('Json').trigger('input');
+  assert.equal(f.get('ImportStatus').textContent,expected[language]);assert.equal(f.get('Json').value,draft);assert.equal(f.get('To').value,'my-layout');assert.equal(f.get('Output').value,'★');
+  assert.ok(!f.get('To').children.some(n=>n.value==='new-unvalidated'));f.get('Json').trigger('input');assert.equal(f.get('ImportStatus').textContent,expected[language]);
+  f.language(language==='en'?'ru':'en');f.language(language);assert.equal(f.get('ImportStatus').textContent,expected[language]);assert.equal(f.get('Json').value,draft);
+ }
+});

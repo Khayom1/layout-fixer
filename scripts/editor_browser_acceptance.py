@@ -1366,6 +1366,27 @@ def check_missing_selection_capability(driver,origin):
         driver.call("POST","/goog/cdp/execute",{"cmd":"Page.removeScriptToEvaluateOnNewDocument","params":{"identifier":hook["identifier"]}})
 
 
+def check_detector_compatibility(driver,origin,site):
+    # Test both the existing basic direct-file workflow and the served editor
+    # with the exact new content-addressed detector. Service worker is omitted.
+    for url,protocol in ((origin+"/index.html","http:"),((site/"index.html").as_uri(),"file:")):
+        driver.goto(url)
+        verify(driver.js("return location.protocol")==protocol,"expected detector context "+protocol)
+        wait_for(lambda:driver.js("return !!window.LayoutFixerDetection&&!document.querySelector('#reviewControls').hidden"),"detector and editor scripts "+protocol)
+        detector="layout_fixer_detection.497971c867ee0c37.js"
+        verify(driver.js("return [...document.scripts].filter(s=>s.getAttribute('src')===arguments[0]&&s.defer).length===1",detector),"exact current deferred detector URL "+protocol)
+        if protocol=="http:":
+            digest=driver.call("POST","/execute/async",{"script":"""const name=arguments[0],done=arguments[arguments.length-1];fetch(name,{cache:'no-store'}).then(async response=>{if(response.status!==200||response.url!==new URL(name,location.href).href)throw Error('unexpected detector response');const d=await crypto.subtle.digest('SHA-256',await response.arrayBuffer());done(Array.from(new Uint8Array(d),x=>x.toString(16).padStart(2,'0')).join(''));}).catch(e=>done('error'));""","args":[detector]})
+            verify(digest=="497971c867ee0c37127996d5309c63af92f926d6d7024e8722bdc61289b7327a","actual served detector body digest in disposable browser fixture")
+        driver.click("#auto");input_text(driver,"руддщ");driver.click("#convertBtn")
+        verify(value(driver,"result")=="hello","basic AUTO remains available "+protocol)
+        for text in ("приветİ","приветK","ҷонİ","ҷонK"):
+            driver.click("#auto");input_text(driver,text);driver.click("#convertBtn")
+            verify(value(driver,"result")=="" and driver.js("return window.LayoutFixerDetection.detect(arguments[0]).kind==='mixed'",text),"AUTO conservatively refuses exact Latin alias mixture "+protocol)
+        driver.click("#ruEn");input_text(driver,"приветİ");driver.click("#convertBtn")
+        verify(value(driver,"result")=="ghbdtnİ","explicit conversion preserves unsupported suffix "+protocol)
+
+
 def run(root):
     with tempfile.TemporaryDirectory(prefix="layout-editor-") as temporary:
         work=Path(temporary);site=work/"site";site.mkdir();(work/"downloads").mkdir()
@@ -1407,6 +1428,10 @@ def run(root):
             capability_work=work/"capability-profile";capability_work.mkdir();(capability_work/"downloads").mkdir()
             driver=Driver(capability_work)
             check_missing_selection_capability(driver,origin)
+            driver.close();driver=None
+            compatibility_work=work/"detector-compatibility-profile";compatibility_work.mkdir();(compatibility_work/"downloads").mkdir()
+            driver=Driver(compatibility_work)
+            check_detector_compatibility(driver,origin,site)
         finally:
             if driver:driver.close()
             server.shutdown();server.server_close();thread.join(timeout=5)

@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
-const detection = require("../layout_fixer_detection.js");
+const detection = require("../layout_fixer_detection.497971c867ee0c37.js");
 const app = fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
 const markup = fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
 const key = "layout-fixer-history-v41", pref = "layout-fixer-history-mode-v1";

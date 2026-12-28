@@ -52,6 +52,10 @@ def preflight(previous):
         new_key, = (key for key in PINS if key.startswith("./" + prefix))
         verify(old_key != new_key, "distinct predecessor immutable URL " + prefix)
         wrong.append((new_key[2:], (previous / old_key[2:]).read_bytes()))
+    old_key="./layout_fixer_detection.js"
+    new_key,=(key for key in PINS if key.startswith("./layout_fixer_detection."))
+    verify(old_pins[old_key]=="1ac62dd595cb5fd641014504c3443f9d278cfe30c22f4ee39689576a746fe266" and old_key!=new_key,"distinct retained stable detector and current immutable URL")
+    wrong.append((new_key[2:],(previous/old_key[2:]).read_bytes()))
     for path, raw in wrong:
         verify(sha(raw) != PINS["./" + path], "distinct wrong historical body ./" + path)
     return old_pins, wrong

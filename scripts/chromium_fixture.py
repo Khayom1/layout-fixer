@@ -30,9 +30,10 @@ def stage_current_shell(root, target, *, include_worker):
         return result
     routes=json.loads(shell.group(1))
     digests=json.loads(pins.group(1),object_pairs_hook=unique_pairs)
-    fixed={"./","./index.html","./app.js","./layout_fixer_detection.js",
+    fixed={"./","./index.html","./app.js",
            "./manifest.webmanifest","./assets/icon.svg","./assets/layout-fixer-hero.svg"}
-    patterns=(r"\./physical-loader\.[0-9a-f]{16}\.js",
+    patterns=(r"\./layout_fixer_detection\.[0-9a-f]{16}\.js",
+              r"\./physical-loader\.[0-9a-f]{16}\.js",
               r"\./physical-panel\.[0-9a-f]{16}\.js",
               r"\./lossless-panel\.[0-9a-f]{16}\.js",
               r"\./lossless-worker\.[0-9a-f]{16}\.js",
@@ -57,11 +58,17 @@ def stage_current_shell(root, target, *, include_worker):
         if route in immutable and name.split(".")[-2]!=digest[:16]:
             raise AssertionError("Immutable filename digest mismatch: "+route)
         bodies[name]=raw
-    loader,panel,lossless_panel,lossless_worker,_=(route[2:] for route in immutable)
+    detector,loader,panel,lossless_panel,lossless_worker,_=(route[2:] for route in immutable)
     html=bodies["index.html"].decode("utf-8")
     scripts=re.findall(r'<script\s+src="([^"]+)"',html)
-    if len(scripts)!=4 or set(scripts)!={"layout_fixer_detection.js","app.js",loader,lossless_panel}:
+    if scripts!=[detector,"app.js",loader,lossless_panel]:
         raise AssertionError("Current HTML script closure differs from pinned shell")
+    # The basic editor also supports direct local file URLs. An essential script
+    # with cross-origin SRI can be blocked on opaque file origins. Preserve the
+    # existing classic deferred script; the installed graph pins its exact bytes.
+    detector_tag=f'<script src="{detector}" defer>'
+    if html.count(detector_tag)!=1:
+        raise AssertionError("Current detector URL/order mismatch")
     loader_source=bodies[loader].decode("utf-8")
     binding=re.findall(r"script\.src=new URL\('([^']+)',document\.baseURI\)\.href",loader_source)
     sri="sha256-"+base64.b64encode(hashlib.sha256(bodies[panel]).digest()).decode("ascii")

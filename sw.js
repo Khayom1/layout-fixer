@@ -1,40 +1,40 @@
 "use strict";
 // Bump this whenever the deployed shell files change.
-const SHELL_REVISION = "prototype-65-ambiguity-disclosure";
+const SHELL_REVISION = "prototype-66-draft-detector-parity";
 const SCOPE = new URL(self.registration.scope);
 const SCOPE_CACHE_PREFIX = "layout-fixer-shell:" + encodeURIComponent(SCOPE.href) + ":";
 const CACHE_NAME = SCOPE_CACHE_PREFIX + SHELL_REVISION;
 // Retire only explicit known predecessor revisions. An installing/waiting
 // future worker may already have staged its own cache during activation.
-const RETIRED_REVISIONS = ["6","prototype-15-recovered","prototype-21-compiled-clipboard","prototype-22-ingest-lifecycle","prototype-23-shell-integrity","prototype-24-ingest-undo","prototype-25-explicit-repair","prototype-26-picker-admission","prototype-27-ime-events","prototype-28-history-focus","prototype-29-review-undo","prototype-30-clear-confirm","prototype-31-literal-input","prototype-32-physical-ime","prototype-33-profile-chooser","prototype-34-last-word-boundary","prototype-35-lossless-chooser","prototype-36-download-lifetime","prototype-37-maskable-ingest","prototype-38-copy-visibility","prototype-39-accent-contrast","prototype-40-control-boundaries","prototype-41-touch-targets","prototype-42-editor-actions","prototype-45-recovered-editor","prototype-46-tool-targets","prototype-47-lossless-status","prototype-48-editor-admission","prototype-49-tool-admission","prototype-50-tajik-selection","prototype-51-history-visibility","prototype-52-control-semantics","prototype-53-no-result-swap","prototype-54-ime-input","prototype-55-download-visibility","prototype-56-editor-quota","prototype-57-review-direction","prototype-58-empty-paste","prototype-59-paste-guidance","prototype-60-history-durability","prototype-61-keyboard-preview","prototype-62-loader-focus","prototype-63-workflow-help","prototype-64-capability-fallback"];
+const RETIRED_REVISIONS = ["6","prototype-15-recovered","prototype-21-compiled-clipboard","prototype-22-ingest-lifecycle","prototype-23-shell-integrity","prototype-24-ingest-undo","prototype-25-explicit-repair","prototype-26-picker-admission","prototype-27-ime-events","prototype-28-history-focus","prototype-29-review-undo","prototype-30-clear-confirm","prototype-31-literal-input","prototype-32-physical-ime","prototype-33-profile-chooser","prototype-34-last-word-boundary","prototype-35-lossless-chooser","prototype-36-download-lifetime","prototype-37-maskable-ingest","prototype-38-copy-visibility","prototype-39-accent-contrast","prototype-40-control-boundaries","prototype-41-touch-targets","prototype-42-editor-actions","prototype-45-recovered-editor","prototype-46-tool-targets","prototype-47-lossless-status","prototype-48-editor-admission","prototype-49-tool-admission","prototype-50-tajik-selection","prototype-51-history-visibility","prototype-52-control-semantics","prototype-53-no-result-swap","prototype-54-ime-input","prototype-55-download-visibility","prototype-56-editor-quota","prototype-57-review-direction","prototype-58-empty-paste","prototype-59-paste-guidance","prototype-60-history-durability","prototype-61-keyboard-preview","prototype-62-loader-focus","prototype-63-workflow-help","prototype-64-capability-fallback","prototype-65-ambiguity-disclosure"];
 const APP_SHELL = [
   "./",
   "./index.html",
   "./app.js",
-  "./layout_fixer_detection.js",
+  "./layout_fixer_detection.497971c867ee0c37.js",
   "./lossless-worker.d47dea7070e50e09.js",
   "./lossless-panel.8721174f7fe3a72f.js",
   "./manifest.webmanifest",
   "./assets/icon.svg",
   "./assets/layout-fixer-hero.svg",
-  "./physical-panel.ee775f64b6ff65f2.js",
-  "./physical-loader.c4978a7536c53b60.js",
+  "./physical-panel.911008d54f0be420.js",
+  "./physical-loader.0d41ce9ae5243e0f.js",
   "./assets/icon-maskable.62549ebe808aa271.svg"
 ].map(path => new URL(path, SCOPE).href);
 const SHELL_DOCUMENT = new URL("./index.html", SCOPE).href;
 const SHELL_URLS = new Set(APP_SHELL);
 const SHELL_DIGESTS = new Map(Object.entries({
-  "./": "7b850e057498d85a0e625f59229f4cf1352fddf89fc6c5957e6b6d09fcc8a4b0",
-  "./index.html": "7b850e057498d85a0e625f59229f4cf1352fddf89fc6c5957e6b6d09fcc8a4b0",
+  "./": "a105163189bb650dc716b13c507efcfe5ba24c0a76876f53f60a07d11f66a7e7",
+  "./index.html": "a105163189bb650dc716b13c507efcfe5ba24c0a76876f53f60a07d11f66a7e7",
   "./app.js": "306efa54de41be9f90c8bb912bdcf2b170e2a664b4ffce3514b95bad191a618b",
-  "./layout_fixer_detection.js": "1ac62dd595cb5fd641014504c3443f9d278cfe30c22f4ee39689576a746fe266",
+  "./layout_fixer_detection.497971c867ee0c37.js": "497971c867ee0c37127996d5309c63af92f926d6d7024e8722bdc61289b7327a",
   "./lossless-worker.d47dea7070e50e09.js": "d47dea7070e50e09e74488c8d6d1f67d859c787fae22ee106d6aae39e8e8d29b",
   "./lossless-panel.8721174f7fe3a72f.js": "8721174f7fe3a72f252d15e4ee55ec070931a696abc8a2ce4bced5f9f07f0a89",
   "./manifest.webmanifest": "14be93a39da0ff0c625950a880e906362ea41ee474b03400dccf2cb8bc9cb13c",
   "./assets/icon.svg": "c56bd63547a1279390278e0553f270d9a768eaa490d6d5ea823229b969e79fbc",
   "./assets/layout-fixer-hero.svg": "3647d8f044cfb4a6dbb230ad81292b30165a1ef5d1cc5b205f67d3d40c210eee",
-  "./physical-panel.ee775f64b6ff65f2.js": "ee775f64b6ff65f26633bbd799fdb85980695539c9671e7af6bcc825bfe5b1fd",
-  "./physical-loader.c4978a7536c53b60.js": "c4978a7536c53b6041a0ddb72827bfaac75ee5047ff2d7fed71ead173b8379c3",
+  "./physical-panel.911008d54f0be420.js": "911008d54f0be4206e4822985ccd7782257b2bdbf98438b97d1b9e384dfad836",
+  "./physical-loader.0d41ce9ae5243e0f.js": "0d41ce9ae5243e0f61cb76fe27af5c5a7d6faf91128c09f8b2c6f79c19693570",
   "./assets/icon-maskable.62549ebe808aa271.svg": "62549ebe808aa271aa68e577fd0e789ede2778631c4402706897af2f5e93961e"
 }).map(([path,digest])=>[new URL(path,SCOPE).href,digest]));
 
