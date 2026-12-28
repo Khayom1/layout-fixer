@@ -10,6 +10,7 @@ on:
       - "index.html"
       - "app.js"
       - "layout_fixer_detection.js"
+      - "layout_fixer_detection.*.js"
 
 permissions:
   contents: read

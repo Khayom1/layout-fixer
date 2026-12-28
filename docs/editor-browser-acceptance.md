@@ -225,3 +225,259 @@ Convert, Swap, Paste, Import, Download and Clear actions at 320/360 CSS
 pixels and 200% page zoom in all three interface languages. It does not
 invoke clipboard, file or destructive actions for those measurements.
 Actual native browser and physical touch verification remain outstanding.
+
+### Recovered editor interaction and accessible feedback
+
+The exact source-field Control+Enter or Meta+Enter shortcut converts once,
+without Shift/Alt or an additional primary modifier. Exact repeats are
+consumed without another conversion/history write; composing, previously
+handled and unrelated shortcuts are not captured. Localized visible help
+and the source-field keyboard shortcut metadata agree in EN/RU/TG.
+Existing result status is polite atomic generic feedback, text updates
+only on a changed state. Source/direction descriptions include existing
+layout and ambiguity guidance; unchanged privacy notice is not rewritten.
+No user-entered text is added to a live region. Recent conversion select,
+Clear, Open and Delete controls reserve 44 CSS px, wrapping long labels.
+The prepared native fixture measures each enabled history target across
+six narrow and three actual zoom contexts, using a single disposable tab
+row, restoring Off and preserving saved bytes. Existing real Ctrl+Enter
+and native keyboard focus checks remain, with extra synthetic real DOM
+chord and mutation checks. No current native, physical keyboard, device
+or screen-reader test has been executed.
+
+### Correction review targets and keyboard order (P45 follow-on fixture)
+
+The supplemental native fixture exercises the five enabled correction
+controls (Preview selection, Preview last word, Apply, Cancel and Undo) in
+English, Russian and Tajik at 320/360 CSS pixels and separately at actual
+200% page zoom: 45 additional prospective 44×44 CSS-pixel geometry/center
+and inset hit checks. The opened preview is also checked for horizontal
+overflow and correctly labelled before/after regions. W3C keyboard actions
+send genuine Tab from the focused review heading through Before, After,
+Apply and Cancel and check visible focus; genuine Enter cancels, applies
+and undoes a synthetic backward selection without altering unrelated
+text, saved history bytes or the privacy choice. The fixture reacquires
+a synthetic ordinary result after each context to keep subsequent
+delivery controls enabled. These checks do not use clipboard, user text,
+or an actual phone keyboard.
+
+The supplemental script is syntax-checked and independently source
+reviewed. Google Chrome for Testing and matching ChromeDriver
+159.0.8154.112 were acquired from the official exact release and the
+unchanged fixture attempted, but Chrome exited before creating a session:
+the local environment denied the browser's process-singleton socket.
+No native browser test in this follow-on ran; the earlier exact hosted
+P42 acceptance remains separate. No sandbox disabling or permission
+change was used. Fresh hosted Chromium, physical device and assistive
+technology acceptance remain required.
+
+### Physical and lossless file controls (next candidate)
+
+The separate physical mapping and lossless byte utilities now reserve 44 CSS
+pixel minimum targets for summaries, enabled actions, selects, native file
+inputs/file-selector buttons, and the physical read-only fingerprint field.
+They retain native disclosure/file selection and explicit review/permission
+behavior; dedicated control-line boundaries and focus indicators use the
+existing light/dark accessible palette. This is CSS only; conversion,
+storage, clipboard, IME and file lifetimes are unchanged.
+
+The native fixture prepares the isolated physical preview and checks thirteen
+enabled controls plus the initial three lossless controls across all six
+narrow locale/width and three desktop zoom contexts (plus the initial physical
+opener when visible). It does not open the OS picker, copy, download, or
+convert a lossless file. Actual W3C Tab focus through physical layout selects and lossless mode/file controls, computed native file-selector styles, and both
+palette boundaries are checked, with normal editor and history values
+preserved. Native execution is pending; source CSS tests and syntax are not
+phone, screen-reader, Chromium or WCAG conformance evidence.
+
+### Lossless file selection feedback (prospective)
+
+The admitted file's byte count stays visible in the generic localized selection
+status even after the one-shot input is retired. Zero bytes is a valid count.
+The filename and file contents are not included; replacing or clearing the
+selection removes its count. Repeated unchanged status projections leave the
+live-region text node untouched. The disposable native fixture checks this with
+a real WebDriver file assignment, a MutationObserver, and English, Russian,
+and Tajik language changes; these assertions are prepared, not executed on a
+new browser or physical device. The worker protocol and file limits are unchanged.
+
+### Explicit custom XKB profile acceptance (prospective)
+
+The isolated XKB observation fixture uses the exact generated four-state
+Tajik basic map from the pinned local image. It is test data, not a bundled
+platform claim. Its known Caps Lock Backslash difference from the Windows
+table is intentional. The existing in-memory import must stage without
+activating, validate explicitly, retain the Windows label, invalidate an old
+preview when changing targets and preserve the exact custom identifier and
+preview through all three locale choices. Removal clears the temporary
+profile and preview, and never modifies the main editor. Actual Node
+browser-shaped tests cover these actions; the native WebDriver fixture
+source uses a real file assignment and no clipboard or live keyboard
+interaction. Native execution and physical device support remain unverified.
+
+
+### Localized control names and applied light-theme state
+
+The ordinary direction group retains the exact visible abbreviations and
+pressed-button selection, while each button has an accessible name that
+expands its direction in English, Russian or Tajik. The automatic option also
+exposes its full localized purpose. The light-theme toggle uses a stable name
+and exposes its current pressed state, derived from the applied document
+theme and not the saved preference. If a preference write is refused, the
+theme still changes in this tab and its accessible state follows the actual
+theme; reload remains bound to the saved preference. No new preference keys,
+automatic writes, conversion or history changes.
+
+The offline app-entry tests verify the five exact names, current selection,
+all three locales, theme restoration and refused storage, and unchanged
+editor/history. The prepared native fixture checks WebDriver computed labels
+and actual keyboard activation/focus, single direction selection and theme
+state despite a synthetic theme-write failure on a disposable origin. This
+source fixture has not been executed in a native browser; computed-label
+support, OS assistive technology announcements and physical-device behavior
+remain separate acceptance gates.
+
+### Empty-result Swap is non-destructive (prospective)
+
+Swap with no result retains the existing localized feedback and does not
+advance the editor revision. It preserves the visible selection preview,
+one valid correction Undo (including backward selection and prior result),
+and an already-admitted pending paste or TXT read. Successful nonempty
+Swap remains unchanged, including the nonempty whitespace boundary and
+supersession of older pending ingest. Composition and page-visibility
+admission still run before the empty-result check. No history/storage or
+direction behavior changes. The Node tests reproduce three old-source
+failures and retain the existing nonempty behavior. The prepared browser
+fixture uses the actual DOM controls, all three locales and disposable
+synthetic clipboard/File adapters; it does not demonstrate real clipboard,
+picker, native browser, OS or physical-device execution.
+
+### Ordinary editor recovery from incomplete IME event sequences (prospective)
+
+The ordinary input handler now mirrors the existing conservative physical
+input policy: a composing flag or an intermediate composition input type
+protects the editor even when a compositionstart was not delivered. A
+generic input event cannot end that protection. An explicit
+non-composing, non-intermediate input can recover when compositionend was
+not delivered. The ordinary input's existing result invalidation and
+revision advancement remain unchanged. No earlier refused action is
+replayed: a fresh deliberate conversion, preview or edit is required.
+This covers reported input events, not every platform/IME event
+ordering or proof of physical keyboard behavior. Node uses synthetic
+event sequences; prepared native fixture dispatches actual DOM InputEvents
+and clicks without a real OS keyboard or permission.
+
+### Ordinary TXT download visibility lifetime (prospective)
+
+A deliberate ordinary TXT download now retains the exact observed visibility
+epoch, in addition to its existing editor revision, page lifetime and
+result value. Observed hiding and restoration during synchronous URL
+allocation or anchor insertion cannot revive the original admission or
+dispatch the generated anchor. The retired startup URL is released once,
+with no stale feedback or change to editor/history. Earlier dispatched
+downloads keep their existing cleanup timer; a fresh deliberate visible
+retry remains available. This is a defensive reentrant lifetime boundary,
+not a claim that normal browser URL allocation invokes application
+callbacks or that previously dispatched OS saves can be cancelled. Node
+uses synthetic adapter callbacks; the prepared native DOM fixture
+intercepts generated anchors and simulates visibility events, with no
+actual OS download or browser/device measurement.
+
+### Ordinary full-text conversion UTF-8 admission (prospective)
+
+Direct keyboard/OS input can bypass the separate explicit Paste and TXT
+reader limits. Ordinary full-text conversion now admits at most 2 MiB
+of UTF-8 input, using the same exact byte-count rule as Paste without
+allocating an encoded copy. Larger input remains intact for the user to
+split; the localized guidance is visible and associated with source and
+Convert. Refusal happens before editor revision, output, preview/Undo or
+history changes, whether invoked by the button or input shortcut. This
+is an input limit, not an output-size guarantee, nor a truncation or
+validation of malformed Unicode. Exact boundary and existing unpaired
+surrogate string behavior are retained. Explicit bounded selection preview
+remains independent. No claim of A35 latency or real OS paste: Node and
+prepared native DOM fixtures use generated boundary text in disposable
+contexts.
+
+The bound applies again to input produced by Swap. A valid input can
+expand to a larger result (for example, ASCII keyboard keys mapped to
+two-byte Cyrillic letters). The exact expanded output and Swap transfer
+remain available; a subsequent oversized full reverse conversion refuses
+without truncating that source. Split the text deliberately to continue.
+
+### Review direction context (local candidate)
+
+The focused review heading and Apply button now refer to the existing visible
+review direction through `aria-describedby`. This exposes the actual reviewed
+direction to assistive technology without embedding the selected text in either
+control's accessible name or description. It is especially relevant for AUTO,
+where the reviewed direction is determined from the selection rather than from
+a separately chosen explicit direction. No conversion, focus, Apply, Cancel,
+Undo, history or storage logic has changed.
+
+Local tests reproduce the missing relationship for both elements against the
+previous exact HTML; the editor fixture also verifies explicit and AUTO
+direction translations in English, Russian and Tajik without modifying the
+editor or history. The prepared native fixture checks DOM relationships, heading
+focus, localized direction and cancellation using synthetic text. Its source
+is syntax-checked only: native Chromium and screen-reader speech have not been
+verified for this candidate.
+
+### Empty clipboard text (local candidate)
+
+The explicit Paste control distinguishes the empty string returned by
+`Clipboard.readText()` from an admitted replacement. An empty string can mean
+the clipboard has no textual content; it does not clear the editor, existing
+result, review preview, Undo snapshot or recorded history. The localized notice
+says no text was available and nothing was replaced. Whitespace-only strings
+remain valid text, and a deliberately selected empty ordinary TXT file is still
+a valid import. Earlier/stale clipboard completions remain retired under the
+existing input admission policy.
+
+Against the exact previous app, four new data-preservation regressions fail;
+two controls pass. The revised local suite passes all six. A prepared
+native-DOM fixture uses only synthetic clipboard values, tests localized empty
+feedback, preserved selection Undo/result/history and actual whitespace, and
+does not request or read the user's OS clipboard. Native browser/physical
+device execution remains required.
+
+### Manual fallback after a rejected automatic clipboard read (local candidate)
+
+When the explicit Paste control cannot read the clipboard, the localized
+feedback now identifies the actual Input field and offers the standard
+keyboard shortcut (Ctrl/⌘+V) or touch-and-hold Paste command. It does not
+change focus, read the clipboard again, request permission or execute the
+suggested action automatically. Existing editor text, result, selection,
+correction Undo and history are retained; stale failures remain silent.
+Empty/nontext clipboard status, whitespace handling, IME and file import
+retain their existing admission behavior.
+
+Against the previous exact app, the three localized feedback assertions
+fail and the stale-operation control passes; the revised local tests pass
+all four. The prepared native-DOM fixture intercepts the clipboard read
+and supplies a synthetic permission rejection, checking that the newer
+focused control and editor values are retained without a retry. It does
+not use or grant access to the OS clipboard. Actual platform clipboard and
+screen-reader behavior still require native acceptance.
+
+### Device history durability feedback (local candidate)
+
+The history privacy live notice distinguishes the selected device-history
+preference from an actual stored result. If saved history is unavailable,
+it says that new entries stay in this tab. If a persistent conversion was
+attempted but its exact retained row has no confirmed saved entry, the notice
+says the latest conversion is in this tab and device saving was not
+confirmed. A later confirmed write does not backfill or erase earlier
+tab-only rows; an explicit deletion, clear, a new conversion or deliberate
+privacy choice retires the previous status. Off still records no new rows.
+The existing history write/admission and no-automatic-backfill logic is
+unchanged.
+
+Eight local cases fail against the previous exact app and pass after the
+change, covering three locales, actual synthetic read/write denial, observed
+storage divergence, successful later writes, deletion and Off. The prepared
+native-DOM fixture denies only the synthetic history storage write and
+checks exactly one attempted write per deliberate conversion, original
+saved data, localized status and retained result. It uses disposable
+synthetic text; native browser execution and assistive-technology behavior
+remain unverified.

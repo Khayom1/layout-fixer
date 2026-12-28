@@ -22,7 +22,7 @@ function loadEngine() {
     const conversion = source.split("\n").find(line => /^\s*function convertText\(/.test(line));
     assert.ok(start >= 0 && end > start && conversion,
         "Editor conversion entry point changed; update this benchmark rather than measuring substitute logic.");
-    const detection = require(path.join(root, "layout_fixer_detection.js"));
+    const detection = require(path.join(root, "layout_fixer_detection.497971c867ee0c37.js"));
     // Deliberately use only the exact map declarations and the pure conversion
     // entry point from this checkout, not editor handlers or DOM work.
     return new Function("window", source.slice(start, end) + "\n" + conversion +
@@ -108,7 +108,7 @@ console.log(JSON.stringify({
     benchmarkVersion:1, mode:quick?"quick-smoke":"full",
     node:process.version, platform:process.platform, arch:process.arch,
     cpu:os.cpus()[0]?.model, warmups,samples,
-    source:{appSHA256:sha256("app.js"),detectorSHA256:sha256("layout_fixer_detection.js"),losslessLibrarySHA256},
+    source:{appSHA256:sha256("app.js"),detectorSHA256:sha256("layout_fixer_detection.497971c867ee0c37.js"),losslessLibrarySHA256},
     shell:shellBudget(), timings:results,
     processRssBytesAfterTests:process.memoryUsage().rss,
     peakProcessRssKiB:process.platform==="linux"?process.resourceUsage().maxRSS:null,

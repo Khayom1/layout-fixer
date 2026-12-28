@@ -23,7 +23,7 @@ unrelated files or guarantee power-loss recovery.
 
 Select `us`, `ru` or `tg` for each layout. The original Caps Lock state defaults to `unknown`: where multiple possible key/modifier states imply different target characters, the converter preserves the original character and reports how many were ambiguous on standard error. Set `--caps off` or `--caps on` if you know the original state. For example, US `-` maps to Tajik `ғ` with Caps Lock off and `Ғ` with it on. Unrecognized characters, spaces and raw line endings are preserved. This is not translation, automatic language detection, or a guaranteed lossless codec.
 
-The bundled profile table describes 47 main printable ANSI key positions and four modifier states (base, Shift, Caps Lock, Caps Lock + Shift). It excludes numpad, extra ISO keys, AltGr, dead keys and mobile keyboard variants. References: [Microsoft Tajik keyboard (00000428)](https://learn.microsoft.com/en-us/globalization/keyboards/kbdtajik), [Unicode CLDR Tajik](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/tg.html), [Russian](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/ru.html), and [US English](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/en.html). The shared profile table and JavaScript library are tested locally for parity. The candidate offers an explicit, separate browser preview, with custom JSON import and copy, without changing existing editor text. Desktop Chromium verified the separate preview and explicit import while offline on the predecessor candidate. This does not certify native Windows hardware key input or physical mobile keyboards.
+The bundled profile table describes 47 main printable ANSI key positions and four modifier states (base, Shift, Caps Lock, Caps Lock + Shift). It excludes numpad, extra ISO keys, AltGr, dead keys and mobile keyboard variants. References: [Microsoft Tajik keyboard (00000428)](https://learn.microsoft.com/en-us/globalization/keyboards/kbdtajik), [Unicode CLDR Tajik](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/tg.html), [Russian](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/ru.html), and [US English](https://unicode.org/cldr/cldr-aux/charts/37/keyboards/layouts/en.html). The shared profile table and JavaScript library are tested locally for parity. The candidate offers an explicit, separate browser preview, with custom JSON import and copy, without changing existing editor text. Desktop Chromium verified the separate preview and explicit import while offline on the predecessor candidate. This does not certify native Windows hardware key input or physical mobile keyboards. When the separate browser preview leaves ambiguous characters unchanged, expand **Review unresolved glyphs** to see the distinct source glyphs actually encountered, with their possible target glyphs and Unicode code points. The status counts occurrences; the disclosure counts distinct types. This is manual review only: choose the original Caps Lock state only if known, and otherwise leave ambiguities unchanged. The disclosure is not a guarantee of complete conversion or reversibility.
 
 #### Verify a saved conversion (development follow-on)
 
@@ -230,3 +230,78 @@ when its observed regular-file identity matches the selected custom JSON
 profile. The check precedes the profile read and conversion/report writes;
 it cannot undo prior shell truncation or identify unexposed file identities.
 Named-file conversion and read-only verification do not write stdout.
+
+### Early custom-profile stream admission (local follow-on)
+
+For redirected physical conversion and the inspection/fingerprint reports,
+known unavailable stream descriptors now return status 2 before reading
+even a selected custom JSON profile. On POSIX this includes read-only output
+descriptors; no read or write probe is used. The same redirected descriptor
+checks still run again after mapping preparation and before document input.
+A valid output with an expected fingerprint mismatch retains status 1;
+valid terminal output, isolated Python operation, explicit in-process
+diagnostic captures and named-file/verification mapping order are unchanged.
+This prevents unnecessary local configuration I/O on an observed unavailable
+stream; it is not a data-disclosure claim or a promise that a later write
+succeeds. Windows retains its existing available-descriptor/binary-mode
+behavior without guessing POSIX access flags. Local synthetic tests use
+actual descriptors and a read witness; fresh native platform execution is
+required for new platform claims.
+
+### Explicit physical-panel foreground admission (local follow-on)
+
+The physical panel requires a visible, mounted page for explicit Import,
+Remove, Clear, Preview, Inspect and Fingerprint actions, in addition to the
+existing Copy admission. Retired-page input/composition events cannot revive
+composition state after the existing pagehide privacy reset. Hidden native
+file chooser return remains a separate one-time admission rule: a chooser may
+hide the page, but no hidden selection or hidden pending read stages JSON.
+
+A fingerprint request retains its exact single-flight owner until the actual
+digest promise settles, even after input/configuration changes, clear,
+visibility changes or pagehide. Such revocation clears pending disclosure;
+an observed hidden-visible round trip cannot publish the old result.
+A fresh visible action must be explicit, and a never-settling digest remains
+busy rather than creating unlimited additional work. The lazy loader similarly
+does not start on hidden/retired clicks or open/focus on a delayed load whose
+visibility scope was invalidated. Already loaded tools can be opened again
+by an explicit visible click.
+
+Only the immutable panel UI suffix and loader admission change; the physical
+conversion engine and canonical fingerprint computation are byte-exact.
+The new immutable assets, index and fixture manifest require a coordinated
+service-worker repin by L3. This local source and synthetic browser-test
+fixture does not claim native browser, OS IME, physical keyboard, clipboard
+or device acceptance.
+
+
+### Discover a validated profile catalog (CLI follow-on)
+
+The metadata-only discovery command lists the exact built-in Windows
+identifiers and the optional custom profile identifiers before choosing a
+source/target pair. It neither reads stdin nor converts, fingerprints or
+writes a selected document. An invalid custom file fails as a whole; the
+existing observed descriptor/alias admission after successful argument
+parsing and strict UTF-8 JSON validation are reused. Shell truncation before
+launch remains outside these checks. Only an optional `--profiles` file is allowed with this mode;
+source, target, Caps Lock, fingerprint and document options are rejected.
+
+```bash
+python3 layout_profiles.py --list-profiles
+python3 layout_profiles.py --list-profiles --profiles tests/fixtures/tj-xkb-basic-evdev.json
+```
+
+The stable `LF-PROFILE-CATALOG-1` JSON object contains `positionCount`,
+`capsModes` and `profiles` records with `id`, `origin` and `klid`.
+Bundled IDs are in US, Russian, Tajik order with origin `windows-bundled`
+and their exact validated KLIDs. Custom IDs follow in lexical order,
+origin `custom`, `klid: null`; the program never guesses an OS keyboard
+or exposes glyph rows. The existing TJ-XKB fixture represents the pinned
+local evdev/pc105/tj/basic observation (47 shared positions, four states);
+its Caps Lock Backslash difference from the bundled Windows Tajik map is
+intentional. This is an explicit custom configuration example, not proof
+of all Linux, ISO, AltGr or mobile keyboard variants.
+
+An exact pair/fingerprint remains a separate deliberate operation. No
+default table, selected mapping, fingerprint schema, browser shell or
+native keyboard behavior changes. Fresh native CLI acceptance is required.

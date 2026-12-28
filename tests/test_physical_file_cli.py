@@ -287,6 +287,97 @@ class PhysicalFileCli(unittest.TestCase):
         self.assertEqual(out.getvalue(),"")
 
 
+class PhysicalProfileStreamAdmission(unittest.TestCase):
+    def custom_profile(self, root):
+        import json
+        data = profiles.load_profiles()
+        custom = {"version": 1, "keys": data["keys"], "profiles":
+                  [{"id": "custom", "states": data["profiles"]["us"]["states"]}]}
+        profile = root / "synthetic-profile.json"
+        profile.write_text(json.dumps(custom), encoding="utf-8")
+        return profile
+
+    @unittest.skipUnless(os.name == "posix", "POSIX descriptor access-mode fixture")
+    def test_known_read_only_output_rejects_before_custom_profile_read(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            profile = self.custom_profile(root)
+            source, target = root / "source.txt", root / "target.txt"
+            source.write_bytes(b"synthetic-document")
+            target.write_bytes(b"existing-output")
+            original_profile = profile.read_bytes()
+            base = ["--source", "custom", "--target", "tg", "--profiles", str(profile)]
+            for flags in (["--inspect"], ["--fingerprint"], []):
+                with self.subTest(flags=flags):
+                    with source.open("rb") as inp, target.open("rb") as out, \
+                         patch("sys.stdin", inp), patch("sys.stdout", out), \
+                         contextlib.redirect_stderr(io.StringIO()) as err, \
+                         patch.object(profiles, "_read_custom_file", wraps=profiles._read_custom_file) as read:
+                        self.assertEqual(profiles.main(base + flags), 2)
+                        self.assertEqual(read.call_count, 0)
+                        self.assertEqual((inp.tell(), out.tell()), (0, 0))
+                    self.assertNotIn("synthetic-document", err.getvalue())
+                    self.assertNotIn("synthetic-profile", err.getvalue())
+            self.assertEqual(profile.read_bytes(), original_profile)
+            self.assertEqual(source.read_bytes(), b"synthetic-document")
+            self.assertEqual(target.read_bytes(), b"existing-output")
+
+    def test_missing_report_output_rejects_before_profile_read(self):
+        with tempfile.TemporaryDirectory() as name:
+            profile = self.custom_profile(Path(name))
+            base = ["--source", "custom", "--target", "tg", "--profiles", str(profile)]
+            for flag in ("--inspect", "--fingerprint"):
+                with self.subTest(flag=flag), patch("sys.stdout", None), \
+                     contextlib.redirect_stderr(io.StringIO()), \
+                     patch.object(profiles, "_read_custom_file", wraps=profiles._read_custom_file) as read:
+                    self.assertEqual(profiles.main(base + [flag]), 2)
+                    self.assertEqual(read.call_count, 0)
+
+    def test_redirected_recheck_after_profile_read_before_document(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            profile = self.custom_profile(root)
+            source, target = root / "source.txt", root / "target.txt"
+            source.write_bytes(b"synthetic-document")
+            target.write_bytes(b"existing-output")
+            base = ["--source", "custom", "--target", "tg", "--profiles", str(profile)]
+            read_profile = profiles._read_custom_file
+            with source.open("rb") as inp, target.open("r+b") as out, \
+                 patch("sys.stdin", inp), patch("sys.stdout", out), \
+                 contextlib.redirect_stderr(io.StringIO()):
+                # Output was observed writable at early admission, but ceases
+                # to be available during actual local mapping preparation.
+                def close_after_read(path):
+                    parsed = read_profile(path)
+                    out.close()
+                    return parsed
+                with patch.object(profiles, "_read_custom_file", side_effect=close_after_read) as read:
+                    self.assertEqual(profiles.main(base), 2)
+                    self.assertEqual(read.call_count, 1)
+                    self.assertEqual(inp.tell(), 0)
+            self.assertEqual(target.read_bytes(), b"existing-output")
+            self.assertEqual(source.read_bytes(), b"synthetic-document")
+
+    def test_actual_valid_custom_reports_and_redirected_conversion(self):
+        import json
+        with tempfile.TemporaryDirectory() as name:
+            profile = self.custom_profile(Path(name))
+            base = [sys.executable, "-I", "-B", str(SCRIPT), "--source", "custom",
+                    "--target", "tg", "--caps", "off", "--profiles", str(profile)]
+            converter = profiles.create_profile_converter(profiles.parse_custom_profiles(profile.read_text(encoding="utf-8")))
+            digest = converter.fingerprint("custom", "tg", "off")
+            for flag, expected in (("--inspect", converter.inspect("custom", "tg", "off")), ("--fingerprint", digest)):
+                result = subprocess.run(base + [flag], input=b"unused", capture_output=True, timeout=10)
+                self.assertEqual((result.returncode, result.stderr), (0, b""))
+                self.assertEqual(json.loads(result.stdout), expected)
+                denied = subprocess.run(base + [flag, "--expect-fingerprint", "0"*64],
+                                        input=b"unused", capture_output=True, timeout=10)
+                self.assertEqual((denied.returncode, denied.stdout), (1, b""))
+            data = b"q\r\n"
+            result = subprocess.run(base, input=data, capture_output=True, timeout=10)
+            self.assertEqual((result.returncode, result.stdout, result.stderr),
+                             (0, converter(data.decode(), "custom", "tg", "off")["text"].encode(), b""))
+
 class PhysicalCliAdmission(unittest.TestCase):
     def test_duplicate_options_reject_before_any_profile_document_or_destination_access(self):
         common = ["--source", "us", "--target", "tg"]
@@ -340,3 +431,112 @@ class PhysicalCliAdmission(unittest.TestCase):
             finally:
                 if proc.poll() is None:
                     proc.kill(); proc.wait()
+
+
+class PhysicalProfileCatalog(unittest.TestCase):
+    def command(self, *flags):
+        return [sys.executable, "-I", "-B", str(SCRIPT), "--list-profiles", *flags]
+
+    def test_catalog_builtins_without_consuming_open_stdin(self):
+        import json
+        with subprocess.Popen(self.command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE) as proc:
+            try:
+                self.assertEqual(proc.wait(timeout=5), 0)
+                result = json.loads(proc.stdout.read())
+                self.assertEqual(proc.stderr.read(), b"")
+            finally:
+                if proc.poll() is None:
+                    proc.kill(); proc.wait()
+        self.assertEqual(result, {
+            "schema": "LF-PROFILE-CATALOG-1", "positionCount": 47,
+            "capsModes": ["off", "on", "unknown"],
+            "profiles": [
+                {"id": "us", "origin": "windows-bundled", "klid": "00000409"},
+                {"id": "ru", "origin": "windows-bundled", "klid": "00000419"},
+                {"id": "tg", "origin": "windows-bundled", "klid": "00000428"},
+            ],
+        })
+
+    def test_custom_catalog_discovers_fixture_and_sorts_ids_without_rows(self):
+        import json
+        fixture = Path(__file__).parent / "fixtures" / "tj-xkb-basic-evdev.json"
+        actual = subprocess.run(self.command("--profiles", str(fixture)), input=b"not read",
+                                capture_output=True, timeout=10)
+        self.assertEqual((actual.returncode, actual.stderr), (0, b""))
+        self.assertEqual(json.loads(actual.stdout)["profiles"][-1],
+                         {"id":"tj-xkb-basic-evdev","origin":"custom","klid":None})
+        data = profiles.load_profiles()
+        custom = {"version":1,"keys":data["keys"],"profiles":[
+            {"id":"z-user-layout","states":data["profiles"]["tg"]["states"]},
+            {"id":"a-user-layout","states":data["profiles"]["us"]["states"]},
+        ]}
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name) / "custom.json"
+            path.write_text(json.dumps(custom,ensure_ascii=False),encoding="utf-8")
+            result = subprocess.run(self.command("--profiles", str(path)), capture_output=True, timeout=10)
+            self.assertEqual((result.returncode,result.stderr),(0,b""))
+            report = json.loads(result.stdout)
+            self.assertEqual(report["profiles"][-2:],
+                             [{"id":"a-user-layout","origin":"custom","klid":None},
+                              {"id":"z-user-layout","origin":"custom","klid":None}])
+            self.assertNotIn("states", result.stdout.decode())
+            self.assertNotIn(str(path), result.stdout.decode())
+            self.assertNotIn("sha256", result.stdout.decode())
+            path.write_bytes(b"{}")
+            bad = subprocess.run(self.command("--profiles", str(path)),capture_output=True,timeout=10)
+            self.assertEqual((bad.returncode,bad.stdout),(2,b""))
+
+    def test_catalog_incompatible_options_reject_before_profile_or_document_read(self):
+        for flags in (["--source","us"],["--target","tg"],["--caps","off"],["--expect-fingerprint","0"*64],
+                      ["--input-file","private-document.txt"],["--output-file","unused-output.txt"],
+                      ["--verify-output","private-saved.txt"],["--inspect"],["--fingerprint"],["--list-profiles"]):
+            with self.subTest(flags=flags), patch.object(profiles,"_read_custom_file",side_effect=AssertionError("profile read")), \
+                 patch.object(profiles,"_default_converter",side_effect=AssertionError("mapping opened")), \
+                 patch.object(profiles,"_read_regular_file",side_effect=AssertionError("document read")), \
+                 contextlib.redirect_stderr(io.StringIO()) as err, contextlib.redirect_stdout(io.StringIO()) as out:
+                with self.assertRaises(SystemExit) as exc:
+                    profiles.main(["--list-profiles","--profiles","private-profile.json",*flags])
+                self.assertEqual(exc.exception.code,2)
+                self.assertEqual(out.getvalue(),"")
+                self.assertNotIn("private-",err.getvalue())
+
+    def test_catalog_missing_output_rejects_before_custom_profile_read(self):
+        with patch("sys.stdout",None), contextlib.redirect_stderr(io.StringIO()), \
+             patch.object(profiles,"_read_custom_file",side_effect=AssertionError("profile read")):
+            self.assertEqual(profiles.main(["--list-profiles","--profiles","private-profile.json"]),2)
+
+    def test_catalog_selected_profile_alias_never_writes(self):
+        with tempfile.TemporaryDirectory() as name:
+            path=Path(name)/"custom.json"
+            data=profiles.load_profiles()
+            custom={"version":1,"keys":data["keys"],"profiles":[{"id":"sample","states":data["profiles"]["us"]["states"]}]}
+            import json
+            raw=json.dumps(custom).encode()
+            path.write_bytes(raw)
+            if not path.stat().st_ino:
+                self.skipTest("filesystem file identity unavailable")
+            for stream in ("stdout","stderr"):
+                with self.subTest(stream=stream), path.open("ab") as aliased:
+                    observed=os.fstat(aliased.fileno()); selected=path.stat()
+                    if not observed.st_ino or (observed.st_dev,observed.st_ino)!=(selected.st_dev,selected.st_ino):
+                        self.skipTest("Path/descriptor identity unavailable")
+                    kwargs={"stdout":subprocess.PIPE,"stderr":subprocess.PIPE}
+                    kwargs[stream]=aliased
+                    result=subprocess.run(self.command("--profiles",str(path)),timeout=10,**kwargs)
+                    self.assertEqual(result.returncode,2)
+                    self.assertEqual(getattr(result, "stderr" if stream=="stdout" else "stdout"), b"")
+                self.assertEqual(path.read_bytes(),raw)
+
+
+    @unittest.skipUnless(os.name == "posix", "POSIX descriptor access-mode fixture")
+    def test_catalog_known_read_only_output_rejects_before_profile_read(self):
+        with tempfile.TemporaryDirectory() as name:
+            path=Path(name)/"existing-output.txt"
+            path.write_bytes(b"untouched")
+            with path.open("rb") as out, patch("sys.stdout",out), \
+                 contextlib.redirect_stderr(io.StringIO()), \
+                 patch.object(profiles,"_read_custom_file",side_effect=AssertionError("profile read")):
+                self.assertEqual(profiles.main(["--list-profiles","--profiles","private-profile.json"]),2)
+                self.assertEqual(out.tell(),0)
+            self.assertEqual(path.read_bytes(),b"untouched")

@@ -411,8 +411,21 @@ def create_profile_converter(custom=None):
                 "ambiguous":ambiguous, "reverseMismatch":reverse_mismatch,
                 "changedReverseMismatch":changed_mismatch, "reverseOnlyRisk":reverse_only}
 
+    bundled_klids = {ident: bundled["profiles"][ident]["klid"] for ident in _PROFILE_IDS}
+
+    def catalog():
+        # Return metadata from this validated immutable mapping snapshot,
+        # not a system-layout probe or raw custom profile content.
+        entries = [{"id": ident, "origin": "windows-bundled", "klid": bundled_klids[ident]}
+                   for ident in _PROFILE_IDS]
+        entries.extend({"id": ident, "origin": "custom", "klid": None}
+                       for ident in sorted(data) if ident not in _PROFILE_IDS)
+        return {"schema": "LF-PROFILE-CATALOG-1", "positionCount": len(_KEYS),
+                "capsModes": list(_STATES), "profiles": entries}
+
     convert.inspect = inspect
     convert.fingerprint = fingerprint
+    convert.catalog = catalog
     return convert
 
 
@@ -483,10 +496,75 @@ class _StoreOnce(argparse.Action):
         setattr(namespace, self.dest, values)
 
 
+def _admit_redirected_streams():
+    """Observe current redirected descriptors without reading either stream."""
+    if sys.stdin is None or sys.stdout is None:
+        raise OSError("Redirected stream unavailable.")
+    source_fd, target_fd = sys.stdin.fileno(), sys.stdout.fileno()
+    source_info, target_info = os.fstat(source_fd), os.fstat(target_fd)
+    # A shared regular file can append or overwrite its own input even
+    # if the shell did not truncate it. Compare observed open-file
+    # identity, not paths, offsets or access modes. Unknown inode
+    # metadata is not evidence of an alias (notably on Windows).
+    if (stat.S_ISREG(source_info.st_mode) and stat.S_ISREG(target_info.st_mode) and
+            (source_fd == target_fd or
+             (source_info.st_ino > 0 and target_info.st_ino > 0 and
+              (source_info.st_dev, source_info.st_ino) ==
+              (target_info.st_dev, target_info.st_ino)))):
+        raise ValueError("Input and output refer to the same regular file.")
+    # POSIX descriptors can have valid metadata without the needed
+    # access. Reject known invalid redirection before reading stdin.
+    # Keep this standalone for the isolated (-I) CLI.
+    if os.name == "posix":
+        import fcntl
+        source_flags = fcntl.fcntl(source_fd, fcntl.F_GETFL)
+        target_flags = fcntl.fcntl(target_fd, fcntl.F_GETFL)
+        if ((source_flags & os.O_ACCMODE) not in (os.O_RDONLY, os.O_RDWR) or
+                (target_flags & os.O_ACCMODE) not in (os.O_WRONLY, os.O_RDWR) or
+                source_flags & getattr(os, "O_PATH", 0) or
+                stat.S_ISDIR(source_info.st_mode) or stat.S_ISDIR(target_info.st_mode)):
+            raise ValueError("Redirected stream access is unavailable.")
+
+
+def _admit_report_stdout():
+    """Reject known unavailable report output before opening a custom profile."""
+    if sys.stdout is None:
+        raise OSError("Output not available.")
+    try:
+        fd = sys.stdout.fileno()
+    except io.UnsupportedOperation:
+        # Explicit in-process captures have no OS descriptor; retain the
+        # existing fingerprint mismatch/report-write behavior in that case.
+        return
+    info = os.fstat(fd)
+    if stat.S_ISDIR(info.st_mode):
+        raise ValueError("Report output is unavailable.")
+    if os.name == "posix":
+        import fcntl
+        flags = fcntl.fcntl(fd, fcntl.F_GETFL)
+        if (flags & os.O_ACCMODE) not in (os.O_WRONLY, os.O_RDWR):
+            raise ValueError("Report output is unavailable.")
+
+
+def _write_metadata_report(report, failure):
+    try:
+        if sys.stdout is None:
+            raise OSError("Output not available.")
+        fd = sys.stdout.fileno()
+        if os.name == "nt" and not sys.stdout.isatty():
+            import msvcrt
+            msvcrt.setmode(fd, os.O_BINARY)
+        _write_all(fd, (json.dumps(report, ensure_ascii=True,
+                                 separators=(",", ":")) + "\n").encode("ascii"))
+    except (AttributeError, OSError, ValueError):
+        return _verify_report(2, failure)
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--source", required=True, action=_StoreOnce, help="Source profile ID")
-    parser.add_argument("--target", required=True, action=_StoreOnce, help="Target profile ID")
+    parser.add_argument("--source", action=_StoreOnce, help="Source profile ID (required except for --list-profiles)")
+    parser.add_argument("--target", action=_StoreOnce, help="Target profile ID (required except for --list-profiles)")
     parser.add_argument("--profiles", type=Path, action=_StoreOnce, help="Optional local custom profile JSON file")
     parser.add_argument("--caps", choices=_STATES, action=_StoreOnce,
                         help="Original Caps Lock state (default: unknown, preserve ambiguous glyphs)")
@@ -496,20 +574,31 @@ def main(argv=None):
     reports = parser.add_mutually_exclusive_group()
     reports.add_argument("--fingerprint", action="count", default=0, help="Print selected mapping identity without reading text")
     reports.add_argument("--inspect", action="count", default=0, help="Inspect selected mapping ambiguity and reverse risks without reading text")
+    reports.add_argument("--list-profiles", action="count", default=0, help="List validated bundled and optional custom profile metadata without reading text")
     parser.add_argument("--expect-fingerprint", action=_StoreOnce, help="Require an exact lowercase SHA-256 mapping identity")
     args = parser.parse_args(argv)
     # Refuse silently before reading any selected document or custom profile
     # if a non-truncating diagnostic redirect aliases a selected regular file.
     if _named_stream_alias(sys.stderr, (args.input_file, args.output_file, args.verify_output, args.profiles)):
         return 2
-    if args.fingerprint or args.inspect:
+    if args.fingerprint or args.inspect or args.list_profiles:
         if _redirected_diagnostic_alias((sys.stdout,)) or _named_stream_alias(sys.stdout, (args.profiles,)):
             return 2
     elif args.input_file is None and args.output_file is None and args.verify_output is None:
         if _redirected_diagnostic_alias((sys.stdin, sys.stdout)) or _named_stream_alias(sys.stdout, (args.profiles,)):
             return 2
-    if args.fingerprint > 1 or args.inspect > 1:
+    if args.fingerprint > 1 or args.inspect > 1 or args.list_profiles > 1:
         parser.error("Specify each physical profile option at most once.")
+    if args.list_profiles:
+        if any(value is not None for value in (args.source, args.target, args.caps,
+                                                args.expect_fingerprint, args.input_file,
+                                                args.output_file, args.verify_output)):
+            parser.error("--list-profiles accepts only an optional --profiles file.")
+    else:
+        missing = [name for name, value in (("--source", args.source), ("--target", args.target))
+                   if value is None]
+        if missing:
+            parser.error("the following arguments are required: " + ", ".join(missing))
     if args.caps is None:
         args.caps = "unknown"
     if args.expect_fingerprint is not None and not re.fullmatch(r"[0-9a-f]{64}", args.expect_fingerprint):
@@ -521,9 +610,27 @@ def main(argv=None):
             parser.error("--verify-output requires --input-file and excludes --output-file.")
     elif (args.input_file is None) != (args.output_file is None):
         parser.error("Specify both --input-file and --output-file or neither.")
+    # Admit known stream access before opening even the selected custom
+    # mapping. Named file/verification ordering is unchanged. This is an
+    # observed availability check, not a promise that a later write succeeds.
+    if args.fingerprint or args.inspect or args.list_profiles:
+        failure = ("Profile catalog could not be written." if args.list_profiles else
+                   "Fingerprint report could not be written." if args.fingerprint else "Profile inspection report could not be written.")
+        try:
+            _admit_report_stdout()
+        except (AttributeError, OSError, ValueError):
+            return _verify_report(2, failure)
+    elif args.input_file is None and args.output_file is None and args.verify_output is None:
+        try:
+            _admit_redirected_streams()
+        except (AttributeError, OSError, ValueError):
+            print("Input or output stream is unavailable.", file=sys.stderr)
+            return 2
     # Freeze and validate the mapping before reading text or inspecting destinations.
     try:
         converter = create_profile_converter(_read_custom_file(args.profiles)) if args.profiles else _default_converter()
+        if args.list_profiles:
+            return _write_metadata_report(converter.catalog(), failure)
         converter("", args.source, args.target, args.caps)
         if args.fingerprint or args.inspect or args.expect_fingerprint is not None:
             fingerprint = converter.fingerprint(args.source, args.target, args.caps)
@@ -531,18 +638,7 @@ def main(argv=None):
                 return _verify_report(1, "Selected profile fingerprint does not match.")
             if args.fingerprint or args.inspect:
                 report = fingerprint if args.fingerprint else converter.inspect(args.source, args.target, args.caps)
-                try:
-                    if sys.stdout is None:
-                        raise OSError("Output not available.")
-                    fd = sys.stdout.fileno()
-                    if os.name == "nt" and not sys.stdout.isatty():
-                        import msvcrt
-                        msvcrt.setmode(fd, os.O_BINARY)
-                    _write_all(fd, (json.dumps(report, ensure_ascii=True,
-                                             separators=(",", ":")) + "\n").encode("ascii"))
-                except (AttributeError, OSError, ValueError):
-                    return _verify_report(2, "Fingerprint report could not be written." if args.fingerprint else "Profile inspection report could not be written.")
-                return 0
+                return _write_metadata_report(report, failure)
     except (OSError, ValueError, RecursionError):
         parser.error("Invalid input, profile file, profile ID or modifier state")
     if args.output_file is not None:
@@ -559,32 +655,8 @@ def main(argv=None):
             parser.error("Output setup is unavailable.")
     elif args.verify_output is None:
         try:
-            if sys.stdin is None or sys.stdout is None:
-                raise OSError("Redirected stream unavailable.")
-            source_fd, target_fd = sys.stdin.fileno(), sys.stdout.fileno()
-            source_info, target_info = os.fstat(source_fd), os.fstat(target_fd)
-            # A shared regular file can append or overwrite its own input even
-            # if the shell did not truncate it. Compare observed open-file
-            # identity, not paths, offsets or access modes. Unknown inode
-            # metadata is not evidence of an alias (notably on Windows).
-            if (stat.S_ISREG(source_info.st_mode) and stat.S_ISREG(target_info.st_mode) and
-                    (source_fd == target_fd or
-                     (source_info.st_ino > 0 and target_info.st_ino > 0 and
-                      (source_info.st_dev, source_info.st_ino) ==
-                      (target_info.st_dev, target_info.st_ino)))):
-                raise ValueError("Input and output refer to the same regular file.")
-            # POSIX descriptors can have valid metadata without the needed
-            # access. Reject known invalid redirection before reading stdin.
-            # Keep this standalone for the isolated (-I) CLI.
-            if os.name == "posix":
-                import fcntl
-                source_flags = fcntl.fcntl(source_fd, fcntl.F_GETFL)
-                target_flags = fcntl.fcntl(target_fd, fcntl.F_GETFL)
-                if ((source_flags & os.O_ACCMODE) not in (os.O_RDONLY, os.O_RDWR) or
-                        (target_flags & os.O_ACCMODE) not in (os.O_WRONLY, os.O_RDWR) or
-                        source_flags & getattr(os, "O_PATH", 0) or
-                        stat.S_ISDIR(source_info.st_mode) or stat.S_ISDIR(target_info.st_mode)):
-                    raise ValueError("Redirected stream access is unavailable.")
+            # Repeat the same admission after mapping work, before document IO.
+            _admit_redirected_streams()
         except (AttributeError, OSError, ValueError):
             print("Input or output stream is unavailable.", file=sys.stderr)
             return 2

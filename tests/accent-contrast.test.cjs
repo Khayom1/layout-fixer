@@ -43,7 +43,7 @@ for(const theme of [":root",":root.light"]){
   test(theme+" interactive control boundaries contrast at least 3:1",()=>{
     const palette=rule(theme);
     const resolve=value=>value.startsWith("var(")?palette[value.slice(4,-1)]:value;
-    for(const selector of [".iconbtn,.btn,select",".clear-input,.copy-inline",".pane",".physical-panel textarea"]){
+    for(const selector of [".iconbtn,.btn,select",".clear-input,.copy-inline",".pane",".physical-panel textarea",".physical-panel summary,.lossless-file-panel summary","#physicalProfileFile,#losslessFile,#physicalFingerprintValue","#physicalProfileFile::file-selector-button,#losslessFile::file-selector-button"]){
       const border=resolve(rule(selector).border.split(" ").at(-1));
       for(const adjacent of ["--bg","--panel","--panel2"]){
         assert.ok(ratio(border,palette[adjacent])>=3,selector+" against "+adjacent);

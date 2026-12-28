@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),crypto=require('node:crypto');
 const manifest=require('./fixtures/profile-manifest.json'),bundle=fs.readFileSync(manifest.name,'utf8'),html=fs.readFileSync('index.html','utf8'),data=require('../keyboard_profiles.json');
 function fixture(missing=null,writeText=undefined,webCrypto=crypto.webcrypto,withGate=true){
- const events=new Map(), nodes=new Map(), doc={hidden:false,body:{},documentElement:{lang:'en'},addEventListener(n,fn){events.set('document:'+n,fn)},createElement(){return {value:'',textContent:''}},getElementById(id){if(id===missing)return null;return nodes.get(id)||null;}};
+ const events=new Map(), nodes=new Map(), doc={hidden:false,body:{},documentElement:{lang:'en'},addEventListener(n,fn){events.set('document:'+n,fn)},createElement(tag){return {tag,value:'',textContent:'',children:[],setAttribute(k,v){this[k]=v},append(...all){this.children.push(...all)}}},getElementById(id){if(id===missing)return null;return nodes.get(id)||null;}};
  const make=id=>{let disabled=false;const attrs=new Map(),ownEvents=new Map();return {id,value:'',textContent:'',hidden:id==='physicalPanel',get disabled(){return disabled},set disabled(value){disabled=value;if(value&&doc.activeElement===this)doc.activeElement=null},setAttribute(k,v){attrs.set(k,String(v))},getAttribute(k){return attrs.get(k)||null},focus(){if(!disabled)doc.activeElement=this},children:[],addEventListener(name,fn){ownEvents.set(name,fn);events.set(id+':'+name,fn)},replaceChildren(...all){this.children=all},cloneNode(){return make(id)},replaceWith(next){if(nodes.get(id)!==this)throw Error('detached');nodes.set(id,next);if(doc.activeElement===this)doc.activeElement=doc.body;},trigger(name,event){return ownEvents.get(name)?.(event||{preventDefault(){}})}}};
  for(const m of html.matchAll(/id="([^"]+)"/g))nodes.set(m[1],make(m[1]));
  for(const id of ['source','result'])nodes.get(id).value='existing '+id;
@@ -99,12 +99,13 @@ test('explicit fingerprint matches standalone engine; no document action or clip
  for(const locale of ['ru','tg','en']){f.language(locale);assert.equal(f.get('FingerprintValue').value,expected.sha256);assert.ok(f.get('FingerprintStatus').textContent.length>0);}
  assert.match(html,/id="physicalFingerprintValue" readonly/);
 });
-test('pending fingerprint invalidated on A-B-A selection; new owner wins',async()=>{
+test('pending fingerprint invalidated on A-B-A selection; fresh owner waits for old exact flight',async()=>{
  const pending=[];const f=fixture(null,undefined,{subtle:{digest:(alg,bytes)=>new Promise(resolve=>pending.push(()=>crypto.webcrypto.subtle.digest(alg,bytes).then(resolve)))}});
  const old=press(f,'Fingerprint');assert.equal(f.get('Fingerprint').getAttribute('aria-disabled'),'true');await press(f,'Fingerprint');assert.equal(pending.length,1);
  change(f,'To','ru');change(f,'To','tg');
+ await press(f,'Fingerprint');assert.equal(pending.length,1);pending[0]();await old;assert.equal(f.get('FingerprintValue').value,'');
  const current=press(f,'Fingerprint');assert.equal(pending.length,2);pending[1]();await current;
- const value=f.get('FingerprintValue').value;assert.match(value,/^[0-9a-f]{64}$/);pending[0]();await old;assert.equal(f.get('FingerprintValue').value,value);
+ const value=f.get('FingerprintValue').value;assert.match(value,/^[0-9a-f]{64}$/);
 });
 test('clear, pagehide and custom replacement invalidate pending digest; no stale disclosure',async()=>{
  for(const reset of [f=>press(f,'Clear'),f=>f.exit(),f=>{f.get('Json').value=custom();press(f,'Import');}]){
@@ -267,5 +268,133 @@ test('hidden-visible ABA revokes physical clipboard feedback but holds exact sha
   assert.equal(f.get('Copy').getAttribute('aria-disabled'),'false');
   const next=press(f,'Copy');finish();await next;assert.equal(writes,2);
   assert.match(f.get('CopyStatus').textContent,outcome==='resolve'?/Preview copied/:/Could not copy/);
+ }
+});
+
+test('executed local XKB fixture remains explicit custom selection, not a Windows replacement',async()=>{
+ const f=fixture(),raw=fs.readFileSync('tests/fixtures/tj-xkb-basic-evdev.json','utf8'),id='tj-xkb-basic-evdev';
+ const editor=[f.nodes.get('source').value,f.nodes.get('result').value];
+ await chooseFile(f,fileOf(raw));
+ assert.equal(f.get('Json').value,raw);assert.ok(!f.get('To').children.some(n=>n.value===id));
+ press(f,'Import');assert.equal(f.get('To').value,'tg');assert.equal(f.get('Output').value,'');
+ change(f,'From','us');change(f,'Caps','on');source(f,'\\');press(f,'Preview');
+ assert.equal(f.get('Output').value,'/');
+ change(f,'To',id);assert.equal(f.get('Output').value,'');press(f,'Preview');assert.equal(f.get('Output').value,'\\');
+ for(const [locale,windows] of [['ru','Таджикская (Windows)'],['tg','Тоҷикӣ (Windows)'],['en','Tajik (Windows)']]){
+  f.language(locale);assert.equal(f.get('To').value,id);assert.equal(f.get('Output').value,'\\');
+  assert.equal(f.get('To').children.find(x=>x.value==='tg').textContent,windows);
+  assert.equal(f.get('To').children.find(x=>x.value===id).textContent,id);
+ }
+ source(f,'|');press(f,'Preview');assert.equal(f.get('Output').value,'/');
+ change(f,'Caps','off');source(f,'wso-=m');press(f,'Preview');assert.equal(f.get('Output').value,'қҷҳғӯӣ');
+ press(f,'Remove');assert.ok(!f.get('To').children.some(x=>x.value===id));assert.equal(f.get('Output').value,'');
+ assert.deepEqual([f.nodes.get('source').value,f.nodes.get('result').value],editor);
+});
+
+test('hidden and retired physical click handlers cannot import/remove/clear/preview/inspect/digest',async()=>{
+ for(const retired of [false,true]){
+  let digestCalls=0;const f=fixture(null,undefined,{subtle:{digest:async(...args)=>{digestCalls++;return crypto.webcrypto.subtle.digest(...args)}}});
+  f.get('Json').value=custom();press(f,'Import');change(f,'To','my-layout');source(f,'wso-=m');press(f,'Preview');press(f,'Inspect');
+  if(retired)f.exit();else f.hidden(true);
+  f.get('Json').value=custom('different');
+  const before={json:f.get('Json').value,input:f.get('Input').value,output:f.get('Output').value,to:f.get('To').value,choices:f.get('To').children.map(n=>n.value),status:f.get('Status').textContent,imp:f.get('ImportStatus').textContent,inspect:f.get('InspectStatus').textContent};
+  for(const name of ['Import','Remove','Clear','Preview','Inspect','Fingerprint'])await press(f,name);
+  assert.deepEqual({json:f.get('Json').value,input:f.get('Input').value,output:f.get('Output').value,to:f.get('To').value,choices:f.get('To').children.map(n=>n.value),status:f.get('Status').textContent,imp:f.get('ImportStatus').textContent,inspect:f.get('InspectStatus').textContent},before);
+  assert.equal(digestCalls,0);assert.equal(f.get('FingerprintValue').value,'');
+  if(retired)f.show();else f.hidden(false);
+  await press(f,'Fingerprint');assert.equal(digestCalls,1);assert.match(f.get('FingerprintValue').value,/^[a-f0-9]{64}$/);
+  press(f,'Import');assert.ok(f.get('To').children.some(n=>n.value==='different'));
+ }
+});
+test('hidden-visible and pagehide/pageshow revoke pending digest disclosure while retaining one exact flight',async()=>{
+ for(const retired of [false,true])for(const outcome of ['resolve','reject']){
+  const pending=[],f=fixture(null,undefined,{subtle:{digest:(alg,bytes)=>new Promise((resolve,reject)=>pending.push(()=>outcome==='resolve'?crypto.webcrypto.subtle.digest(alg,bytes).then(resolve):reject(Error('fake denied'))))}});
+  const old=press(f,'Fingerprint');assert.equal(pending.length,1);
+  if(retired){f.exit();f.show();}else{f.hidden(true);f.hidden(false);}
+  assert.equal(f.get('FingerprintValue').value,'');assert.equal(f.get('FingerprintStatus').textContent,'');
+  assert.equal(f.get('Fingerprint').getAttribute('aria-disabled'),'true');
+  for(let i=0;i<5;i++)await press(f,'Fingerprint');assert.equal(pending.length,1);
+  pending[0]();await old;assert.equal(f.get('FingerprintValue').value,'');assert.equal(f.get('FingerprintStatus').textContent,'');
+  assert.equal(f.get('Fingerprint').getAttribute('aria-disabled'),'false');
+  const fresh=press(f,'Fingerprint');assert.equal(pending.length,2);pending[1]();await fresh;
+  if(outcome==='resolve')assert.match(f.get('FingerprintValue').value,/^[a-f0-9]{64}$/);else assert.match(f.get('FingerprintStatus').textContent,/unavailable/);
+ }
+});
+
+test('physical lazy loader cannot begin hidden or auto-open after observed visibility ABA',()=>{
+ const name=html.match(/<script src="(physical-loader\.[a-f0-9]+\.js)" defer><\/script>/)[1],code=fs.readFileSync(name,'utf8');
+ const handlers=new Map(),scripts=[];let focus=0;
+ const button={addEventListener(n,f){handlers.set('button:'+n,f)}},panel={hidden:true,open:false,querySelector(){return {focus(){focus++}}}},status={};
+ const doc={hidden:false,documentElement:{lang:'en'},baseURI:'https://layout.example/',getElementById(id){return {openPhysicalPanel:button,physicalPanel:panel,physicalLoadStatus:status}[id]},addEventListener(n,f){handlers.set('document:'+n,f)},createElement(){return {}},head:{appendChild(s){scripts.push(s)}}};
+ const ctx={document:doc,URL,window:{addEventListener(n,f){handlers.set('window:'+n,f)}},MutationObserver:class{observe(){}}};vm.runInNewContext(code,ctx);
+ const click=()=>handlers.get('button:click')(),hidden=value=>{doc.hidden=value;handlers.get('document:visibilitychange')?.()};
+ hidden(true);click();assert.equal(scripts.length,0);
+ hidden(false);click();assert.equal(scripts.length,1);
+ hidden(true);hidden(false);panel.hidden=false;scripts[0].onload();
+ assert.equal(panel.open,false);assert.equal(focus,0);
+ click();assert.equal(panel.open,true);assert.equal(focus,1);assert.equal(scripts.length,1);
+ panel.open=false;handlers.get('window:pagehide')();click();assert.equal(panel.open,false);assert.equal(focus,1);
+ handlers.get('window:pageshow')();click();assert.equal(panel.open,true);assert.equal(focus,2);
+});
+
+
+test('physical lazy load opens requested panel without stealing newer editor focus',()=>{
+ const name=html.match(/<script src="(physical-loader\.[a-f0-9]+\.js)" defer><\/script>/)[1],code=fs.readFileSync(name,'utf8');
+ function fixture(){
+  const handlers=new Map(),scripts=[],body={},source={id:'source'},other={id:'other'};let focused=0,disabled=false;
+  const button={addEventListener(n,f){handlers.set('button:'+n,f)},get disabled(){return disabled},set disabled(v){disabled=v;if(v&&doc.activeElement===button)doc.activeElement=body;}};
+  const summary={focus(){focused++;doc.activeElement=summary;}},panel={hidden:true,open:false,querySelector(){return summary;}},status={};
+  const doc={activeElement:button,body,hidden:false,documentElement:{lang:'en'},baseURI:'https://layout.example/',getElementById(id){return {openPhysicalPanel:button,physicalPanel:panel,physicalLoadStatus:status}[id]},addEventListener(n,f){handlers.set('document:'+n,f)},createElement(){return {}},head:{appendChild(s){scripts.push(s)}}};
+  const ctx={document:doc,URL,window:{addEventListener(n,f){handlers.set('window:'+n,f)}},MutationObserver:class{observe(){}}};vm.runInNewContext(code,ctx);
+  const click=()=>handlers.get('button:click')(),move=target=>{doc.activeElement=target;handlers.get('document:focusin')?.({target})};
+  return {doc,button,body,source,other,summary,panel,scripts,click,move,focused:()=>focused,finish(){panel.hidden=false;scripts.at(-1).onload();}};
+ }
+ for(const moving of ['source','source-body','already-source','another-control']){
+  const f=fixture();
+  if(moving==='already-source')f.move(f.source);
+  f.click();assert.equal(f.scripts.length,1);
+  if(moving==='source'||moving==='source-body')f.move(f.source);
+  if(moving==='source-body')f.move(f.body);
+  if(moving==='another-control')f.move(f.other);
+  const active=f.doc.activeElement;f.finish();
+  assert.equal(f.panel.open,true,moving);assert.equal(f.doc.activeElement,active,moving);assert.equal(f.focused(),0,moving);
+  f.panel.open=false;f.click();assert.equal(f.panel.open,true);assert.equal(f.doc.activeElement,f.summary);assert.equal(f.focused(),1);assert.equal(f.scripts.length,1);
+ }
+ const retained=fixture();retained.click();assert.equal(retained.doc.activeElement,retained.body);retained.finish();
+ assert.equal(retained.panel.open,true);assert.equal(retained.doc.activeElement,retained.summary);assert.equal(retained.focused(),1);
+});
+
+test('physical ambiguity disclosure lists only actual unresolved glyph types with possible outputs',()=>{
+ const f=fixture();source(f,'w-w.-=m');press(f,'Preview');
+ assert.equal(f.get('Output').value,'қ-қ.-=ӣ');assert.match(f.get('Status').textContent,/4/);
+ assert.equal(f.get('AmbiguityDetails').hidden,false);assert.equal(f.get('AmbiguityDetails').open,false);
+ assert.match(f.get('AmbiguityHeading').textContent,/3/);assert.match(f.get('AmbiguityHelp').textContent,/only if you know/);
+ const rows=f.get('AmbiguityList').children;
+ assert.deepEqual(rows.map(r=>Array.from(r.children.filter(n=>n.tag==='bdi'),n=>n.textContent)),[['-','Ғ','ғ'],['.','Ю','ю'],['=','Ӯ','ӯ']]);
+ for(const [l,label] of Object.entries({ru:'Неоднозначные символы',tg:'Аломатҳои номуайян',en:'Review unresolved glyphs'})){f.language(l);assert.ok(f.get('AmbiguityHeading').textContent.startsWith(label));assert.equal(f.get('AmbiguityList').children.length,3);assert.equal(f.get('Output').value,'қ-қ.-=ӣ');assert.match(f.get('AmbiguityHeading').textContent,/3/);}
+ change(f,'Caps','off');assert.equal(f.get('AmbiguityDetails').hidden,true);assert.equal(f.get('AmbiguityList').children.length,0);
+ press(f,'Preview');assert.equal(f.get('Output').value,'қғқюғӯӣ');assert.equal(f.get('AmbiguityDetails').hidden,true);
+ change(f,'Caps','unknown');press(f,'Preview');f.get('AmbiguityDetails').open=true;source(f,'w');assert.equal(f.get('AmbiguityDetails').hidden,true);assert.equal(f.get('AmbiguityDetails').open,false);
+ press(f,'Preview');assert.equal(f.get('AmbiguityList').children.length,0);assert.equal(f.get('Output').value,'қ');
+});
+test('physical custom ambiguity disclosure isolates Unicode glyphs and retires on exit',()=>{
+ const f=fixture();const rows=structuredClone(data.profiles.us.states);rows.base='א'+rows.base.slice(1);
+ f.get('Json').value=JSON.stringify({version:1,keys:data.keys,profiles:[{id:'rtl-layout',states:rows}]});press(f,'Import');change(f,'To','rtl-layout');source(f,'`');press(f,'Preview');
+ assert.equal(f.get('AmbiguityDetails').hidden,false);const row=f.get('AmbiguityList').children[0];const glyphs=row.children.filter(n=>n.tag==='bdi');
+ assert.ok(glyphs.some(n=>n.textContent==='א'&&n.dir==='auto'));assert.ok(row.children.some(n=>typeof n==='string'&&n.includes('U+05D0')));
+ const en=f.get('AmbiguityHelp').textContent;f.language('ru');assert.notEqual(f.get('AmbiguityHelp').textContent,en);f.language('tg');assert.notEqual(f.get('AmbiguityHelp').textContent,en);
+ f.get('AmbiguityDetails').open=true;press(f,'Remove');assert.equal(f.get('AmbiguityDetails').hidden,true);assert.equal(f.get('AmbiguityList').children.length,0);assert.equal(f.get('AmbiguityDetails').open,false);f.exit();assert.equal(f.get('AmbiguityDetails').hidden,true);assert.equal(f.get('AmbiguityList').children.length,0);assert.equal(f.get('Output').value,'');
+});
+
+test('ordinary profile JSON edits report unvalidated draft without changing an active preview',()=>{
+ const expected={en:'JSON draft changed. Validate and import to use it.',ru:'Черновик JSON изменён. Проверьте и импортируйте его.',tg:'Матни JSON тағйир ёфт. Барои истифода онро санҷед ва ворид кунед.'};
+ for(const language of ['en','ru','tg'])for(const failed of [false,true]){
+  const f=fixture();f.get('Json').value=custom();press(f,'Import');change(f,'To','my-layout');change(f,'Caps','off');source(f,'`');press(f,'Preview');
+  if(failed){f.get('Json').value='invalid';press(f,'Import');press(f,'Preview');}
+  f.language(language);assert.notEqual(f.get('ImportStatus').textContent,expected[language]);
+  const draft=custom('new-unvalidated','♣');f.get('Json').value=draft;f.get('Json').trigger('input');
+  assert.equal(f.get('ImportStatus').textContent,expected[language]);assert.equal(f.get('Json').value,draft);assert.equal(f.get('To').value,'my-layout');assert.equal(f.get('Output').value,'★');
+  assert.ok(!f.get('To').children.some(n=>n.value==='new-unvalidated'));f.get('Json').trigger('input');assert.equal(f.get('ImportStatus').textContent,expected[language]);
+  f.language(language==='en'?'ru':'en');f.language(language);assert.equal(f.get('ImportStatus').textContent,expected[language]);assert.equal(f.get('Json').value,draft);
  }
 });

@@ -1,10 +1,10 @@
 "use strict";
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),vm=require("node:vm"),test=require("node:test");
-const detection=require("../layout_fixer_detection.js");
+const detection=require("../layout_fixer_detection.497971c867ee0c37.js");
 const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
 const historyKey="layout-fixer-history-v41",modeKey="layout-fixer-history-mode-v1";
 function setup(){
- const nodes=new Map(),listeners=new Map();let active,denyWrite=false,blurTo=null,writes=0,onReplace=null;
+ const nodes=new Map(),listeners=new Map(),documentListeners=new Map();let active,denyWrite=false,blurTo=null,writes=0,onReplace=null;
  const element=()=>Object.assign(new EventTarget(),{
   value:"",textContent:"",children:[],attrs:{},classList:{add(){},remove(){},toggle(){}},
   setAttribute(k,v){this.attrs[k]=v;},focus(){active=this;},
@@ -13,14 +13,14 @@ function setup(){
  });
  const body=element();active=body;
  const get=id=>{if(!nodes.has(id)){const n=element();n.id=id;nodes.set(id,n);}return nodes.get(id);};
- const document={body,get activeElement(){return active;},getElementById:get,documentElement:element(),createElement:element,querySelectorAll:()=>[]};
+ const document={body,hidden:false,addEventListener(k,fn){const list=documentListeners.get(k)||[];list.push(fn);documentListeners.set(k,list);},get activeElement(){return active;},getElementById:get,documentElement:element(),createElement:element,querySelectorAll:()=>[]};
  const initial=[{input:"руддщ",output:"hello",direction:"ruEn"},{input:"цщкдв",output:"world",direction:"ruEn"}];
  const map=new Map([[historyKey,JSON.stringify(initial)],[modeKey,"persistent"]]);
  const localStorage={getItem:k=>map.get(k)??null,setItem(k,v){if(k===historyKey){writes++;if(denyWrite)throw Error("denied");}map.set(k,v);}};
  const window={LayoutFixerDetection:detection,confirm:()=>true,addEventListener(k,fn){listeners.set(k,fn);}};
  vm.runInNewContext(app,{document,window,localStorage,setTimeout:()=>0,clearTimeout(){}});
  const rows=()=>get("history").children.filter(r=>r.children.length===3);
- return {get,rows,active:()=>active,writes:()=>writes,fail:()=>{denyWrite=true;},blurTo:n=>{blurTo=n;},onReplace:fn=>{onReplace=fn;},map,
+ return {get,rows,body,visibility(hidden){document.hidden=hidden;for(const fn of documentListeners.get("visibilitychange")||[])fn();},active:()=>active,writes:()=>writes,fail:()=>{denyWrite=true;},blurTo:n=>{blurTo=n;},onReplace:fn=>{onReplace=fn;},map,
   language(v){get("uiLang").onchange({target:{value:v}});},
   event(k,e={}){listeners.get(k)?.(e);},
   remove(i){const b=rows()[i].children[2];b.focus();b.onclick();}
@@ -62,4 +62,12 @@ test("reentrant focus-related rerender cannot append duplicate stale rows",()=>{
  f.onReplace(()=>f.language("tg"));f.language("ru");
  assert.equal(f.rows().length,2);
  assert.equal(f.rows()[0].children[2].attrs["aria-label"],"Ҳазфи сабти таърихи 1");
+});
+
+test("history focus restoration cannot cross observed visibility or page ABA during rerender",()=>{
+ for(const change of [f=>{f.visibility(true);f.visibility(false);},f=>{f.event("pagehide");f.event("pageshow");}]){
+  const f=setup();f.rows()[0].children[2].focus();f.onReplace(()=>change(f));f.language("ru");
+  assert.equal(f.rows().length,2);assert.equal(f.active(),f.body);assert.equal(f.writes(),0);
+  f.rows()[0].children[2].focus();f.language("tg");assert.equal(f.active(),f.rows()[0].children[2]);
+ }
 });

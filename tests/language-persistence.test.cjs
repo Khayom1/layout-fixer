@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),test=require("node:test"),vm=require("node:vm");
-const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),detection=require("../layout_fixer_detection.js");
+const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),detection=require("../layout_fixer_detection.497971c867ee0c37.js");
 const key="layout-fixer-interface-language-v1", historyKey="layout-fixer-history-v41", historyModeKey="layout-fixer-history-mode-v1", themeKey="layout-fixer-theme";
 function storage(initial={}){
  const map=new Map(Object.entries(initial)),writes=[],reads=[];
@@ -13,7 +13,7 @@ function launch(store){
  const el=()=>Object.assign(new EventTarget(), {value:"",textContent:"",children:[],attributes:new Map(),classList:{add(v){sets.add(v);},remove(){},toggle(){return false;}},
  setAttribute(k,v){this.attributes.set(k,v);},focus(){},append(...items){this.children.push(...items);},replaceChildren(){this.children=[];}});
  const get=id=>{if(!nodes.has(id))nodes.set(id,el());return nodes.get(id);};
- const root=el();root.lang="en";
+ const root=el();root.lang="en";root.classList={add(v){sets.add(v);},contains(v){return sets.has(v);},toggle(v){if(sets.delete(v))return false;sets.add(v);return true;}};
  const labels=[Object.assign(get("convertBtn"),{dataset:{i18n:"convert"}})];
  vm.runInNewContext(app,{document:{getElementById:get,documentElement:root,createElement:el,querySelectorAll:()=>labels},
  window:{LayoutFixerDetection:detection,addEventListener:(k,fn)=>events[k]=fn},localStorage:store,setTimeout:()=>0,clearTimeout(){}});
@@ -51,4 +51,35 @@ test("denied reads use English and explicit choice still functions; no text pers
 });
 test("reloading after storage clear defaults to English with no new write",()=>{
  const s=storage({[key]:"tg"});assertLocale(launch(s),"tg");s.map.clear();assertLocale(launch(s),"en");assert.deepEqual(s.writes,[]);
+});
+
+
+test("light theme exposes applied pressed state, restored preference and denied storage without extra writes",()=>{
+ const labels={en:"Light theme",ru:"Светлая тема",tg:"Мавзӯи равшан"};
+ for(const saved of [null,"light","dark","invalid"]){
+  const s=storage(saved===null?{}:{[themeKey]:saved}),a=launch(s),button=a.get("themeBtn");
+  assert.equal(button.attributes.get("aria-pressed"),String(saved==="light"));
+  assert.equal(a.sets.has("light"),saved==="light");assert.deepEqual(s.writes,[]);
+  a.type("руддщ");a.get("ruEn").onclick();a.convert();const editor=[a.get("source").value,a.get("result").value,s.map.get(historyKey)];
+  for(const [lang,label] of Object.entries(labels)){
+   a.choose(lang);assert.equal(button.attributes.get("aria-label"),label);assert.equal(button.title,label);
+   assert.equal(button.attributes.get("aria-pressed"),String(a.sets.has("light")));
+   assert.deepEqual([a.get("source").value,a.get("result").value,s.map.get(historyKey)],editor);
+  }
+  s.denyWrite.add(themeKey);const previous=a.sets.has("light"),writes=s.writes.length;
+  button.onclick();assert.equal(a.sets.has("light"),!previous);
+  assert.equal(button.attributes.get("aria-pressed"),String(!previous));assert.equal(s.writes.length,writes);
+  assert.equal(s.map.get(themeKey),saved===null?undefined:saved);
+  assert.deepEqual([a.get("source").value,a.get("result").value,s.map.get(historyKey)],editor);
+  assert.equal(launch(s).get("themeBtn").attributes.get("aria-pressed"),String(previous));
+ }
+ const s=storage({[themeKey]:"light"});s.denyRead.add(themeKey);const a=launch(s);
+ assert.equal(a.get("themeBtn").attributes.get("aria-pressed"),"false");assert.equal(a.sets.has("light"),false);assert.deepEqual(s.writes,[]);
+ const clean=storage(),active=launch(clean),toggle=active.get("themeBtn");
+ toggle.onclick();assert.equal(toggle.attributes.get("aria-pressed"),"true");assert.equal(active.sets.has("light"),true);
+ assert.deepEqual(clean.writes,[[themeKey,"light"]]);assert.equal(launch(clean).get("themeBtn").attributes.get("aria-pressed"),"true");
+ toggle.onclick();assert.equal(toggle.attributes.get("aria-pressed"),"false");assert.equal(active.sets.has("light"),false);
+ assert.deepEqual(clean.writes,[[themeKey,"light"],[themeKey,"dark"]]);assert.equal(launch(clean).get("themeBtn").attributes.get("aria-pressed"),"false");
+ const markup=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+ assert.match(markup,/id="themeBtn"[^>]*aria-label="Light theme"[^>]*aria-pressed="false"/);
 });

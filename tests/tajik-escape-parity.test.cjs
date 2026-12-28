@@ -31,7 +31,7 @@ function loadBrowserEntryPoint() {
         localStorage: { getItem: () => null, setItem() {} },
     });
     context.window = context;
-    for (const name of ["layout_fixer_detection.js", "app.js"]) {
+    for (const name of ["layout_fixer_detection.497971c867ee0c37.js", "app.js"]) {
         const source = fs.readFileSync(path.join(__dirname, "..", name), "utf8");
         vm.runInContext(source, context, { filename: name });
     }

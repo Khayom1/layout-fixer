@@ -42,3 +42,22 @@ the feature do not enforce its new setting. Reload other open tabs after an
 update or privacy change.
 
 Automated tests exercise editor handlers using synthetic storage, conversion and tab fixtures. The December 26 merged source passed [desktop Chromium editor validation](https://github.com/Khayom1/layout-fixer/actions/runs/51895167555) and [composed browser validation](https://github.com/Khayom1/layout-fixer/actions/runs/51895167353). Physical-device, system clipboard and real-world multi-tab race behavior remain separate acceptance scopes.
+
+
+History Open, Delete, Clear and privacy selection require a visible active
+document. An observed hidden transition or page retirement invalidates an
+earlier action, including a hidden→visible transition while a replacement or
+clear confirmation is pending. Denied controls do not write stored rows or
+privacy preferences, replace the editor, or open another confirmation. A
+fresh deliberate action remains available when visible again. History focus
+recovery likewise requires the original visible presentation throughout
+rerender, including a reentrant blur that observes visibility or page ABA. This does not claim that the
+browser cannot change visibility without an observable event or supply an
+atomic cross-tab storage transaction.
+
+The synthetic app-entry regression covers hidden controls, visibility ABA
+during confirmation and during storage observation, then deliberate visible
+retry. The native fixture source intercepts synthetic lifecycle events and
+confirmation in a disposable profile; it separately retains actual native
+confirmation acceptance/cancellation checks. Native execution remains
+required; this is not OS focus/visibility or device proof.

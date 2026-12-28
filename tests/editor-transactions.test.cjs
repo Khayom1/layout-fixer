@@ -6,7 +6,7 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const { File } = require("node:buffer");
-const detection = require("../layout_fixer_detection.js");
+const detection = require("../layout_fixer_detection.497971c867ee0c37.js");
 const app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
 
 function deferred() {
@@ -15,9 +15,9 @@ function deferred() {
     return { promise, resolve, reject };
 }
 
-function setup(lang = "en", helper = detection, noReview = false, modelTextarea = false) {
+function setup(lang = "en", helper = detection, noReview = false, modelTextarea = false, missingCapability = null) {
     const nodes = new Map(), copies = [], downloads = [], revoked=[], clicks=[], downloadTimers=new Map();
-    let downloadFault=null, nextUrl=0, nextTimer=0, downloadHook=null;
+    let downloadFault=null, nextUrl=0, nextTimer=0, downloadHook=null, downloadStageHook=null;
     let history = [], historyRaw = null, historyWrites = 0;
     const root = { lang: "en" }, theme = new Set();
     root.classList = { add: value => theme.add(value), toggle(value) { if (theme.delete(value)) return false; theme.add(value); return true; } };
@@ -30,9 +30,10 @@ function setup(lang = "en", helper = detection, noReview = false, modelTextarea 
         replaceChildren() { this.children = []; },
         setAttribute(name, value) { this.attributes.set(name, value); }, focus() {}, click() {}, select() {},
     });
-    const get = id => { if(noReview && (id.startsWith("review") || id.startsWith("preview") || ["undoReviewBtn","applyReviewBtn","cancelReviewBtn"].includes(id)))return null; if (!nodes.has(id)) nodes.set(id, el()); return nodes.get(id); };
+    const get = id => { if(id==="selectionUnavailable"&&!markup.includes('id="selectionUnavailable"'))return null; if(noReview && (id.startsWith("review") || id.startsWith("preview") || ["undoReviewBtn","applyReviewBtn","cancelReviewBtn"].includes(id)))return null; if (!nodes.has(id)) nodes.set(id, el()); return nodes.get(id); };
     function makePicker(){const picker=el();picker.cloneNode=()=>makePicker();picker.replaceWith=next=>nodes.set("fileInput",next);return picker;}
     nodes.set("fileInput",makePicker());
+    if(missingCapability==="selection")get("source").setSelectionRange=undefined;
     if (modelTextarea) for (const id of ["source", "result"]) {
         let value = "";
         Object.defineProperty(get(id), "value", { get: () => value, set: text => { value = String(text).replace(/\r\n?/g, "\n"); } });
@@ -48,19 +49,26 @@ function setup(lang = "en", helper = detection, noReview = false, modelTextarea 
     }
     const convertLabel = Object.assign(get("convertBtn"), { dataset: { i18n: "convert" } });
     const txtHelp = Object.assign(get("ordinaryTxtHelp"), { dataset: { i18n: "ordinaryTxtHelp" } });
+    const convertHelp = Object.assign(get("ordinaryConvertHelp"), { dataset: { i18n: "ordinaryConvertHelp" } });
+    const sourceShortcut=Object.assign(get("sourceShortcut"),{dataset:{i18n:"shortcut"}});
+    get("workflowHelp").hidden=true;
+    if(get("reviewControls"))get("reviewControls").hidden=true;
+    const unavailable=get("selectionUnavailable");if(unavailable){unavailable.hidden=true;unavailable.dataset={i18n:"selectionUnavailable"};}
+    const workflowLabels=[["workflowHelpTitle","workflowHelpTitle"],["workflowHelpConvert","workflowHelpConvert"],["workflowHelpSelection","workflowHelpSelection"],["workflowHelpPhysical","workflowHelpPhysical"],["workflowHelpFiles","workflowHelpFiles"],["workflowHelpShortcut","shortcut"],["layoutMethodNote","layoutMethodNote"]].map(([id,key])=>Object.assign(get(id),{dataset:{i18n:key}}));
     const pending = [], windowEvents = new Map(), documentEvents=new Map();
     let documentHidden=false;
     const guide = Object.assign(el(), { dataset: { i18n: "tip2" } });
     vm.runInNewContext(app, {
+        Intl: missingCapability==="segmenter"?{}:missingCapability==="intl"?undefined:Intl,
         window: { LayoutFixerDetection: helper, addEventListener(name, callback) { windowEvents.set(name, callback); } },
-        document: { get hidden(){return documentHidden;}, addEventListener(name,callback){documentEvents.set(name,callback);}, documentElement: root, getElementById: get, body:{appendChild(){if(downloadFault==="append")throw Error("fixture append denial");}},
-            createElement: tag => {const node=el();if(tag==="a"){node.remove=()=>{};node.click=()=>{if(downloadFault==="click")throw Error("fixture click denial");clicks.push(node.href);downloadHook?.();};}return node;}, querySelectorAll: selector => selector === "[data-i18n]" ? [guide, convertLabel, txtHelp] : [] },
+        document: { get hidden(){return documentHidden;}, addEventListener(name,callback){documentEvents.set(name,callback);}, documentElement: root, getElementById: get, body:{appendChild(){if(downloadFault==="append")throw Error("fixture append denial");downloadStageHook?.("append");}},
+            createElement: tag => {const node=el();if(tag==="a"){node.remove=()=>{};node.click=()=>{if(downloadFault==="click")throw Error("fixture click denial");clicks.push(node.href);downloadHook?.();};}return node;}, querySelectorAll: selector => selector === "[data-i18n]" ? [guide, convertLabel, txtHelp, sourceShortcut, convertHelp,...workflowLabels,...(unavailable?[unavailable]:[])] : [] },
         navigator: { clipboard: {
             readText() { const next = deferred(); pending.push(next); return next.promise; },
             async writeText(value) { copies.push(value); },
         } },
         localStorage: { getItem: key => key === "layout-fixer-history-v41" ? historyRaw : key === "layout-fixer-history-mode-v1" ? "persistent" : null, setItem(key, data) { if (key === "layout-fixer-history-v41") { historyWrites++; historyRaw = data; history = JSON.parse(data); } } },
-        URL: { createObjectURL(blob) { if(downloadFault==="url")throw Error("fixture URL denial");downloads.push(blob);return "blob:fixture/"+(++nextUrl); }, revokeObjectURL(url) {revoked.push(url);} },
+        URL: { createObjectURL(blob) { if(downloadFault==="url")throw Error("fixture URL denial");downloads.push(blob);const url="blob:fixture/"+(++nextUrl);downloadStageHook?.("url");return url; }, revokeObjectURL(url) {revoked.push(url);} },
         Blob, TextDecoder,
         setTimeout(fn,delay){const id=++nextTimer;if(delay===1000){if(downloadFault==="timer")throw Error("fixture timer denial");downloadTimers.set(id,fn);}return id;}, clearTimeout(id){downloadTimers.delete(id);},
     });
@@ -76,7 +84,7 @@ function setup(lang = "en", helper = detection, noReview = false, modelTextarea 
     const select = (read, size = 20) => choose({ size, arrayBuffer: () => Promise.resolve(read).then(value => new TextEncoder().encode(value).buffer) });
     get("uiLang").onchange({ target: { value: lang } });
     type("руддщ"); click("convertBtn");
-    return { get, click, type, toast, guide, select, choose, openPicker, deliver, pending, copies, downloads, revoked, clicks, downloadTimers, failDownload(mode){downloadFault=mode;},onDownload(fn){downloadHook=fn;},expireDownloads(){for(const [id,fn] of [...downloadTimers]){downloadTimers.delete(id);fn();}}, root, theme, markup, page(name) { windowEvents.get(name)?.({persisted:true}); }, visible(value){documentHidden=!value;documentEvents.get("visibilitychange")?.({});}, history: () => history, historyWrites: () => historyWrites };
+    return { get, click, type, toast, guide, select, choose, openPicker, deliver, pending, copies, downloads, revoked, clicks, downloadTimers, failDownload(mode){downloadFault=mode;},onDownload(fn){downloadHook=fn;},onDownloadStage(fn){downloadStageHook=fn;},expireDownloads(){for(const [id,fn] of [...downloadTimers]){downloadTimers.delete(id);fn();}}, root, theme, markup, page(name) { windowEvents.get(name)?.({persisted:true}); }, visible(value){documentHidden=!value;documentEvents.get("visibilitychange")?.({});}, history: () => history, historyWrites: () => historyWrites };
 }
 
 test("an older import cannot replace a newer accepted import or change its picker and toast", async () => {
@@ -312,9 +320,9 @@ test("changing the interface language updates accessible names without resetting
     f.type(raw);
     const oldHistory = f.history().slice();
     for (const [language, convert, labels] of [
-        ["tg", "↗ Ислоҳи матн", ["Забони интерфейс", "Иваз кардани мавзӯъ", "Кумак", "Пок кардани матни воридшуда", "Самти табдил"]],
-        ["ru", "↗ Исправить текст", ["Язык интерфейса", "Переключить тему", "Справка", "Очистить ввод", "Направление преобразования"]],
-        ["en", "↗ Convert text", ["Interface language", "Toggle theme", "Help", "Clear input", "Conversion direction"]],
+        ["tg", "↗ Ислоҳи матн", ["Забони интерфейс", "Мавзӯи равшан", "Кумак", "Пок кардани матни воридшуда", "Самти табдил"]],
+        ["ru", "↗ Исправить текст", ["Язык интерфейса", "Светлая тема", "Справка", "Очистить ввод", "Направление преобразования"]],
+        ["en", "↗ Convert text", ["Interface language", "Light theme", "Help", "Clear input", "Conversion direction"]],
     ]) {
         f.get("uiLang").onchange({ target: { value: language } });
         assert.equal(f.root.lang, language);
@@ -965,4 +973,501 @@ test("observed document hiding revokes in-flight reads across visibility ABA but
  const hiddenPicker=f.openPicker();let reads=0;f.visible(false);
  await f.deliver(hiddenPicker,{size:1,arrayBuffer(){reads++;return Promise.resolve(new ArrayBuffer(1));}});f.visible(true);
  assert.equal(reads,0);assert.equal(f.get("source").value,"fresh chooser return");
+});
+
+test("exact source shortcut rejects repeats and extra chords and has localized scope",()=>{
+  for(const [lang,label] of Object.entries({en:"In input: Ctrl / ⌘ + Enter to convert",ru:"В поле ввода: Ctrl / ⌘ + Enter — преобразовать",tg:"Дар майдони воридкунӣ: Ctrl / ⌘ + Enter барои табдил"})){
+    const f=setup(lang);f.click("ruEn");
+    const key=attrs=>{let prevented=false;f.get("source").onkeydown({key:"Enter",preventDefault(){prevented=true},...attrs});return prevented;};
+    for(const [attrs,consumed] of [[{ctrlKey:true,repeat:true},true],[{ctrlKey:true,shiftKey:true},false],[{ctrlKey:true,altKey:true},false],[{ctrlKey:true,metaKey:true},false],[{metaKey:true,shiftKey:true},false],[{ctrlKey:true,defaultPrevented:true},false],[{ctrlKey:true,isComposing:true},false],[{ctrlKey:true,keyCode:229},false],[{},false],[{ctrlKey:true,key:"a"},false]]){
+      f.type("цщкдв");const writes=f.historyWrites();
+      assert.equal(key(attrs),consumed);assert.equal(f.get("result").value,"",JSON.stringify(attrs));assert.equal(f.historyWrites(),writes);
+    }
+    f.get("source").dispatchEvent(new Event("compositionstart"));
+    const before=f.historyWrites();assert.equal(key({ctrlKey:true}),false);assert.equal(f.historyWrites(),before);
+    f.get("source").dispatchEvent(new Event("compositionend"));
+    for(const modifier of ["ctrlKey","metaKey"]){
+      f.type("цщкдв");const writes=f.historyWrites();assert.equal(key({[modifier]:true}),true);
+      assert.equal(f.get("result").value,"world");assert.equal(f.historyWrites(),writes+1);
+      assert.equal(key({[modifier]:true,repeat:true}),true);assert.equal(f.historyWrites(),writes+1);
+    }
+    assert.equal(f.get("sourceShortcut").textContent,label);f.click("helpBtn");assert.equal(f.get("workflowHelp").hidden,false);assert.equal(f.get("workflowHelpShortcut").textContent,label);f.click("helpBtn");assert.equal(f.get("workflowHelp").hidden,true);
+  }
+  const html=setup().markup,tag=id=>html.match(new RegExp('<[^>]+id="'+id+'"[^>]*>'))[0];
+  assert.match(tag("source"),/aria-keyshortcuts="Control\+Enter Meta\+Enter"/);
+  assert.match(tag("convertBtn"),/aria-describedby="sourceShortcut ordinaryConvertHelp"/);
+});
+test("generic result and history privacy feedback only rewrites on actual text changes",()=>{
+ const f=setup("en");f.click("ruEn");
+ const record=id=>{const e=f.get(id),log=[];let value=e.textContent;Object.defineProperty(e,"textContent",{get:()=>value,set(v){value=v;log.push(v)}});return log;};
+ const res=record("resultStatus"),privacy=record("historyPrivacyNotice"),hint=record("detectLabel");
+ for(const value of ["р","ру","руддщ"])f.type(value);
+ assert.deepEqual(res,["Not converted"]);assert.deepEqual(hint,[]);
+ f.click("convertBtn");
+ assert.deepEqual(res,["Not converted","Converted"]);assert.deepEqual(privacy,[]);
+ const count=f.historyWrites();f.get("uiLang").onchange({target:{value:"en"}});
+ assert.deepEqual(res,["Not converted","Converted"]);assert.deepEqual(privacy,[]);assert.deepEqual(hint,[]);
+ assert.equal(f.historyWrites(),count);assert.equal(f.get("result").value,"hello");
+ f.get("uiLang").onchange({target:{value:"ru"}});
+ assert.equal(res.length,3);assert.equal(privacy.length,1);assert.equal(hint.length,1);
+ f.get("uiLang").onchange({target:{value:"ru"}});
+ assert.equal(res.length,3);assert.equal(privacy.length,1);assert.equal(hint.length,1);
+});
+test("editor live feedback describes existing controls without adding a live region for raw text",()=>{
+ const html=setup().markup,tag=id=>html.match(new RegExp('<[^>]+id="'+id+'"[^>]*>'))[0];
+ assert.match(tag("source"),/aria-describedby="inputLang sourceShortcut detectLabel ordinaryConvertHelp"/);
+ assert.match(tag("result"),/aria-describedby="outputLang resultCount resultStatus"/);
+ assert.match(tag("resultStatus"),/role="status" aria-live="polite" aria-atomic="true"/);
+ assert.match(tag("directionGroup"),/aria-describedby="detectLabel layoutMethodNote"/);
+ assert.doesNotMatch(tag("detectLabel"),/data-i18n|aria-live/);
+ assert.doesNotMatch(tag("result"),/aria-live|role="status"/);
+});
+
+test("ordinary editor clear and swap cannot discard an active composition; retry is explicit",()=>{
+ for(const [lang,message] of Object.entries({en:["Finish typing before changing the editor.","Finish typing before converting."],ru:["Завершите ввод перед изменением текста в редакторе.","Завершите ввод перед преобразованием."],tg:["Пеш аз тағйир додани матн навиштанро ба анҷом расонед.","Пеш аз табдил навиштанро ба анҷом расонед."]})){
+   for(const action of ["clearInputBtn","clearBtn","swapBtn","convertBtn"]){
+     const f=setup(lang),source=f.get("source");source.dispatchEvent(new Event("compositionstart"));
+     const before=editorState(f);selectRange(f,1,3,"backward");
+     f.click(action);assert.deepEqual(editorState(f),before,lang+" "+action);
+     assert.deepEqual([source.selectionStart,source.selectionEnd,source.selectionDirection],[1,3,"backward"]);
+     assert.equal(f.toast(),message[action==="convertBtn"?1:0]);
+     source.dispatchEvent(new Event("compositionend"));
+     assert.deepEqual(editorState(f),before,"must not replay automatically");
+     f.click(action);
+     if(action==="convertBtn"){assert.equal(f.historyWrites(),before.writes+1);assert.equal(f.get("result").value,"hello");}
+     else {assert.equal(source.value,action==="swapBtn"?"hello":"");assert.equal(f.get("result").value,"");assert.equal(f.historyWrites(),before.writes);}
+   }
+ }
+});
+test("hidden and retired page cannot invoke ordinary conversion/clear/swap or its shortcut",()=>{
+ for(const lifecycle of ["visibility","pagehide"])for(const action of ["clearInputBtn","clearBtn","swapBtn","convertBtn","shortcut"]){
+   const f=setup(),before=editorState(f),oldToast=f.toast();
+   if(lifecycle==="visibility")f.visible(false);else f.page("pagehide");
+   if(action==="shortcut"){let consumed=false;f.get("source").onkeydown({key:"Enter",ctrlKey:true,preventDefault(){consumed=true;}});assert.equal(consumed,false);}
+   else f.click(action);
+   assert.deepEqual(editorState(f),before,lifecycle+" "+action);assert.equal(f.toast(),oldToast);
+   if(lifecycle==="visibility")f.visible(true);else f.page("pageshow");
+   assert.deepEqual(editorState(f),before,"no replay");
+   f.click("convertBtn");assert.equal(f.historyWrites(),before.writes+1);
+ }
+});
+test("hidden or retired review cannot apply, undo or cancel; explicit visible retry is allowed",()=>{
+ for(const lifecycle of ["visibility","pagehide"])for(const action of ["applyReviewBtn","cancelReviewBtn","undoReviewBtn","previewSelectionBtn","previewLastWordBtn"]){
+   const f=setup();f.click("ruEn");f.type("руддщ цщкдв");selectRange(f,0,5);f.click("previewSelectionBtn");
+   if(action==="undoReviewBtn"){f.click("applyReviewBtn");assert.equal(f.get("undoReviewBtn").disabled,false);}
+   const before=editorState(f),reviewBefore=f.get("reviewBefore").textContent,panel=f.get("reviewPanel").hidden,undo=f.get("undoReviewBtn").disabled;
+   if(lifecycle==="visibility")f.visible(false);else f.page("pagehide");
+   f.click(action);assert.deepEqual(editorState(f),before,lifecycle+" "+action);assert.equal(f.get("reviewPanel").hidden,panel);assert.equal(f.get("reviewBefore").textContent,reviewBefore);assert.equal(f.get("undoReviewBtn").disabled,undo);
+   if(lifecycle==="visibility")f.visible(true);else f.page("pageshow");
+   assert.deepEqual(editorState(f),before);
+   if(action==="undoReviewBtn"){f.click(action);assert.equal(f.get("source").value,"руддщ цщкдв");}
+   else {f.click("applyReviewBtn");assert.equal(f.get("source").value,"hello цщкдв");}
+ }
+});
+
+const tajikSequenceHint={
+ en:"Select the whole two-character Tajik layout sequence (for example, ~g).",
+ ru:"Выделите всю двухсимвольную последовательность таджикской раскладки (например, ~g).",
+ tg:"Тамоми пайдарпаии дуаломатии раскладкаи тоҷикиро интихоб кунед (масалан, ~g)."
+};
+test("explicit selection cannot start inside any Tajik two-key escape",()=>{
+ for(const [lang,hint] of Object.entries(tajikSequenceHint))for(const key of "giquhjGIQUHJ"){
+  const f=setup(lang);f.click("enTg");f.type("A ~"+key+" Z");selectRange(f,3,4,"backward");
+  const before=editorState(f);f.click("previewSelectionBtn");
+  assert.equal(f.get("reviewPanel").hidden,true,lang+" ~"+key);
+  assert.equal(f.toast(),hint);
+  f.click("applyReviewBtn");assert.deepEqual(editorState(f),before);
+ }
+});
+test("explicit selection cannot end inside any Tajik two-key escape",()=>{
+ for(const [lang,hint] of Object.entries(tajikSequenceHint))for(const key of "giquhjGIQUHJ"){
+  const f=setup(lang);f.click("enTg");f.type("A ~"+key+" Z");selectRange(f,2,3);
+  const before=editorState(f);f.click("previewSelectionBtn");
+  assert.equal(f.get("reviewPanel").hidden,true,lang+" ~"+key);
+  assert.equal(f.toast(),hint);
+  f.click("applyReviewBtn");assert.deepEqual(editorState(f),before);
+ }
+});
+test("Tajik escape refusal preserves previous exact undo; full pair, standalone tilde and Russian keys remain available",()=>{
+ const f=setup();f.click("enTg");f.type("rf ~g");selectRange(f,0,2,"backward");f.click("previewSelectionBtn");f.click("applyReviewBtn");
+ assert.equal(f.get("source").value,"ка ~g");
+ selectRange(f,4,5);f.click("previewSelectionBtn");assert.equal(f.toast(),tajikSequenceHint.en);
+ assert.equal(f.get("undoReviewBtn").disabled,false);f.click("undoReviewBtn");
+ assert.equal(f.get("source").value,"rf ~g");assert.deepEqual([f.get("source").selectionStart,f.get("source").selectionEnd,f.get("source").selectionDirection],[0,2,"backward"]);
+ f.type("A ~~g Z");selectRange(f,2,3);f.click("previewSelectionBtn");assert.equal(f.get("reviewAfter").textContent,"Ё");f.click("cancelReviewBtn");
+ selectRange(f,3,5,"backward");f.click("previewSelectionBtn");assert.equal(f.get("reviewAfter").textContent,"ғ");f.click("applyReviewBtn");
+ assert.equal(f.get("source").value,"A ~ғ Z");f.click("undoReviewBtn");assert.equal(f.get("source").value,"A ~~g Z");
+ f.type("~x");selectRange(f,0,1);f.click("previewSelectionBtn");assert.equal(f.get("reviewAfter").textContent,"Ё");
+ f.click("enRu");f.type("~g");selectRange(f,1,2);f.click("previewSelectionBtn");assert.equal(f.get("reviewAfter").textContent,"п");
+ f.click("enTg");f.type("~\uFE0Fg");selectRange(f,2,3);f.click("previewSelectionBtn");assert.equal(f.get("reviewAfter").textContent,"п");
+});
+
+
+test("each localized direction has a full accessible name retaining exact visible abbreviation and pressed state",()=>{
+ const f=setup("en");f.click("enTg");
+ const before=[f.get("source").value,f.get("result").value,f.historyWrites()];
+ const labels={
+  en:["RU → EN — Russian to English","EN → RU — English to Russian","TJ → EN — Tajik to English","EN → TJ — English to Tajik","AUTO — Automatic detection"],
+  ru:["RU → EN — с русского на английский","EN → RU — с английского на русский","TJ → EN — с таджикского на английский","EN → TJ — с английского на таджикский","АВТО — Автоопределение"],
+  tg:["RU → EN — аз русӣ ба англисӣ","EN → RU — аз англисӣ ба русӣ","TJ → EN — аз тоҷикӣ ба англисӣ","EN → TJ — аз англисӣ ба тоҷикӣ","ХУДКОР — Муайянкунии худкор"]
+ };
+ const ids=["ruEn","enRu","tgEn","enTg","auto"];
+ for(const [lang,names] of Object.entries(labels)){
+  f.get("uiLang").onchange({target:{value:lang}});
+  assert.deepEqual(ids.map(id=>f.get(id).attributes.get("aria-label")),names);
+  assert.deepEqual(ids.map(id=>f.get(id).attributes.get("aria-pressed")),["false","false","false","true","false"]);
+  assert.deepEqual([f.get("source").value,f.get("result").value,f.historyWrites()],before);
+ }
+ for(let n=0;n<ids.length;n++){
+  f.click(ids[n]);
+  assert.deepEqual(ids.map(id=>f.get(id).attributes.get("aria-pressed")),ids.map((_,i)=>String(i===n)));
+ }
+ for(let i=0;i<ids.length;i++)assert.match(f.markup,new RegExp('id="'+ids[i]+'"[^>]*aria-label="'+labels.en[i]+'"'));
+});
+
+const nothingToSwap={en:"Nothing to swap",ru:"Нет текста для обмена",tg:"Барои иваз кардан натиҷа нест"};
+test("no-result Swap preserves active correction undo and preview in every locale",()=>{
+ for(const [lang,message] of Object.entries(nothingToSwap)){
+  const f=setup(lang);f.type("руддщ цщкдв");f.click("ruEn");f.click("convertBtn");
+  selectRange(f,0,5,"backward");f.click("previewSelectionBtn");f.click("applyReviewBtn");
+  assert.equal(f.get("result").value,"");assert.equal(f.get("undoReviewBtn").disabled,false);
+  selectRange(f,6,11,"backward");f.click("previewSelectionBtn");
+  const before=editorState(f),source=f.get("source");
+  const review=[f.get("reviewBefore").textContent,f.get("reviewAfter").textContent];
+  f.click("swapBtn");
+  assert.equal(f.toast(),message);
+  assert.deepEqual(editorState(f),before);
+  assert.equal(f.get("undoReviewBtn").disabled,false);
+  assert.equal(f.get("reviewPanel").hidden,false);
+  assert.deepEqual([f.get("reviewBefore").textContent,f.get("reviewAfter").textContent],review);
+  assert.deepEqual([source.selectionStart,source.selectionEnd,source.selectionDirection],[6,11,"backward"]);
+  f.click("cancelReviewBtn");f.click("undoReviewBtn");
+  assert.equal(source.value,"руддщ цщкдв");assert.equal(f.get("result").value,"hello world");
+  assert.deepEqual([source.selectionStart,source.selectionEnd,source.selectionDirection],[0,5,"backward"]);
+  assert.equal(f.historyWrites(),before.writes);
+ }
+});
+for(const kind of ["paste","file"])test("no-result Swap does not supersede pending admitted "+kind,async()=>{
+  const f=setup();f.type("руддщ");f.click("ruEn");selectRange(f,0,5,"backward");
+  f.click("previewSelectionBtn");f.click("applyReviewBtn");
+  const read=deferred(),task=kind==="paste"?f.click("pasteBtn"):f.select(read.promise);
+  const writes=f.historyWrites();
+  f.click("swapBtn");assert.equal(f.toast(),nothingToSwap.en);
+  if(kind==="paste")f.pending[0].resolve("fresh paste");else read.resolve("fresh file");
+  await task;
+  assert.equal(f.get("source").value,"fresh "+kind);
+  assert.equal(f.get("result").value,"");
+  assert.equal(f.get("undoReviewBtn").disabled,true);
+  assert.equal(f.historyWrites(),writes);
+});
+test("Swap preserves existing nonempty result semantics including whitespace and still supersedes ingest",async()=>{
+ // A whitespace-only result is not an empty value. Exercise existing DOM
+ // action semantics as a boundary, without claiming conversion produces it.
+ const f=setup();f.get("result").value=" \t\n";const old=f.click("pasteBtn");
+ const writes=f.historyWrites();f.click("swapBtn");
+ assert.equal(f.get("source").value," \t\n");assert.equal(f.get("result").value,"");
+ const state=editorState(f);f.pending[0].resolve("stale");await old;
+ assert.deepEqual(editorState(f),state);assert.equal(f.historyWrites(),writes);
+});
+
+test("ordinary editor recovers from a missing compositionend on explicit final input only",()=>{
+ const f=setup();f.click("ruEn");const source=f.get("source");
+ source.dispatchEvent(new Event("compositionstart"));
+ source.value="руддщ";source.oninput({isComposing:true,inputType:"insertCompositionText"});
+ source.oninput({});f.click("convertBtn");
+ assert.equal(f.get("result").value,"");assert.equal(f.toast(),"Finish typing before converting.");
+ source.oninput({isComposing:false,inputType:"insertCompositionText"});
+ f.click("convertBtn");assert.equal(f.get("result").value,"");assert.equal(f.toast(),"Finish typing before converting.");
+ const writes=f.historyWrites();
+ source.oninput({isComposing:false,inputType:"insertText"});
+ assert.equal(f.get("result").value,"");assert.equal(f.historyWrites(),writes,"no implicit conversion");
+ f.click("convertBtn");assert.equal(f.get("result").value,"hello");assert.equal(f.historyWrites(),writes+1);
+});
+for(const attrs of [{isComposing:true,inputType:"insertText"},{isComposing:false,inputType:"insertCompositionText"}]){
+ test("ordinary intermediate input without compositionstart blocks editor actions: "+JSON.stringify(attrs),async()=>{
+  const f=setup();f.click("ruEn");const source=f.get("source");
+  source.value="руддщ";source.oninput(attrs);selectRange(f,0,5,"backward");
+  const before=editorState(f),picker=f.get("fileInput");
+  let consumed=false;
+  source.onkeydown({key:"Enter",ctrlKey:true,preventDefault(){consumed=true;}});
+  assert.equal(consumed,false);f.click("convertBtn");
+  assert.equal(f.toast(),"Finish typing before converting.");assert.deepEqual(editorState(f),before);
+  f.click("previewSelectionBtn");assert.equal(f.get("reviewPanel").hidden,true);
+  f.click("clearInputBtn");f.click("clearBtn");f.click("swapBtn");assert.deepEqual(editorState(f),before);
+  await f.click("pasteBtn");f.click("importBtn");
+  assert.equal(f.pending.length,0);assert.equal(f.get("fileInput"),picker);
+  assert.deepEqual([source.selectionStart,source.selectionEnd,source.selectionDirection],[0,5,"backward"]);
+  source.oninput({isComposing:false,inputType:"insertText"});
+  assert.deepEqual(editorState(f),before,"final input does not replay refused actions");
+  f.click("previewSelectionBtn");assert.equal(f.get("reviewAfter").textContent,"hello");f.click("applyReviewBtn");
+  assert.equal(source.value,"hello");f.click("undoReviewBtn");assert.equal(source.value,"руддщ");
+ });
+}
+
+for(const stage of ["url","append"])test("ordinary TXT download denies observed visibility ABA before anchor click at "+stage,async()=>{
+ const f=setup(),before=editorState(f),toast=f.toast();
+ f.click("downloadBtn");assert.equal(f.clicks.length,1);assert.equal(f.downloadTimers.size,1);
+ const first=f.clicks[0];
+ let retired=0;
+ f.onDownloadStage(point=>{
+  if(point!==stage)return;
+  retired++;f.visible(false);f.visible(true);
+ });
+ f.click("downloadBtn");
+ assert.equal(retired,1);assert.equal(f.downloads.length,2);
+ assert.deepEqual(f.clicks,[first],"retired second action must never dispatch the generated anchor");
+ assert.deepEqual(f.revoked,["blob:fixture/2"],"only exact retired startup URL revoked");
+ assert.equal(f.downloadTimers.size,1);assert.equal(f.toast(),toast);assert.deepEqual(editorState(f),before);
+ f.onDownloadStage(null);f.click("downloadBtn");
+ assert.deepEqual(f.clicks,[first,"blob:fixture/3"],"fresh visible deliberate retry");
+ assert.equal(await f.downloads[2].text(),"hello");assert.equal(f.downloadTimers.size,2);
+ f.expireDownloads();assert.deepEqual(f.revoked,["blob:fixture/2",first,"blob:fixture/3"]);
+ assert.equal(f.downloadTimers.size,0);assert.deepEqual(editorState(f),before);
+});
+
+const fullTextLimitMessages={
+ en:"Input exceeds 2 MiB of UTF-8. Split it into smaller parts to convert.",
+ ru:"Ввод превышает 2 МиБ UTF-8. Разделите текст на меньшие части для преобразования.",
+ tg:"Матни воридотӣ аз 2 МиБ UTF-8 зиёд аст. Барои табдил онро ба қисмҳои хурдтар ҷудо кунед."
+};
+test("direct ordinary full conversion refuses oversized ASCII input without truncation or history",()=>{
+ const f=setup("en"),max=2*1024*1024;
+ f.click("ruEn");const raw="a".repeat(max)+"b";f.type(raw);
+ const before=editorState(f);f.click("convertBtn");
+ assert.equal(f.get("source").value.length,raw.length);assert.equal(f.get("source").value,raw);
+ assert.equal(f.get("result").value.length,0,"oversized ordinary conversion must not produce output");
+ assert.equal(f.toast(),fullTextLimitMessages.en);assert.deepEqual(editorState(f),before);
+});
+test("UTF-8 byte bound refuses direct multibyte input through explicit shortcut and accepts exact boundary",()=>{
+ const f=setup("ru"),max=2*1024*1024;
+ f.click("ruEn");const exact="😀".repeat(max/4-1)+"a\ud800",tooLarge=exact+"b";
+ assert.equal(Buffer.byteLength(exact,"utf8"),max);assert.equal(Buffer.byteLength(tooLarge,"utf8"),max+1);
+ f.type(tooLarge);const before=editorState(f);let consumed=false;
+ f.get("source").onkeydown({key:"Enter",ctrlKey:true,preventDefault(){consumed=true;}});
+ assert.equal(consumed,true);assert.equal(f.get("result").value.length,0);assert.equal(f.toast(),fullTextLimitMessages.ru);
+ assert.deepEqual(editorState(f),before);
+ f.type(exact);f.click("convertBtn");
+ assert.equal(f.get("source").value,exact);assert.equal(f.get("result").value,exact,"valid boundary preserves existing unpaired-surrogate string behavior");
+ assert.equal(f.historyWrites(),before.writes+1);
+});
+test("oversized full conversion preserves valid selection correction undo and does not affect independent preview",()=>{
+ const f=setup("tg"),max=2*1024*1024,body="😀".repeat(max/4),raw=body+"руддщ";
+ f.click("ruEn");f.type(raw);selectRange(f,body.length,raw.length,"backward");
+ f.click("previewSelectionBtn");assert.equal(f.get("reviewAfter").textContent,"hello");
+ f.click("applyReviewBtn");assert.equal(f.get("source").value,body+"hello");
+ assert.equal(f.get("undoReviewBtn").disabled,false);
+ const before=editorState(f);
+ f.click("convertBtn");assert.equal(f.get("result").value.length,0);assert.equal(f.toast(),fullTextLimitMessages.tg);
+ assert.equal(f.get("undoReviewBtn").disabled,false);assert.deepEqual(editorState(f),before);
+ f.click("undoReviewBtn");assert.equal(f.get("source").value,raw);
+ assert.deepEqual([f.get("source").selectionStart,f.get("source").selectionEnd,f.get("source").selectionDirection],[body.length,raw.length,"backward"]);
+});
+
+test("ordinary full conversion limit is visible and associated with source and button in all locales",()=>{
+ const help={en:"Full-text conversion: up to 2 MiB of UTF-8 input. Split larger text into parts.",ru:"Преобразование всего текста: до 2 МиБ UTF-8. Разделите более длинный текст на части.",tg:"Табдили тамоми матн: то 2 МиБ UTF-8. Матни калонтарро ба қисмҳо ҷудо кунед."};
+ for(const [lang,notice] of Object.entries(help)){const f=setup(lang);assert.equal(f.get("ordinaryConvertHelp").textContent,notice);
+  assert.match(f.markup,/<p id="ordinaryConvertHelp"[^>]*data-i18n="ordinaryConvertHelp"/);
+ }
+});
+
+test("accepted input may expand beyond byte cap; Swap and explicit refused reverse retain full output as source",()=>{
+ const f=setup(),max=2*1024*1024,raw="a".repeat(max);
+ f.click("enRu");f.type(raw);const oldWrites=f.historyWrites();
+ f.click("convertBtn");
+ const expanded=f.get("result").value;
+ assert.equal(expanded.length,max);assert.equal(Buffer.byteLength(expanded,"utf8"),2*max);
+ assert.equal(expanded,"ф".repeat(max));assert.equal(f.get("source").value,raw);
+ assert.equal(f.historyWrites(),oldWrites+1);
+ f.click("swapBtn");assert.equal(f.get("source").value,expanded);assert.equal(f.get("result").value,"");
+ const writes=f.historyWrites();
+ f.click("convertBtn");assert.equal(f.get("source").value,expanded);
+ assert.equal(f.get("result").value,"");assert.equal(f.toast(),fullTextLimitMessages.en);assert.equal(f.historyWrites(),writes);
+ f.type(expanded.slice(0,5));f.click("convertBtn");assert.equal(f.get("result").value,"aaaaa");
+});
+
+for(const id of ["reviewTitle","applyReviewBtn"])test(id+" exposes the visible review direction as its description",()=>{
+ const markup=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+ const tag=markup.match(new RegExp('<[^>]+id="'+id+'"[^>]*>'))?.[0]||"";
+ assert.match(tag,/aria-describedby="reviewDirection"/);
+});
+
+test("preview retains exact localized direction and editor/history while exposing review context",()=>{
+ const directions={
+  en:["Russian → English","Tajik → English","English → Tajik"],
+  ru:["Русский → Английский","Таджикский → Английский","Английский → Таджикский"],
+  tg:["Русӣ → Англисӣ","Тоҷикӣ → Англисӣ","Англисӣ → Тоҷикӣ"]
+ };
+ const f=setup("en");
+ for(const [lang,labels] of Object.entries(directions)){
+  f.get("uiLang").onchange({target:{value:lang}});
+  for(const [button,text,expected] of [["ruEn","руддщ",labels[0]],["auto","ғ",labels[1]],["enTg","~g",labels[2]]]){
+   f.click(button);f.type(text);selectRange(f,0,text.length,"backward");
+   const before=editorState(f),writes=f.historyWrites();
+   let focus=0;f.get("reviewTitle").focus=()=>{focus++};
+   f.click("previewSelectionBtn");
+   assert.equal(f.get("reviewPanel").hidden,false);
+   assert.equal(f.get("reviewDirection").textContent,expected);
+   assert.equal(focus,1);assert.deepEqual(editorState(f),before);assert.equal(f.historyWrites(),writes);
+   f.click("cancelReviewBtn");assert.equal(f.get("reviewPanel").hidden,true);
+   assert.equal(f.get("reviewDirection").textContent,"");assert.deepEqual(editorState(f),before);
+  }
+ }
+});
+
+const emptyPasteMessages={
+ en:"No text was available on the clipboard. Nothing was replaced.",
+ ru:"В буфере обмена нет текста. Ничего не заменено.",
+ tg:"Дар буфери мубодила матн нест. Ҳеҷ чиз иваз нашуд."
+};
+for(const [lang,message] of Object.entries(emptyPasteMessages)){
+ test(lang+" empty clipboard does not erase a current source, result or history",async()=>{
+  const f=setup(lang),before=editorState(f);
+  const p=f.click("pasteBtn");f.pending[0].resolve("");await p;
+  assert.deepEqual(editorState(f),before);assert.equal(f.toast(),message);
+  // A whitespace-only clipboard is actual text, not an empty clipboard.
+  const q=f.click("pasteBtn");f.pending[1].resolve(" \t ");await q;
+  assert.equal(f.get("source").value," \t ");assert.equal(f.get("result").value,"");
+  assert.equal(f.historyWrites(),before.writes);
+ });
+}
+test("empty clipboard leaves last actual selection correction Undo and current preview intact",async()=>{
+ const f=setup("en");f.type("руддщ цщкдв");f.click("ruEn");
+ selectRange(f,0,5,"backward");f.click("previewSelectionBtn");f.click("applyReviewBtn");
+ selectRange(f,6,11,"backward");f.click("previewSelectionBtn");
+ const before=editorState(f),p=f.click("pasteBtn");f.pending[0].resolve("");await p;
+ assert.deepEqual(editorState(f),before);assert.equal(f.toast(),emptyPasteMessages.en);
+ assert.equal(f.get("reviewPanel").hidden,false);assert.equal(f.get("reviewAfter").textContent,"world");
+ assert.equal(f.get("undoReviewBtn").disabled,false);
+ f.click("cancelReviewBtn");f.click("undoReviewBtn");
+ assert.equal(f.get("source").value,"руддщ цщкдв");
+ assert.deepEqual([f.get("source").selectionStart,f.get("source").selectionEnd,f.get("source").selectionDirection],[0,5,"backward"]);
+});
+test("a deliberately chosen empty TXT still replaces the editor",async()=>{
+ const f=setup(),writes=f.historyWrites();
+ await f.choose(new File([],"empty.txt"));
+ assert.equal(f.get("source").value,"");assert.equal(f.get("result").value,"");
+ assert.equal(f.historyWrites(),writes);
+});
+
+test("retired empty clipboard completion neither replaces newer input nor emits empty feedback",async()=>{
+ const f=setup(),p=f.click("pasteBtn");f.type("newer text");f.click("convertBtn");
+ const snapshot=editorState(f),priorToast=f.toast();
+ f.pending[0].resolve("");await p;
+ assert.deepEqual(editorState(f),snapshot);assert.equal(f.toast(),priorToast);
+});
+
+const manualPasteGuidance={
+ en:"Automatic paste failed. Focus INPUT, then press Ctrl/⌘+V or touch and hold to choose Paste.",
+ ru:"Не удалось вставить автоматически. Выберите поле ВВОД: Ctrl/⌘+V или долгое нажатие → «Вставить».",
+ tg:"Гузоштани худкор нашуд. Майдони МАТНИ ВОРИДОТӢ-ро интихоб кунед: Ctrl/⌘+V ё дароз пахш карда, «Гузоштан»-ро интихоб кунед."
+};
+for(const [lang,message] of Object.entries(manualPasteGuidance)){
+ test(lang+" rejected automatic paste gives manual focused-input guidance without taking focus or retrying",async()=>{
+  const f=setup(lang);let focusses=0;f.get("source").focus=()=>{focusses++};f.get("result").focus=()=>{focusses++};
+  selectRange(f,0,5,"backward");
+  const before=editorState(f),selection=[f.get("source").selectionStart,f.get("source").selectionEnd,f.get("source").selectionDirection];
+  const p=f.click("pasteBtn");assert.equal(f.pending.length,1);
+  f.pending[0].reject(new Error("synthetic private adapter error"));await p;
+  assert.equal(f.toast(),message);
+  assert.deepEqual(editorState(f),before);assert.deepEqual([f.get("source").selectionStart,f.get("source").selectionEnd,f.get("source").selectionDirection],selection);
+  assert.equal(focusses,0);assert.equal(f.pending.length,1);
+  const q=f.click("pasteBtn");assert.equal(f.pending.length,2);f.pending[1].resolve("explicit retry");await q;
+  assert.equal(f.get("source").value,"explicit retry");assert.equal(f.get("result").value,"");
+ });
+}
+test("retired rejected automatic paste stays silent and admits a later explicit paste",async()=>{
+ const f=setup(),p=f.click("pasteBtn");f.type("newer editor");f.click("convertBtn");
+ const before=editorState(f),prior=f.toast();f.pending[0].reject(new Error("synthetic stale"));await p;
+ assert.deepEqual(editorState(f),before);assert.equal(f.toast(),prior);assert.equal(f.pending.length,1);
+ const q=f.click("pasteBtn");f.pending[1].resolve("later");await q;
+ assert.equal(f.get("source").value,"later");
+});
+
+test("explicit keyboard-token control is present and enabled only for English source layouts",()=>{
+ const f=setup();assert.match(f.markup,/id="previewKeyboardTokenBtn"[^>]*aria-describedby="previewKeyboardTokenHelp"/);
+ const b=f.get("previewKeyboardTokenBtn");assert.equal(b.disabled,true);
+ for(const mode of ["enRu","enTg"]){f.click(mode);assert.equal(b.disabled,false);}
+ for(const mode of ["auto","ruEn","tgEn"]){f.click(mode);assert.equal(b.disabled,true);f.click("previewKeyboardTokenBtn");assert.equal(f.get("reviewPanel").hidden,true);}
+});
+for(const [mode,token,converted] of [["enRu",".,rf","юбка"],["enRu","[kt,","хлеб"],["enRu","ghb;tn","прижет"],["enRu",";","ж"],["enTg","~g~i","ғӣ"]]){
+ test("keyboard token preview includes explicit mapped punctuation: "+token,()=>{
+  const f=setup();const original="keep "+token+"  suffix";f.type(original);f.click(mode);
+  const s=f.get("source"),caret=5+token.length+1;s.setSelectionRange(caret,caret);
+  const writes=f.historyWrites(),result=f.get("result").value;
+  f.click("previewKeyboardTokenBtn");
+  assert.equal(f.get("reviewPanel").hidden,false);assert.equal(f.get("reviewBefore").textContent,token);assert.equal(f.get("reviewAfter").textContent,converted);
+  assert.equal(s.value,original);assert.equal(s.selectionStart,caret);assert.equal(f.get("result").value,result);
+  f.click("applyReviewBtn");assert.equal(s.value,"keep "+converted+"  suffix");assert.equal(s.selectionStart,5);assert.equal(s.selectionEnd,5+converted.length);
+  f.click("undoReviewBtn");assert.equal(s.value,original);assert.equal(s.selectionStart,caret);assert.equal(s.selectionEnd,caret);assert.equal(f.historyWrites(),writes);assert.equal(f.copies.length,0);
+ });
+}
+test("keyboard token refuses partial, mixed, unmapped, combining and overlong spans",()=>{
+ for(const [text,start,end] of [["ghb;tn",3,3],["abc🙂",5,5],["abc1",4,4],["ab/c",4,4],["g\u0301h",3,3],["~g",1,1],["foo",0,3],["g\u0301 h",1,1],["g".repeat(16385),16385,16385]]){
+  const f=setup();f.type(text);f.click("enTg");f.get("source").setSelectionRange(start,end);const writes=f.historyWrites();
+  f.click("previewKeyboardTokenBtn");assert.equal(f.get("reviewPanel").hidden,true,text.slice(0,20));assert.equal(f.get("source").value,text);assert.equal(f.historyWrites(),writes);
+ }
+});
+test("token preview uses same stale-selection and IME guard and preserves prior undo after refusal",()=>{
+ const f=setup();f.type(". ,rf");f.click("enRu");const s=f.get("source");s.setSelectionRange(0,1);f.click("previewSelectionBtn");f.click("applyReviewBtn");
+ s.setSelectionRange(4,4);f.click("previewKeyboardTokenBtn");assert.equal(f.get("reviewPanel").hidden,true);assert.equal(f.get("undoReviewBtn").disabled,false);
+ f.click("undoReviewBtn");assert.equal(s.value,". ,rf");
+ f.type(".,rf");s.setSelectionRange(4,4);f.click("previewKeyboardTokenBtn");s.setSelectionRange(3,3);f.click("applyReviewBtn");assert.equal(s.value,".,rf");
+ s.setSelectionRange(4,4);s.dispatchEvent(new Event("compositionstart"));f.click("previewKeyboardTokenBtn");assert.equal(f.get("reviewPanel").hidden,true);s.dispatchEvent(new Event("compositionend"));
+ f.visible(false);f.click("previewKeyboardTokenBtn");assert.equal(f.get("reviewPanel").hidden,true);assert.equal(s.value,".,rf");
+});
+
+
+test("persistent first-use Help explains the two Tajik mappings before conversion without changing editor state",()=>{
+ for(const lang of ["en","ru","tg"]){
+  const f=setup(lang),before=editorState(f),writes=f.historyWrites(),toast=f.toast();
+  f.click("helpBtn");
+  assert.equal(f.get("workflowHelp").hidden,false,lang);
+  assert.equal(f.get("helpBtn").attributes.get("aria-expanded"),"true");
+  assert.equal(f.get("workflowHelpShortcut").textContent,f.get("sourceShortcut").textContent);
+  for(const id of ["workflowHelpTitle","workflowHelpConvert","workflowHelpSelection","workflowHelpPhysical","workflowHelpFiles","layoutMethodNote"]){
+   assert.ok(f.get(id).textContent.length>10&&f.get(id).textContent!==id,lang+" "+id);
+  }
+  assert.match(f.get("layoutMethodNote").textContent,/~g → ғ/);
+  assert.match(f.get("layoutMethodNote").textContent,/- → ғ/);
+  const html=f.markup;assert.equal((html.match(/id="openPhysicalPanel"/g)||[]).length,1);
+  assert.ok(html.indexOf('id="layoutMethodNote"')<html.indexOf('id="source"'));
+  assert.ok(html.indexOf('id="openPhysicalPanel"')<html.indexOf('id="source"'));
+  assert.match(html,/<button[^>]*id="helpBtn"[^>]*aria-controls="workflowHelp"[^>]*aria-expanded="false"/);
+  assert.match(html,/<button[^>]*id="openPhysicalPanel"[^>]*aria-describedby="layoutMethodNote"/);
+  assert.equal(f.toast(),toast);assert.deepEqual(editorState(f),before);assert.equal(f.historyWrites(),writes);assert.equal(f.pending.length,0);assert.equal(f.copies.length,0);
+  f.click("helpBtn");assert.equal(f.get("workflowHelp").hidden,true);assert.equal(f.get("helpBtn").attributes.get("aria-expanded"),"false");
+  assert.deepEqual(editorState(f),before);
+  // The documented legacy example is actual current editor behavior.
+  f.click("enTg");f.type("wso-=m");f.click("convertBtn");assert.equal(f.get("result").value,"цыщ-=ь");
+ }
+});
+
+for(const missing of ["segmenter","selection","intl"])test("missing selection capability gives truthful localized Help and persistent fallback: "+missing,()=>{
+ const labels={
+ en:["Selection preview is unavailable here","To convert only a passage, open a separate editor tab"],
+ ru:["Предпросмотр выделения здесь недоступен","Чтобы преобразовать только фрагмент, откройте отдельную вкладку"],
+ tg:["Пешнамоиши матни интихобшуда дар ин ҷо дастрас нест","Барои табдили танҳо як порча, ҷадвали алоҳидаи муҳаррирро кушоед"]};
+  const f=setup("en",detection,false,false,missing);
+  assert.equal(f.get("reviewControls").hidden,true,missing);
+  assert.equal(f.get("previewSelectionBtn").onclick,undefined,missing);
+  const before=[f.get("source").value,f.get("result").value,f.historyWrites()];
+  for(const [lang,[start,alternative]] of Object.entries(labels)){
+   f.get("uiLang").onchange({target:{value:lang}});
+   f.click("helpBtn");
+   assert.ok(f.get("workflowHelpSelection").textContent.includes(start),missing+":"+lang+" Help");
+   assert.ok(f.get("selectionUnavailable"),missing+":"+lang+" persistent note");
+   assert.equal(f.get("selectionUnavailable").hidden,false,lang);
+   assert.ok(f.get("selectionUnavailable").textContent.includes(alternative),lang);
+   f.click("helpBtn");
+   assert.equal(f.get("selectionUnavailable").hidden,false,lang);
+   assert.deepEqual([f.get("source").value,f.get("result").value,f.historyWrites()],before);
+  }
+  f.type("руддщ");f.click("ruEn");f.click("convertBtn");assert.equal(f.get("result").value,"hello",missing);
+});
+test("supported selection keeps exact existing Help and controls, without fallback duplicate",()=>{
+ const f=setup();
+ assert.equal(f.get("reviewControls").hidden,false);
+ assert.equal(f.get("selectionUnavailable").hidden,true);
+ assert.match(f.get("workflowHelpSelection").textContent,/Preview selection, then Apply or Cancel/);
+ assert.match(f.markup,/<p id="selectionUnavailable"[^>]*hidden/);
 });
